@@ -114,27 +114,6 @@ module Drops = Drop.Make (struct
     StateM.lift_interp (Rust_interp.exec_fn_ptr_compo ~args fn_ptr)
 end)
 
-(* Whether [ty] is [Copy], erring on the side of [false]: an ADT is only [Copy]
-   with an impl of [Copy] for exactly this type *)
-let rec is_copy (ty : Types.ty) =
-  match ty with
-  | TScalar _ | TRawPtr _ | TRef (_, _, RShared) | TFnPtr _ -> true
-  | TAdt { builtin = Some TTuple; generics = { types; _ }; _ } ->
-      List.for_all is_copy types
-  | TAdt { builtin = None; _ } ->
-      UllbcAst.TraitImplId.Map.exists
-        (fun _ (impl : UllbcAst.trait_impl) ->
-          (not impl.is_negative)
-          && (Crate.get_trait_decl_raw impl.impl_trait.id).item_meta.lang_item
-             = Some RustcLangItemCopy
-          &&
-          match impl.impl_trait.generics.types with
-          | [ self ] -> Types.equal_ty self ty
-          | _ -> false)
-        (Crate.get_crate ()).trait_impls
-  | TArray (ty, _, _) -> is_copy ty
-  | _ -> false
-
 (* [exec_write drops ty ptr v src] writes [v], witnessed by [src], behind the
    mutable reference output by the call with [std::mem::replace], and drops the
    old value, or forgets it if its drop cannot be run *)
@@ -157,14 +136,15 @@ let exec_write drops ty ptr v src =
       StateM.Result.ok ()
   | Drop.Yes | Drop.No -> Drops.drop_value drops ty old
 
-(* [exec_read ty ptr] reads through the shared reference output by the call with
-   safe code: by copying the value when it is [Copy], and otherwise by passing
-   the reference to [std::hint::black_box], which validates and retags it on
-   entry, like any reference argument, but does not read the value itself *)
-let exec_read ty ptr =
+(* [exec_read copy ty ptr] reads through the shared reference output by the call
+   with safe code: by copying the value when it is [Copy], and otherwise by
+   passing the reference to [std::hint::black_box], which validates and retags
+   it on entry, like any reference argument, but does not read the value
+   itself *)
+let exec_read copy ty ptr =
   let* var = StateM.ret_var in
   let ptr = Summary.Value.as_ptr ptr in
-  if is_copy ty then
+  if Copy.mem copy ty then
     let* copy = StateM.lift (Witness.fresh_name ()) in
     let* () = StateM.add_stmt (Witness.Read (var, Some copy)) in
     let++^ _ = State.load ptr ty in
@@ -176,12 +156,12 @@ let exec_read ty ptr =
     let**^ ptr = State.borrow ~protect:true ptr (TRef (RErased, ty, RShared)) in
     StateM.lift_state @@ State.unprotect ptr ty
 
-(* [exec_drop drops ty ?var value] drops the value named [var] in the witness,
-   or the output of the call by default, which is either a [`Value], or in a
-   [`Place] that it is moved out of. A value whose drop cannot be run is
+(* [exec_drop drops copy ty ?var value] drops the value named [var] in the
+   witness, or the output of the call by default, which is either a [`Value], or
+   in a [`Place] that it is moved out of. A value whose drop cannot be run is
    forgotten: the witness moves it to a fresh variable, which is only dropped at
    the end of the test, after all the statements that were analysed. *)
-let exec_drop drops ty ?var value =
+let exec_drop drops copy ty ?var value =
   let* var =
     match var with Some var -> StateM.return var | None -> StateM.ret_var
   in
@@ -189,6 +169,10 @@ let exec_drop drops ty ?var value =
   let* () =
     match (needs, value) with
     | Drop.Unknown, _ ->
+        let* keep = StateM.lift (Witness.fresh_name ()) in
+        StateM.add_stmt (Witness.Keep (keep, var))
+    (* Dropping a [Copy] value or a reference does nothing: it is only moved *)
+    | Drop.No, `Place _ when Copy.mem copy ty || [%matches? Types.TRef _] ty ->
         let* keep = StateM.lift (Witness.fresh_name ()) in
         StateM.add_stmt (Witness.Keep (keep, var))
     | Drop.Yes, _ | Drop.No, `Place _ -> StateM.add_stmt (Witness.Drop var)

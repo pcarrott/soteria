@@ -64,8 +64,21 @@ let get () =
         else library)
       crate.fun_decls ([], [])
   in
-  let drops = Drop.get (constructors @ fun_decls) in
-  let wrap = List.map (Wrapper.make drops) in
+  (* The types that the wrappers may drop or read: those of the signatures,
+     where those of reference types include their pointees *)
+  let tys =
+    List.concat_map
+      (fun (fun_decl : UllbcAst.fun_decl) ->
+        let Types.{ inputs; output; _ } = fun_decl.signature in
+        List.concat_map
+          (function
+            | Types.TRef (_, pointee, _) as ty -> [ ty; pointee ] | ty -> [ ty ])
+          (output :: inputs))
+      (constructors @ fun_decls)
+  in
+  let drops = Drop.get tys in
+  let copy = Copy.get tys in
+  let wrap = List.map (Wrapper.make drops copy) in
   { constructors = wrap constructors; fun_decls = wrap fun_decls }
 
 let infer_summaries ~fuel summ_ctx wrappers =

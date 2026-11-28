@@ -119,10 +119,10 @@ let dropped_tys (ty : Types.ty) =
   | TArray (ty, _, _) -> [ ty ]
   | _ -> []
 
-(* The drops of the crate, where [needs_drop] is computed for the types of the
-   signatures of [fun_decls] and the types they are dropped through, up to the
-   depth at which [needs_drop] gives up *)
-let get (fun_decls : UllbcAst.fun_decl list) =
+(* The drops of the crate, where [needs_drop] is computed for the types [tys]
+   and the types they are dropped through, up to the depth at which [needs_drop]
+   gives up *)
+let get tys =
   let add (fun_decl : UllbcAst.fun_decl) map =
     match List.hd fun_decl.signature.inputs with
     | TRef (_, TAdt { id; _ }, _) -> Types.TypeDeclId.Map.add id fun_decl map
@@ -154,16 +154,6 @@ let get (fun_decls : UllbcAst.fun_decl list) =
           (map, []) tys
       in
       visit (depth + 1) next map
-  in
-  let tys =
-    List.concat_map
-      (fun (fun_decl : UllbcAst.fun_decl) ->
-        let Types.{ inputs; output; _ } = fun_decl.signature in
-        List.concat_map
-          (function
-            | Types.TRef (_, pointee, _) as ty -> [ ty; pointee ] | ty -> [ ty ])
-          (output :: inputs))
-      fun_decls
   in
   { drops with needs_drop = visit 0 tys Ty_map.empty }
 

@@ -82,6 +82,29 @@ module Charon = struct
     (* The canonical form of [ty] is unique up to a one-to-one renaming of type
        variables. *)
     let canonical ty = map_ty (to_canonical ty) (erase ty)
+
+    (* The type variables of [pat] with the types that they stand for in [ty],
+       when [ty] is an instance of [pat] up to its lifetimes *)
+    let rec match_ty (pat : ty) (ty : ty) =
+      let all pats tys =
+        if List.compare_lengths pats tys <> 0 then None
+        else
+          List.fold_left2
+            (fun acc pat ty ->
+              match (acc, match_ty pat ty) with
+              | Some acc, Some l -> Some (l @ acc)
+              | _ -> None)
+            (Some []) pats tys
+      in
+      match (pat, ty) with
+      | TVar var, _ -> Some [ (var, ty) ]
+      | TAdt a, TAdt b
+        when a.id = b.id
+             && a.builtin = b.builtin
+             && a.generics.const_generics = b.generics.const_generics ->
+          all a.generics.types b.generics.types
+      | TRef (_, pat, k), TRef (_, ty, k') when k = k' -> match_ty pat ty
+      | _ -> if equal_ty pat ty then Some [] else None
   end
 
   (** Prints Charon items as Rust source, resolving their declarations in the

@@ -41,7 +41,7 @@ let call (fun_decl : UllbcAst.fun_decl) summs =
   let++ ret = Interp.exec_fun fun_decl ~args in
   (ret, arg_ptrs)
 
-let return drops ty summ wrapper =
+let return drops copy ty summ wrapper =
   let** ret, arg_ptrs = wrapper in
   (* The return value must be valid. It is checked before the arguments are
      dropped, as its references may borrow from them; the values behind
@@ -54,7 +54,7 @@ let return drops ty summ wrapper =
     match ty with
     | Types.TRef (_, ty, RShared) ->
         (* For shared references, we read from the pointer *)
-        Interp.exec_read ty ret
+        Interp.exec_read copy ty ret
     | TRef (_, ty, RMut) ->
         (* For mutable references, we write safe values to the pointer *)
         let* rv, src = Interp.run_producer @@ Option.get summ in
@@ -70,13 +70,15 @@ let layouts st =
   |> Layout.Ctx.syntactic_bindings
   |> List.of_seq
 
-let branch drops ty wrapper =
+let branch drops copy ty wrapper =
   (* Obtain the result from the executing the function call *)
   let** ret, arg_ptrs = wrapper in
   (* Drop the return value *)
-  let drop_ret () = Interp.exec_drop drops ty (`Value ret) in
+  let drop_ret () = Interp.exec_drop drops copy ty (`Value ret) in
   (* Drop a reference argument *)
-  let drop_ptr (ty, ptr, var) = Interp.exec_drop drops ty ~var (`Place ptr) in
+  let drop_ptr (ty, ptr, var) =
+    Interp.exec_drop drops copy ty ~var (`Place ptr)
+  in
   (* The inferred safe value, whose validity has been checked, constrains the
      allocation information of its pointers. When implications between summaries
      can learn all of its variables, it is kept as is, so that its structure,
@@ -132,7 +134,7 @@ let branch drops ty wrapper =
   in
   get_branches arg_ptrs |> SM.branches
 
-let make drops (fun_decl : UllbcAst.fun_decl) : t * Types.ty list =
+let make drops copy (fun_decl : UllbcAst.fun_decl) : t * Types.ty list =
   let Types.{ inputs; output = ty; _ } = fun_decl.signature in
   let tys =
     let tys = List.map (function Types.TRef (_, ty, _) | ty -> ty) inputs in
@@ -144,7 +146,7 @@ let make drops (fun_decl : UllbcAst.fun_decl) : t * Types.ty list =
         (Some (List.hd summs), List.tl summs)
       else (None, summs)
     in
-    call fun_decl summs |> return drops ty summ |> branch drops ty
+    call fun_decl summs |> return drops copy ty summ |> branch drops copy ty
   in
   ({ name = fun_decl.item_meta.name; fn }, tys)
 
