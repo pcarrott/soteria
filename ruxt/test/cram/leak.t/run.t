@@ -28,9 +28,7 @@ These leak, as nothing frees the block
   Found memory leak, witnessed by:
   #[test]
   fn witness() {
-      let v5 = crate::new(0i32);
-      crate::peek(&v5);
-      std::mem::drop(v5);
+      crate::new(0i32);
   }
   [1]
   $ ruxt non_null.rs
@@ -38,9 +36,7 @@ These leak, as nothing frees the block
   Found memory leak, witnessed by:
   #[test]
   fn witness() {
-      let v5 = crate::new(0i32);
-      crate::peek(&v5);
-      std::mem::drop(v5);
+      crate::new(0i32);
   }
   [1]
   $ ruxt manually_drop.rs
@@ -48,9 +44,7 @@ These leak, as nothing frees the block
   Found memory leak, witnessed by:
   #[test]
   fn witness() {
-      let v5 = crate::new(0i32);
-      crate::peek(&v5);
-      std::mem::drop(v5);
+      crate::new(0i32);
   }
   [1]
   $ ruxt noop_drop.rs
@@ -58,9 +52,8 @@ These leak, as nothing frees the block
   Found memory leak, witnessed by:
   #[test]
   fn witness() {
-      let v5 = crate::new(0i32);
-      crate::peek(&v5);
-      std::mem::drop(v5);
+      let v1 = crate::new(0i32);
+      std::mem::drop(v1);
   }
   [1]
 
@@ -70,9 +63,8 @@ Dropping from the structure still finds errors
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
-      let v5 = crate::new(0i32);
-      crate::peek(&v5);
-      std::mem::drop(v5);
+      let v1 = crate::new(0i32);
+      std::mem::drop(v1);
   }
   [1]
 
@@ -82,7 +74,8 @@ A leak is still found next to a type of another crate
   Found memory leak, witnessed by:
   #[test]
   fn witness() {
-      crate::new(0i32);
+      let v1 = crate::new(0i32);
+      let _v19 = v1;
   }
   [1]
 

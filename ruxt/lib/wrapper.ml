@@ -5,6 +5,7 @@ module Config_ = Config
 open Soteria_rust_lib
 module Interp = Interp_
 module Config = Config_
+module Typed = Summary.Typed
 module State = Summary.State
 module SM = Interp.StateM
 open SM.Syntax
@@ -110,7 +111,14 @@ let branch drops copy ty wrapper =
           let** () = drops in
           assume_valid ty ret
         in
-        branch :: acc
+        (* Case 0': we drop everything and learn the unit value, which checks
+           that the return value can be dropped without leaking *)
+        let drop_all () =
+          let** () = drop_ret () in
+          let** () = drops in
+          SM.Result.ok (TypesUtils.mk_unit_ty, Typed.(as_any Adt.unit))
+        in
+        drop_all :: branch :: acc
     | (ty, ptr, var) :: arg_ptrs ->
         (* Case 1: we learn from this reference and drop the rest *)
         let branch () =
@@ -154,13 +162,13 @@ let make drops copy (fun_decl : UllbcAst.fun_decl) : t * Types.ty list =
    Values of a type variable only lose their identity in memory on paths where
    its size is zero. *)
 let sized_ty_vars () : Types.type_var_id list SM.t =
-  let open Summary.Typed.Infix in
+  let open Typed.Infix in
   let* st = SM.get_heap () in
   SM.lift
   @@ Rustsymex.fold_list ~init:[] (layouts st) ~f:(fun acc (id, size) ->
       Rustsymex.map
         (fun zero -> if zero then acc else id :: acc)
-        (Rustsymex.assert_ (size ==@ Summary.Typed.Syntax.Usize.(0s))))
+        (Rustsymex.assert_ (size ==@ Typed.Syntax.Usize.(0s))))
 
 let exec ~fuel ({ fn; name = _ } : t) summs =
   (* Symbolically execute the wrapped function call *)
