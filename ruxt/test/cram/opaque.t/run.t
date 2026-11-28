@@ -37,7 +37,7 @@ Test RUXt with opaque summaries of type variables
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
-      struct T0([u8; 1]);
+      struct T0(#[allow(dead_code)] [u8; 1]);
       let v6 = crate::new(T0([0; 1]));
       crate::read_after_free(v6);
   }
@@ -80,7 +80,7 @@ Test RUXt with opaque summaries of type variables
   Found memory leak, witnessed by:
   #[test]
   fn witness() {
-      struct T0([u8; 1]);
+      struct T0(#[allow(dead_code)] [u8; 1]);
       crate::new(T0([0; 1]), T0([0; 1]));
   }
   [1]
@@ -89,7 +89,7 @@ Test RUXt with opaque summaries of type variables
   Found memory leak, witnessed by:
   #[test]
   fn witness() {
-      struct T0([u8; 1]);
+      struct T0(#[allow(dead_code)] [u8; 1]);
       crate::new(T0([0; 1]), T0([0; 1]));
   }
   [1]
@@ -107,7 +107,7 @@ Test RUXt with opaque summaries of type variables
   Found memory leak, witnessed by:
   #[test]
   fn witness() {
-      struct T0([u8; 1]);
+      struct T0(#[allow(dead_code)] [u8; 1]);
       crate::new(T0([0; 1]), T0([0; 1]));
   }
   [1]

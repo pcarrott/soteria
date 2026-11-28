@@ -405,7 +405,8 @@ let pp_program ft ({ witness; sizes } : program) =
   Format.pp_set_geometry buf_ft ~max_indent:9998 ~margin:9999;
   let pp_struct ft (id, n) =
     if Z.gt n Z.zero then
-      Fmt.pf ft "@,struct %a([u8; %a]);" pp_ty_var id Z.pp_print n
+      Fmt.pf ft "@,struct %a(#[allow(dead_code)] [u8; %a]);" pp_ty_var id
+        Z.pp_print n
     else Fmt.pf ft "@,struct %a;" pp_ty_var id
   in
   let var = fst in
