@@ -218,8 +218,11 @@ module Context = struct
   let is_base_ty ty =
     match ty with Types.(TScalar _ | TVar _) -> true | _ -> false
 
+  (* A tuple has no summaries of its own: a client can build one from any values
+     of its components, and move its components out of it, so it is split into
+     its components, whose summaries are kept instead *)
   let ( let@ ) (ty, default) f =
-    match ty with Types.TAdt _ -> f () | _ -> default
+    if Types.is_custom_adt ty then f () else default
 
   let find ty (ctx : t) : value =
     match ty with

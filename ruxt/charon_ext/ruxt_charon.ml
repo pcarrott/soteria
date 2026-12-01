@@ -105,6 +105,59 @@ module Charon = struct
           all a.generics.types b.generics.types
       | TRef (_, pat, k), TRef (_, ty, k') when k = k' -> match_ty pat ty
       | _ -> if equal_ty pat ty then Some [] else None
+
+    (* Whether [ty] is an ADT that is not built into Charon *)
+    let is_custom_adt = function
+      | TAdt { builtin = None; _ } -> true
+      | _ -> false
+
+    (* The types of the components of a tuple, or of the contents of a box *)
+    let components : ty -> ty list option = function
+      | TAdt { builtin = Some TTuple; generics = { types; _ }; _ } -> Some types
+      | TAdt { builtin = Some TBox; generics = { types = pointee :: _; _ }; _ }
+        ->
+          Some [ pointee ]
+      | _ -> None
+
+    (* The type [ty] followed by the types of its parts, from left to right:
+       tuples and boxes are made of their components, and references of their
+       pointees *)
+    let rec parts ty =
+      ty
+      ::
+      (match (components ty, ty) with
+      | Some tys, _ -> List.concat_map parts tys
+      | None, TRef (_, pointee, _) -> parts pointee
+      | None, _ -> [])
+
+    (* The types of the values that a value of type [ty] is built from, from
+       left to right: the parts of [ty] that have no parts of their own *)
+    let leaves ty =
+      List.filter
+        (fun ty ->
+          match (components ty, ty) with
+          | None, TRef _ | Some _, _ -> false
+          | _ -> true)
+        (parts ty)
+
+    (* Whether a value of type [ty] holds a reference, possibly within a tuple
+       or a box *)
+    let has_refs ty =
+      List.exists (function TRef _ -> true | _ -> false) (parts ty)
+
+    (* Whether the type [ty] mentions a lifetime other than ['static], besides
+       those bound within it *)
+    let mentions_lifetimes (ty : ty) =
+      let exception Found in
+      let visitor =
+        object
+          inherit [_] iter_ty
+
+          method! visit_region _ r =
+            match r with RStatic | RVar (Bound _) -> () | _ -> raise Found
+        end
+      in
+      match visitor#visit_ty () ty with () -> false | exception Found -> true
   end
 
   (** Prints Charon items as Rust source, resolving their declarations in the

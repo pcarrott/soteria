@@ -73,19 +73,34 @@ module Value = struct
     | _ -> failwith "Expected Ok in assume_valid"
 end
 
-(** A witness is either a primitive value or a function call preceded by the
-    witnesses of its arguments and followed by a sequence of drops and memory
-    accesses. The witness is safe code, and each statement reads every value
-    that it moves or drops, as the analysis does. Succeeding memory accesses
-    only occur when the function call outputs a reference.
+(** The values that a client can build from their components, and move their
+    components out of *)
+type split = [ `Tuple | `Box ]
+
+(** The values that a client can build from their components: those of [split],
+    and references, whose single component is the borrowed argument *)
+type kind = [ split | `Ref ]
+
+(** A witness is either a primitive value, a value built from witnesses, or a
+    function call preceded by the witnesses of its arguments and followed by a
+    sequence of drops and memory accesses. The witness is safe code, and each
+    statement reads every value that it moves or drops, as the analysis does.
+    Succeeding memory accesses only occur when the function call outputs a
+    reference.
 
     The variables of a witness are symbolic variables, which are printed as Rust
     variables: producing a summary renames them to fresh ones, so they are
     always distinct. A primitive value is named by its own variable, and a call
     by a variable [ret] for its output, whereas [result] is the variable holding
-    the value that the witness describes: either [ret] or the variable of a
-    reference argument. *)
-type 'v expr = Value of Types.ty * 'v | Call of 'v call
+    the value that the witness describes: either [ret], the variable of a
+    reference argument, or a component of either of them. A value built from its
+    components is named by its own variable when it is borrowed, or when it is a
+    reference that is itself borrowed, and its components are passed like
+    arguments, possibly by reference. *)
+type 'v expr =
+  | Value of Types.ty * 'v
+  | Build of kind * 'v * 'v arg list
+  | Call of 'v call
 
 and 'v call = {
   fun_name : string;  (** The path of the function, printed in Rust *)
@@ -95,7 +110,11 @@ and 'v call = {
   result : 'v;
 }
 
-and 'v arg = Types.ref_kind option * 'v expr
+and 'v arg = {
+  ref_kind : Types.ref_kind option;
+      (** The kind of reference that the value is passed by, if any *)
+  value : 'v expr;
+}
 
 and 'v stmt =
   | Drop of 'v
@@ -108,20 +127,26 @@ and 'v stmt =
   | Write of 'v * 'v expr * 'v option
       (** Replaces the value behind a reference; the old value is dropped, or
           moved to the given variable *)
+  | Split of split * 'v * 'v list
+      (** [Split (kind, var, vars)] moves the components of [var] to [vars] *)
 
 type t = Value.t expr
 type syn = Value.syn expr
 
-let result = function Value (_, v) -> v | Call { result; _ } -> result
+let result = function
+  | Value (_, v) | Build (_, v, _) -> v
+  | Call { result; _ } -> result
 
 let rec map_values t f = function
   | Value (ty, v) -> Value (t ty, f v)
+  | Build (kind, v, values) ->
+      Build (kind, f v, List.map (map_values_arg t f) values)
   | Call { fun_name; args; ret; stmts; result } ->
       let args = List.map (map_values_arg t f) args in
       let stmts = List.map (map_values_stmt t f) stmts in
       Call { fun_name; args; ret = f ret; stmts; result = f result }
 
-and map_values_arg t f (ref_kind, value) = (ref_kind, map_values t f value)
+and map_values_arg t f arg = { arg with value = map_values t f arg.value }
 
 and map_values_stmt t f = function
   | Drop var -> Drop (f var)
@@ -129,6 +154,7 @@ and map_values_stmt t f = function
   | Read (var, copy) -> Read (f var, Option.map f copy)
   | Write (var, value, old) ->
       Write (f var, map_values t f value, Option.map f old)
+  | Split (kind, var, vars) -> Split (kind, f var, List.map f vars)
 
 let to_syn : t -> syn = map_values Fun.id Value.to_syn
 let subst : (Value.syn -> Value.t) -> syn -> t = map_values Fun.id
@@ -146,6 +172,12 @@ let empty : state = None
 
 (* A fresh variable that only names a value in the printed witness *)
 let fresh_name () = Value.nondet (TScalar (TInteger (Unsigned Usize)))
+
+(* The witness of an argument as a value: a reference is bound to its own
+   variable *)
+let of_arg = function
+  | { ref_kind = None; value } -> Rustsymex.return value
+  | arg -> Rustsymex.map (fun var -> Build (`Ref, var, [ arg ])) (fresh_name ())
 
 module WM = struct
   type result = t
@@ -209,8 +241,10 @@ type program = {
 let rec ty_vars = function
   | Value (TVar (Free id), _) -> [ id ]
   | Value _ -> []
+  | Build (_, _, values) ->
+      List.concat_map (fun arg -> ty_vars arg.value) values
   | Call { args; stmts; _ } ->
-      List.concat_map (fun (_, value) -> ty_vars value) args
+      List.concat_map (fun arg -> ty_vars arg.value) args
       @ List.concat_map
           (function Write (_, value, _) -> ty_vars value | _ -> [])
           stmts
@@ -284,23 +318,53 @@ let pp_var ft (v : Value.syn) =
 (* The variables that the witness [w] borrows mutably *)
 let rec mut_vars ~var = function
   | Value _ -> []
+  | Build (_, _, values) -> List.concat_map (mut_arg_vars ~var) values
   | Call { args; stmts; _ } ->
-      List.concat_map
-        (fun (ref_kind, value) ->
-          let vars = mut_vars ~var value in
-          if ref_kind = Some Types.RMut then var (result value) :: vars
-          else vars)
-        args
+      List.concat_map (mut_arg_vars ~var) args
       @ List.concat_map
           (function Write (_, value, _) -> mut_vars ~var value | _ -> [])
           stmts
 
+and mut_arg_vars ~var { ref_kind; value } =
+  let vars = mut_vars ~var value in
+  if ref_kind = Some Types.RMut then var (result value) :: vars else vars
+
+(* The variables that the witness [w] uses, rather than binds *)
+let rec used_vars ~var = function
+  | Value _ -> []
+  | Build (_, _, values) -> List.concat_map (used_arg_vars ~var) values
+  | Call { args; stmts; _ } ->
+      List.concat_map (used_arg_vars ~var) args
+      @ List.concat_map
+          (function
+            | Drop v | Keep (_, v) | Read (v, _) | Split (_, v, _) -> [ var v ]
+            | Write (v, value, _) ->
+                var v :: used_arg_vars ~var { ref_kind = None; value })
+          stmts
+
+and used_arg_vars ~var { ref_kind; value } =
+  let vars = used_vars ~var value in
+  match (ref_kind, value) with
+  | None, (Value _ | Build _) -> vars
+  | _ -> var (result value) :: vars
+
 let stmt_var = function
-  | Drop var | Keep (_, var) | Read (var, _) | Write (var, _, _) -> var
+  | Drop var
+  | Keep (_, var)
+  | Read (var, _)
+  | Write (var, _, _)
+  | Split (_, var, _) ->
+      var
+
+(* Prints a tuple of the elements [l], where a single element is followed by a
+   comma *)
+let pp_tuple pp ft = function
+  | [ x ] -> Fmt.pf ft "(%a,)" pp x
+  | l -> Fmt.pf ft "(%a)" (Fmt.list ~sep:(Fmt.any ", ") pp) l
 
 (* Prints the statements running the witness [w], whose variables are given by
    [var]; [top] holds if nothing refers to the result of [w] *)
-let rec pp_stmts ~var ~pp_value ~muts ~top ft w =
+let rec pp_stmts ~var ~pp_value ~muts ~used ~top ft w =
   let module Sv = Typed.Svalue in
   let pp_var ft v = pp_var ft (var v) in
   let pp_let ft v =
@@ -309,8 +373,12 @@ let rec pp_stmts ~var ~pp_value ~muts ~top ft w =
   in
   match w with
   | Value (ty, v) -> Fmt.pf ft "@,%a%a;" pp_let v pp_value (ty, v)
+  | Build (_, v, _) ->
+      let arg = { ref_kind = None; value = w } in
+      pp_arg_stmts ~var ~pp_value ~muts ~used ft arg;
+      Fmt.pf ft "@,%a%a;" pp_let v (pp_arg ~var ~pp_value) arg
   | Call { fun_name; args; ret; stmts; result } ->
-      List.iter (pp_arg_stmts ~var ~pp_value ~muts ft) args;
+      List.iter (pp_arg_stmts ~var ~pp_value ~muts ~used ft) args;
       let is_bound =
         ((not top) && Sv.equal (var ret) (var result))
         || List.exists
@@ -322,44 +390,70 @@ let rec pp_stmts ~var ~pp_value ~muts ~top ft w =
       Fmt.pf ft "%s(%a);" fun_name
         (Fmt.list ~sep:(Fmt.any ", ") (pp_arg ~var ~pp_value))
         args;
-      List.iter (pp_stmt ~var ~pp_value ~muts ft) stmts
+      List.iter (pp_stmt ~var ~pp_value ~muts ~used ft) stmts
 
 (* Prints the statements binding an argument, unless it is a primitive value
    passed directly *)
-and pp_arg_stmts ~var ~pp_value ~muts ft = function
-  | None, Value _ -> ()
-  | _, value -> pp_stmts ~var ~pp_value ~muts ~top:false ft value
+and pp_arg_stmts ~var ~pp_value ~muts ~used ft = function
+  | { ref_kind = None; value = Value _ } -> ()
+  | { ref_kind = None; value = Build (_, _, values) } ->
+      List.iter (pp_arg_stmts ~var ~pp_value ~muts ~used ft) values
+  | { value; _ } -> pp_stmts ~var ~pp_value ~muts ~used ~top:false ft value
 
-and pp_arg ~var ~pp_value ft (ref_kind, value) =
+and pp_arg ~var ~pp_value ft { ref_kind; value } =
   let pp_var ft v = pp_var ft (var v) in
   match (ref_kind, value) with
   | None, Value (ty, v) -> pp_value ft (ty, v)
+  | None, Build (`Tuple, _, values) ->
+      pp_tuple (pp_arg ~var ~pp_value) ft values
+  | None, Build (`Ref, _, [ arg ]) -> pp_arg ~var ~pp_value ft arg
+  | None, Build (`Ref, _, _) ->
+      failwith "Expected a single component in a reference"
+  | None, Build (`Box, _, values) ->
+      Fmt.pf ft "Box::new(%a)"
+        (Fmt.list ~sep:(Fmt.any ", ") (pp_arg ~var ~pp_value))
+        values
   | Some Types.RShared, _ -> Fmt.pf ft "&%a" pp_var (result value)
   | Some RMut, _ -> Fmt.pf ft "&mut %a" pp_var (result value)
   | None, _ -> pp_var ft (result value)
 
-and pp_stmt ~var ~pp_value ~muts ft stmt =
+and pp_stmt ~var ~pp_value ~muts ~used ft stmt =
   let pp_var ft v = pp_var ft (var v) in
+  (* A component that is not used is only dropped at the end of the witness *)
+  let pp_bind ft v =
+    let mem = List.exists (Typed.Svalue.equal (var v)) in
+    if not (mem used) then Fmt.pf ft "_%a" pp_var v
+    else Fmt.pf ft "%s%a" (if mem muts then "mut " else "") pp_var v
+  in
   match stmt with
+  | Split (`Tuple, v, vars) ->
+      Fmt.pf ft "@,let %a = %a;" (pp_tuple pp_bind) vars pp_var v
+  (* The box is moved to a temporary, so that it is freed right away *)
+  | Split (`Box, v, vars) ->
+      Fmt.pf ft "@,let %a = *{ %a };"
+        (Fmt.list ~sep:(Fmt.any ", ") pp_bind)
+        vars pp_var v
   | Drop v -> Fmt.pf ft "@,std::mem::drop(%a);" pp_var v
   | Keep (keep, v) -> Fmt.pf ft "@,let _%a = %a;" pp_var keep pp_var v
   | Read (v, Some copy) -> Fmt.pf ft "@,let _%a = *%a;" pp_var copy pp_var v
   | Read (v, None) -> Fmt.pf ft "@,std::hint::black_box(%a);" pp_var v
   | Write (v, value, old) -> (
-      pp_arg_stmts ~var ~pp_value ~muts ft (None, value);
+      let arg = { ref_kind = None; value } in
+      pp_arg_stmts ~var ~pp_value ~muts ~used ft arg;
       match old with
       | None ->
           Fmt.pf ft "@,std::mem::drop(std::mem::replace(%a, %a));" pp_var v
-            (pp_arg ~var ~pp_value) (None, value)
+            (pp_arg ~var ~pp_value) arg
       | Some old ->
           Fmt.pf ft "@,let _%a = std::mem::replace(%a, %a);" pp_var old pp_var v
-            (pp_arg ~var ~pp_value) (None, value))
+            (pp_arg ~var ~pp_value) arg)
 
 let pp_syn ft (w : syn) =
   let var = Fun.id in
   let pp_value ft (_, v) = Value.pp_syn ft v in
   Fmt.pf ft "@[<v>%a@]"
-    (pp_stmts ~var ~pp_value ~muts:(mut_vars ~var w) ~top:true)
+    (pp_stmts ~var ~pp_value ~muts:(mut_vars ~var w) ~used:(used_vars ~var w)
+       ~top:true)
     w
 
 (* A type variable is instantiated by a local struct of this name, with the size
@@ -413,6 +507,7 @@ let pp_program ft ({ witness; sizes } : program) =
   Fmt.pf buf_ft "@[<v>#[test]@,@[<v 4>fn witness() {%a%a@]@,}@]@?"
     (Fmt.list ~sep:Fmt.nop pp_struct)
     sizes
-    (pp_stmts ~var ~pp_value ~muts:(mut_vars ~var witness) ~top:true)
+    (pp_stmts ~var ~pp_value ~muts:(mut_vars ~var witness)
+       ~used:(used_vars ~var witness) ~top:true)
     witness;
   Fmt.string ft (Buffer.contents buf)

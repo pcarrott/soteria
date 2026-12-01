@@ -1,0 +1,96 @@
+The components of a returned tuple are learned separately
+  $ ruxt returned.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v4 = crate::pair();
+      let (_v2, v3) = v4;
+      crate::check(v3);
+  }
+  [1]
+
+A tuple argument is built from the summaries of its components
+  $ ruxt argument.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::flag();
+      crate::set(&mut v2);
+      crate::check((v2, 0u8));
+  }
+  [1]
+
+The unit type is built without summaries
+  $ ruxt unit.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v3 = crate::from_unit(());
+      crate::check(v3);
+  }
+  [1]
+
+The components that cannot borrow from the arguments are learned
+  $ ruxt borrowed.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v2 = crate::new();
+      let v5 = crate::get(&v2);
+      let (_v3, v4) = v5;
+      std::mem::drop(v2);
+      crate::check(v4);
+  }
+  [1]
+
+The components that are not learned are dropped before the arguments they
+borrow from
+  $ ruxt drop_reads.rs
+  Compiling... done in <time>
+  No type unsoundness found!
+
+Nested tuples behind mutable references are split
+  $ ruxt mut_ref.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v3 = crate::flag();
+      let mut v7 = (0u8, ((v3,), 0u16));
+      crate::set(&mut v7);
+      let (_v8, v9) = v7;
+      let (v10, _v11) = v9;
+      let (v12,) = v10;
+      crate::check(v12);
+  }
+  [1]
+
+Tuple arguments may hold references to places that we learn from
+  $ ruxt ref_component.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::flag();
+      crate::set((&mut v2, 0u8));
+      crate::check(v2);
+  }
+  [1]
+
+References to tuples that hold references
+  $ ruxt nested_ref.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::flag();
+      let mut v4 = (&mut v2, 0u8);
+      crate::set(&mut v4);
+      std::mem::drop(v4);
+      crate::check(v2);
+  }
+  [1]

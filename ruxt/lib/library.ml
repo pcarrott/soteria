@@ -47,7 +47,8 @@ let get () =
     && (item_meta.attr_info.public || not (Config.get ()).only_public)
   in
   let is_constructor ({ signature = { inputs; _ }; _ } : UllbcAst.fun_decl) =
-    List.for_all Summary.Context.is_base_ty inputs
+    List.for_all Summary.Context.is_base_ty
+      (List.concat_map Types.leaves inputs)
   in
   let update_fun_decls (fun_decl : UllbcAst.fun_decl) (constructors, fun_decls)
       =
@@ -64,21 +65,20 @@ let get () =
         else library)
       crate.fun_decls ([], [])
   in
-  (* The types that the wrappers may drop or read: those of the signatures,
-     where those of reference types include their pointees *)
+  (* The types that the wrappers may drop or read: those of the signatures and
+     their parts. The components of tuples and boxes are dropped separately when
+     they are split, and the pointees of the references within them are dropped
+     from their places. *)
   let tys =
     List.concat_map
       (fun (fun_decl : UllbcAst.fun_decl) ->
         let Types.{ inputs; output; _ } = fun_decl.signature in
-        List.concat_map
-          (function
-            | Types.TRef (_, pointee, _) as ty -> [ ty; pointee ] | ty -> [ ty ])
-          (output :: inputs))
+        List.concat_map Types.parts (output :: inputs))
       (constructors @ fun_decls)
   in
   let drops = Drop.get tys in
   let copy = Copy.get tys in
-  let wrap = List.map (Wrapper.make drops copy) in
+  let wrap = List.filter_map (Wrapper.make drops copy) in
   { constructors = wrap constructors; fun_decls = wrap fun_decls }
 
 let infer_summaries ~fuel summ_ctx wrappers =

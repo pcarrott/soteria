@@ -18,31 +18,79 @@ type t = { name : Types.name; fn : fn }
 
 let name { name; _ } = name
 
+(* The kind and the components of a value of type [ty] that is built from its
+   components *)
+let composite (ty : Types.ty) =
+  Types.components ty
+  |> Option.map @@ fun tys ->
+     match ty with
+     | TAdt { builtin = Some TBox; _ } -> (`Box, tys)
+     | _ -> (`Tuple, tys)
+
+(* Produces a value of type [ty], along with its witness as an argument, from
+   the summaries of [Types.leaves ty], which are taken from the front of
+   [summs]. A reference points to a fresh place holding its pointee: the places
+   are returned in the order of their declaration, where the places of the
+   references within a pointee come before the place of the pointee, with the
+   remaining summaries. *)
+let rec produce (ty : Types.ty) summs =
+  match (composite ty, ty, summs) with
+  | Some (kind, tys), _, _ ->
+      let** values, places, summs = produce_list tys summs in
+      let vs, wargs = List.split values in
+      let** v =
+        match (kind, tys, vs) with
+        | `Tuple, _, _ -> SM.Result.ok Typed.(as_any (Adt.mk_tuple vs))
+        | `Box, [ pointee ], [ v ] ->
+            let++ ptr = SM.box pointee v in
+            let ptr = Summary.Value.as_ptr ptr in
+            Typed.(as_any (Value_codec.mk_box ptr Adt.unit Adt.unit))
+        | `Box, _, _ -> failwith "Expected a single component in a box"
+      in
+      let* var = SM.lift @@ Witness.fresh_name () in
+      let warg =
+        Witness.{ ref_kind = None; value = Build (kind, var, wargs) }
+      in
+      SM.Result.ok ((v, warg), places, summs)
+  | None, TRef (_, pointee, ref_kind), _ ->
+      let** (v, warg), places, summs = produce pointee summs in
+      let* src = SM.lift @@ Witness.of_arg warg in
+      let** ptr = SM.box pointee v in
+      let var = Witness.result src in
+      let warg = Witness.{ ref_kind = Some ref_kind; value = src } in
+      SM.Result.ok ((ptr, warg), places @ [ (pointee, ptr, var) ], summs)
+  | None, _, summ :: summs ->
+      let* v, src = Interp.run_producer summ in
+      let warg = Witness.{ ref_kind = None; value = src } in
+      SM.Result.ok ((v, warg), [], summs)
+  | None, _, [] -> failwith "Expected a summary for each leaf"
+
+and produce_list tys summs =
+  match tys with
+  | [] -> SM.Result.ok ([], [], summs)
+  | ty :: tys ->
+      let** value, places, summs = produce ty summs in
+      let++ values, places', summs = produce_list tys summs in
+      (value :: values, places @ places', summs)
+
 let call (fun_decl : UllbcAst.fun_decl) summs =
   let* () = SM.with_call fun_decl in
   (* Check reference arguments and allocate values on heap *)
-  let** args, arg_ptrs =
-    ListLabels.fold_left2 summs fun_decl.signature.inputs
-      ~init:(SM.Result.ok ([], []))
-      ~f:(fun acc summ ty ->
-        let** args, arg_ptrs = acc in
-        let* arg, src = Interp.run_producer summ in
-        match ty with
-        | Types.TRef (_, ty, ref_kind) ->
-            let** ptr = SM.box ty arg in
-            let var = Witness.result src in
-            let* () = SM.add_arg (Some ref_kind, src) in
-            SM.Result.ok (ptr :: args, (ty, ptr, var) :: arg_ptrs)
-        | _ ->
-            let* () = SM.add_arg (None, src) in
-            SM.Result.ok (arg :: args, arg_ptrs))
+  let** args, arg_ptrs, _ =
+    ListLabels.fold_left fun_decl.signature.inputs
+      ~init:(SM.Result.ok ([], [], summs))
+      ~f:(fun acc ty ->
+        let** args, arg_ptrs, summs = acc in
+        let** (arg, warg), places, summs = produce ty summs in
+        let* () = SM.add_arg warg in
+        SM.Result.ok (arg :: args, List.rev_append places arg_ptrs, summs))
   in
   let args = List.rev args in
   (* Symbolically execute the function call *)
   let++ ret = Interp.exec_fun fun_decl ~args in
   (ret, arg_ptrs)
 
-let return drops copy ty summ wrapper =
+let return drops copy ty summs wrapper =
   let** ret, arg_ptrs = wrapper in
   (* The return value must be valid. It is checked before the arguments are
      dropped, as its references may borrow from them; the values behind
@@ -58,7 +106,8 @@ let return drops copy ty summ wrapper =
         Interp.exec_read copy ty ret
     | TRef (_, ty, RMut) ->
         (* For mutable references, we write safe values to the pointer *)
-        let* rv, src = Interp.run_producer @@ Option.get summ in
+        let** (rv, src), _, _ = produce ty (Option.get summs) in
+        let* src = SM.lift @@ Witness.of_arg src in
         Interp.exec_write drops ty ret rv src
     | _ -> SM.Result.ok ()
   in
@@ -102,14 +151,64 @@ let branch drops copy ty wrapper =
       let* () = SM.assume [ Summary.Value.sem_eq nondet ret ] in
       SM.Result.ok (ty, nondet)
   in
-  (* For each reference, we create an execution branch that returns the stored
-     value and drops everything else, including the return value *)
+  (* The parts of a value of type [ty] that we can learn from: the value itself,
+     or, for a tuple or a box, the learnable parts of its components. Each part
+     is given as a function [move_out ~var v], which moves the part out of the
+     value [v], named [var] in the witness, drops the rest of [v], and returns
+     the part with its type. *)
+  let rec learnable_parts ty =
+    match composite ty with
+    (* An unsized value cannot be moved out of its box, and a value that may
+       borrow from the arguments is not learned, as they are dropped *)
+    | None when Drop.is_unsized ty || Types.mentions_lifetimes ty -> []
+    | None -> [ (fun ~var:_ v -> SM.Result.ok (ty, v)) ]
+    | Some (kind, tys) ->
+        (* Moves the component [i] out of [v], then the part [move_out] out of
+           that component *)
+        let move_out_of i move_out ~var v =
+          let* vars =
+            SM.map_list tys ~f:(fun _ -> SM.lift (Witness.fresh_name ()))
+          in
+          let* () = SM.add_stmt (Witness.Split (kind, var, vars)) in
+          (* The contents of a box are moved out of it, which frees it *)
+          let** vs =
+            match (kind, tys) with
+            | `Tuple, _ -> SM.Result.ok Typed.(Adt.as_tuple (cast v))
+            | `Box, [ pointee ] ->
+                let ptr, _, _ = Value_codec.unwrap_box (Typed.cast v) in
+                let++ v = SM.unbox pointee (Summary.Value.of_ptr ptr) in
+                [ v ]
+            | `Box, _ -> failwith "Expected a single component in a box"
+          in
+          let (_, v, var), components =
+            List.(take_nth_exn i (combine3 tys vs vars))
+          in
+          let* () = SM.set_result var in
+          let** () =
+            SM.Result.fold_list components ~init:() ~f:(fun () (ty, v, var) ->
+                Interp.exec_drop drops copy ty ~var (`Value v))
+          in
+          move_out ~var v
+        in
+        List.concat
+        @@ ListLabels.mapi tys ~f:(fun i ty ->
+            List.map (move_out_of i) (learnable_parts ty))
+  in
+  (* For each learnable part of the value behind each reference, we create an
+     execution branch that returns that part and drops everything else,
+     including the return value *)
   let rec get_branches ?(acc = []) ?(drops = SM.Result.ok ()) = function
     | [] ->
         (* Case 0: we learn from the return value, the rest has been dropped *)
-        let branch () =
-          let** () = drops in
-          assume_valid ty ret
+        let branches =
+          learnable_parts ty
+          |> List.map (fun move_out () ->
+              (* The rest is dropped after the parts of the return value that
+                 are not learned, as these may borrow from it *)
+              let* var = SM.ret_var in
+              let** ty, v = move_out ~var ret in
+              let** () = drops in
+              assume_valid ty v)
         in
         (* Case 0': we drop everything and learn the unit value, which checks
            that the return value can be dropped without leaking *)
@@ -118,19 +217,25 @@ let branch drops copy ty wrapper =
           let** () = drops in
           SM.Result.ok (TypesUtils.mk_unit_ty, Typed.(as_any Adt.unit))
         in
-        drop_all :: branch :: acc
+        drop_all :: (branches @ acc)
     | (ty, ptr, var) :: arg_ptrs ->
         (* Case 1: we learn from this reference and drop the rest *)
-        let branch () =
-          let** () =
-            (* The return value goes first: it may borrow from the arguments *)
-            let** () = drop_ret () in
-            let** () = drops in
-            SM.Result.fold_list arg_ptrs ~init:() ~f:(fun () -> drop_ptr)
-          in
-          let* () = SM.set_result var in
-          let** ret = SM.unbox ty ptr in
-          assume_valid ty ret
+        let branches =
+          (* If the value borrows from itself, no part of it can be moved out *)
+          if Types.mentions_lifetimes ty then []
+          else
+            learnable_parts ty
+            |> List.map (fun move_out () ->
+                let** () =
+                  let** () = drop_ret () in
+                  let** () = drops in
+                  SM.Result.fold_list arg_ptrs ~init:() ~f:(fun () -> drop_ptr)
+                in
+                let* () = SM.set_result var in
+                let** v = SM.unbox ty ptr in
+                (* Move out the relevant component of [v] for this branch *)
+                let** ty, v = move_out ~var v in
+                assume_valid ty v)
         in
         (* Case 2: we learn nothing from this reference, so we drop it *)
         let drops =
@@ -138,23 +243,38 @@ let branch drops copy ty wrapper =
           drop_ptr (ty, ptr, var)
         in
         (* Keep case 1 in the result and proceed with the state from case 2 *)
-        get_branches arg_ptrs ~acc:(branch :: acc) ~drops
+        get_branches arg_ptrs ~acc:(branches @ acc) ~drops
   in
   get_branches arg_ptrs |> SM.branches
 
-let make drops copy (fun_decl : UllbcAst.fun_decl) : t * Types.ty list =
+(* Functions that write values holding references behind a mutable reference
+   output are not run: the places of these references would outlive the
+   lender *)
+let make drops copy (fun_decl : UllbcAst.fun_decl) : (t * Types.ty list) option
+    =
+  let open Option.Syntax in
   let Types.{ inputs; output = ty; _ } = fun_decl.signature in
+  let+ () =
+    match ty with
+    | TRef (_, pointee, RMut) when Types.has_refs pointee -> None
+    | _ -> Some ()
+  in
+  (* The summaries are given for the leaves of the types *)
+  let written_tys =
+    match ty with TRef (_, ty, RMut) -> Some (Types.leaves ty) | _ -> None
+  in
   let tys =
-    let tys = List.map (function Types.TRef (_, ty, _) | ty -> ty) inputs in
-    match ty with TRef (_, ty, RMut) -> ty :: tys | _ -> tys
+    Option.value ~default:[] written_tys @ List.concat_map Types.leaves inputs
   in
   let fn summs =
-    let summ, summs =
-      if [%matches? TRef (_, _, RMut)] ty then
-        (Some (List.hd summs), List.tl summs)
-      else (None, summs)
+    let written, summs =
+      match written_tys with
+      | Some leaves ->
+          let n = List.length leaves in
+          (Some (List.take n summs), List.drop n summs)
+      | None -> (None, summs)
     in
-    call fun_decl summs |> return drops copy ty summ |> branch drops copy ty
+    call fun_decl summs |> return drops copy ty written |> branch drops copy ty
   in
   ({ name = fun_decl.item_meta.name; fn }, tys)
 
@@ -181,14 +301,6 @@ let exec ~fuel ({ fn; name = _ } : t) summs =
      SM.Result.ok (res, sized))
   |> Rustsymex.run ~stats:Caller ~mode:UX ~fuel
   |> Monad.ResultM.fold_list ~init:[] ~f:(fun summs -> function
-    (* Values that borrow from the arguments are not supported yet, as the
-       arguments are dropped after the call: no summary is inferred *)
-    | ( ( ( Compo_res.Ok
-              ((Types.TAdt { generics = { regions = _ :: _; _ }; _ }, _), _),
-            _ ),
-          _ ),
-        _ ) ->
-        Ok summs
     (* Successful termination: a new summary can been inferred *)
     | ((Compo_res.Ok ((ty, ret), sized), (state, forgotten)), witness), pcs ->
         let open Result.Syntax in
