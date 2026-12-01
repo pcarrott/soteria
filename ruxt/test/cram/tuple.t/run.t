@@ -94,3 +94,18 @@ References to tuples that hold references
       crate::check(v2);
   }
   [1]
+
+Returned tuples may borrow from references within tuple arguments
+  $ ruxt ref_returned.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v2 = crate::new();
+      let v7 = crate::get((&v2, 0u8));
+      let (_v5, v6) = v7;
+      std::mem::drop(v2);
+      crate::check(v6);
+  }
+  [1]
+

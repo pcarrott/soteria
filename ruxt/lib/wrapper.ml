@@ -28,11 +28,9 @@ let composite (ty : Types.ty) =
      | _ -> (`Tuple, tys)
 
 (* Produces a value of type [ty], along with its witness as an argument, from
-   the summaries of [Types.leaves ty], which are taken from the front of
-   [summs]. A reference points to a fresh place holding its pointee: the places
-   are returned in the order of their declaration, where the places of the
-   references within a pointee come before the place of the pointee, with the
-   remaining summaries. *)
+   the summaries [summs] of types [Types.leaves ty]. A reference points to a
+   fresh place holding its pointee: these places are returned with the lifetimes
+   of their references, along with the remaining summaries. *)
 let rec produce (ty : Types.ty) summs =
   match (composite ty, ty, summs) with
   | Some (kind, tys), _, _ ->
@@ -52,13 +50,13 @@ let rec produce (ty : Types.ty) summs =
         Witness.{ ref_kind = None; value = Build (kind, var, wargs) }
       in
       SM.Result.ok ((v, warg), places, summs)
-  | None, TRef (_, pointee, ref_kind), _ ->
+  | None, TRef (r, pointee, ref_kind), _ ->
       let** (v, warg), places, summs = produce pointee summs in
       let* src = SM.lift @@ Witness.of_arg warg in
       let** ptr = SM.box pointee v in
       let var = Witness.result src in
       let warg = Witness.{ ref_kind = Some ref_kind; value = src } in
-      SM.Result.ok ((ptr, warg), places @ [ (pointee, ptr, var) ], summs)
+      SM.Result.ok ((ptr, warg), places @ [ (r, pointee, (ptr, var)) ], summs)
   | None, _, summ :: summs ->
       let* v, src = Interp.run_producer summ in
       let warg = Witness.{ ref_kind = None; value = src } in
@@ -83,7 +81,7 @@ let call (fun_decl : UllbcAst.fun_decl) summs =
         let** args, arg_ptrs, summs = acc in
         let** (arg, warg), places, summs = produce ty summs in
         let* () = SM.add_arg warg in
-        SM.Result.ok (arg :: args, List.rev_append places arg_ptrs, summs))
+        SM.Result.ok (arg :: args, arg_ptrs @ places, summs))
   in
   let args = List.rev args in
   (* Symbolically execute the function call *)
@@ -99,19 +97,23 @@ let return drops copy ty summs wrapper =
     State.with_loc_err ~trace:"Return value validity" () (fun () ->
         State.check_validity ~check_refs:false ty ret)
   in
-  let++ () =
+  let++ places =
     match ty with
     | Types.TRef (_, ty, RShared) ->
         (* For shared references, we read from the pointer *)
-        Interp.exec_read copy ty ret
+        let++ () = Interp.exec_read copy ty ret in
+        []
     | TRef (_, ty, RMut) ->
-        (* For mutable references, we write safe values to the pointer *)
-        let** (rv, src), _, _ = produce ty (Option.get summs) in
+        (* For mutable references, we write safe values to the pointer. The
+           places that their references point to are bound after the call, and
+           are dropped like those of the reference arguments. *)
+        let** (rv, src), places, _ = produce ty (Option.get summs) in
         let* src = SM.lift @@ Witness.of_arg src in
-        Interp.exec_write drops ty ret rv src
-    | _ -> SM.Result.ok ()
+        let++ () = Interp.exec_write drops ty ret rv src in
+        places
+    | _ -> SM.Result.ok []
   in
-  (ret, arg_ptrs)
+  (ret, arg_ptrs @ places)
 
 (* The layouts of the type variables in the heap state [st] *)
 let layouts st =
@@ -120,15 +122,25 @@ let layouts st =
   |> Layout.Ctx.syntactic_bindings
   |> List.of_seq
 
-let branch drops copy ty wrapper =
+let branch drops copy lifetimes ty wrapper =
   (* Obtain the result from the executing the function call *)
   let** ret, arg_ptrs = wrapper in
+  (* The places of the reference arguments, in the order in which they are
+     dropped, each with whether its value may borrow from itself *)
+  let arg_ptrs =
+    Lifetimes.drop_order lifetimes arg_ptrs
+    |> List.map (fun (r, ty, (ptr, var)) ->
+        (Lifetimes.self_borrows lifetimes r ty, (ty, ptr, var)))
+  in
   (* Drop the return value *)
   let drop_ret () = Interp.exec_drop drops copy ty (`Value ret) in
-  (* Drop the given reference arguments, in order *)
+  (* Drop the reference arguments. A value that may borrow from itself is only
+     freed: it cannot be moved by the witness, and it does not need drop. *)
   let drop_ptrs ptrs =
-    SM.Result.fold_list ptrs ~init:() ~f:(fun () (ty, ptr, var) ->
-        Interp.exec_drop drops copy ty ~var (`Place ptr))
+    SM.Result.fold_list ptrs ~init:()
+      ~f:(fun () (self_borrowed, (ty, ptr, var)) ->
+        if self_borrowed then SM.free ptr
+        else Interp.exec_drop drops copy ty ~var (`Place ptr))
   in
   (* The inferred safe value, whose validity has been checked, constrains the
      allocation information of its pointers. When implications between summaries
@@ -161,7 +173,7 @@ let branch drops copy ty wrapper =
     match composite ty with
     (* An unsized value cannot be moved out of its box, and a value that may
        borrow from the arguments is not learned, as they are dropped *)
-    | None when Drop.is_unsized ty || Types.mentions_lifetimes ty -> []
+    | None when Drop.is_unsized ty || Lifetimes.borrows lifetimes ty -> []
     | None -> [ (fun ~var:_ v -> SM.Result.ok (ty, v)) ]
     | Some (kind, tys) ->
         (* Moves the component [i] out of [v], then the part [move_out] out of
@@ -217,39 +229,35 @@ let branch drops copy ty wrapper =
      behind it, and drop the rest *)
   let from_ptrs =
     List.concat
-    @@ ListLabels.mapi arg_ptrs ~f:(fun i (ty, ptr, var) ->
+    @@ ListLabels.mapi arg_ptrs ~f:(fun i (self_borrowed, (ty, ptr, var)) ->
         (* If the value borrows from itself, no part of it can be moved out *)
-        if Types.mentions_lifetimes ty then []
+        if self_borrowed then []
         else
           learnable_parts ty
           |> List.map (fun move_out () ->
-              (* The return value and the other reference arguments may borrow
-                 from it, whereas it holds no references, so they are dropped
-                 before its value is moved out *)
+              (* The return value and the places dropped before this one may
+                 borrow from it, so they are dropped before its value is moved
+                 out; the places dropped after it, which it may borrow from, are
+                 dropped after the parts of it that are not learned *)
               let** () =
                 let** () = drop_ret () in
-                drop_ptrs (List.filteri (fun j _ -> j <> i) arg_ptrs)
+                drop_ptrs (List.take i arg_ptrs)
               in
               let* () = SM.set_result var in
               let** v = SM.unbox ty ptr in
               (* Move out the relevant component of [v] for this branch *)
               let** ty, v = move_out ~var v in
+              let** () = drop_ptrs (List.drop (i + 1) arg_ptrs) in
               assume_valid ty v))
   in
   SM.branches ((drop_all :: from_ret) @ from_ptrs)
 
-(* Functions that write values holding references behind a mutable reference
-   output are not run: the places of these references would outlive the
-   lender *)
+(* Functions that [Lifetimes.make] rejects are not run *)
 let make drops copy (fun_decl : UllbcAst.fun_decl) : (t * Types.ty list) option
     =
   let open Option.Syntax in
+  let+ lifetimes = Lifetimes.make drops fun_decl in
   let Types.{ inputs; output = ty; _ } = fun_decl.signature in
-  let+ () =
-    match ty with
-    | TRef (_, pointee, RMut) when Types.has_refs pointee -> None
-    | _ -> Some ()
-  in
   (* The summaries are given for the leaves of the types *)
   let written_tys =
     match ty with TRef (_, ty, RMut) -> Some (Types.leaves ty) | _ -> None
@@ -265,7 +273,9 @@ let make drops copy (fun_decl : UllbcAst.fun_decl) : (t * Types.ty list) option
           (Some (List.take n summs), List.drop n summs)
       | None -> (None, summs)
     in
-    call fun_decl summs |> return drops copy ty written |> branch drops copy ty
+    call fun_decl summs
+    |> return drops copy ty written
+    |> branch drops copy lifetimes ty
   in
   ({ name = fun_decl.item_meta.name; fn }, tys)
 

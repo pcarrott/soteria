@@ -1,3 +1,80 @@
+References returned within other types borrow from the argument
+  $ ruxt returned.rs
+  Compiling... done in <time>
+  No type unsoundness found!
+
+A value behind a reference argument may borrow from another argument
+  $ ruxt lender.rs
+  Compiling... done in <time>
+  No type unsoundness found!
+
+We still learn from the values that cannot borrow from the arguments
+  $ ruxt other_arg.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::none();
+      let v3 = 0u32;
+      let mut v4 = crate::flag();
+      crate::link(&mut v2, &v3, &mut v4);
+      std::mem::drop(v2);
+      let _v5 = v3;
+      crate::check(v4);
+  }
+  [1]
+
+  $ ruxt unrelated.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v2 = crate::new();
+      let v4 = crate::rewrap(&v2);
+      let _v3 = v2;
+      crate::check(v4);
+  }
+  [1]
+
+Values that borrow from each other also borrow from themselves
+  $ ruxt cycle.rs
+  Compiling... done in <time>
+  No type unsoundness found!
+
+Returned values that may borrow are still dropped and checked for leaks
+  $ ruxt ret_leak.rs
+  Compiling... done in <time>
+  Found memory leak, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::none();
+      crate::mk(&mut v2);
+  }
+  [1]
+
+Values that borrow from themselves cannot be dropped when their drop uses them
+  $ ruxt self_drop.rs
+  Compiling... done in <time>
+  No type unsoundness found!
+
+Values that borrow from themselves cannot have their components moved out
+  $ ruxt self_tuple.rs
+  Compiling... done in <time>
+  No type unsoundness found!
+
+Values that borrow from themselves do not prevent learning from other arguments
+  $ ruxt self_lender.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::none();
+      let mut v3 = crate::flag();
+      crate::link(&mut v2, &mut v3);
+      crate::check(v3);
+  }
+  [1]
+
 References to references point to places holding references
   $ ruxt ref_ref.rs
   Compiling... done in <time>
@@ -23,3 +100,22 @@ References to references point to places holding references
       crate::check(&v6);
   }
   [1]
+
+Values written behind mutable reference outputs point to places that outlive
+the lender
+  $ ruxt written.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v3 = crate::new();
+      let v1 = crate::r_mut(&mut v3);
+      let v5 = 4294967294u32;
+      std::mem::drop(std::mem::replace(v1, &v5));
+      std::mem::drop(v3);
+  }
+  [1]
+
+  $ ruxt written_alive.rs
+  Compiling... done in <time>
+  No type unsoundness found!

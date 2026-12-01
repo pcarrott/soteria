@@ -139,25 +139,6 @@ module Charon = struct
           | None, TRef _ | Some _, _ -> false
           | _ -> true)
         (parts ty)
-
-    (* Whether a value of type [ty] holds a reference, possibly within a tuple
-       or a box *)
-    let has_refs ty =
-      List.exists (function TRef _ -> true | _ -> false) (parts ty)
-
-    (* Whether the type [ty] mentions a lifetime other than ['static], besides
-       those bound within it *)
-    let mentions_lifetimes (ty : ty) =
-      let exception Found in
-      let visitor =
-        object
-          inherit [_] iter_ty
-
-          method! visit_region _ r =
-            match r with RStatic | RVar (Bound _) -> () | _ -> raise Found
-        end
-      in
-      match visitor#visit_ty () ty with () -> false | exception Found -> true
   end
 
   (** Prints Charon items as Rust source, resolving their declarations in the
