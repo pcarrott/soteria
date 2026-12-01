@@ -125,9 +125,10 @@ let branch drops copy ty wrapper =
   let** ret, arg_ptrs = wrapper in
   (* Drop the return value *)
   let drop_ret () = Interp.exec_drop drops copy ty (`Value ret) in
-  (* Drop a reference argument *)
-  let drop_ptr (ty, ptr, var) =
-    Interp.exec_drop drops copy ty ~var (`Place ptr)
+  (* Drop the given reference arguments, in order *)
+  let drop_ptrs ptrs =
+    SM.Result.fold_list ptrs ~init:() ~f:(fun () (ty, ptr, var) ->
+        Interp.exec_drop drops copy ty ~var (`Place ptr))
   in
   (* The inferred safe value, whose validity has been checked, constrains the
      allocation information of its pointers. When implications between summaries
@@ -194,58 +195,48 @@ let branch drops copy ty wrapper =
         @@ ListLabels.mapi tys ~f:(fun i ty ->
             List.map (move_out_of i) (learnable_parts ty))
   in
-  (* For each learnable part of the value behind each reference, we create an
-     execution branch that returns that part and drops everything else,
-     including the return value *)
-  let rec get_branches ?(acc = []) ?(drops = SM.Result.ok ()) = function
-    | [] ->
-        (* Case 0: we learn from the return value, the rest has been dropped *)
-        let branches =
+  (* Case 0: we learn from a part of the return value, and drop the rest *)
+  let from_ret =
+    learnable_parts ty
+    |> List.map (fun move_out () ->
+        (* The reference arguments are dropped after the parts of the return
+           value that are not learned, as these may borrow from them *)
+        let* var = SM.ret_var in
+        let** ty, v = move_out ~var ret in
+        let** () = drop_ptrs arg_ptrs in
+        assume_valid ty v)
+  in
+  (* Case 0': we drop everything and learn the unit value, which checks that the
+     return value can be dropped without leaking *)
+  let drop_all () =
+    let** () = drop_ret () in
+    let** () = drop_ptrs arg_ptrs in
+    SM.Result.ok (TypesUtils.mk_unit_ty, Typed.(as_any Adt.unit))
+  in
+  (* Case 1: for each reference argument, we learn from a part of the value
+     behind it, and drop the rest *)
+  let from_ptrs =
+    List.concat
+    @@ ListLabels.mapi arg_ptrs ~f:(fun i (ty, ptr, var) ->
+        (* If the value borrows from itself, no part of it can be moved out *)
+        if Types.mentions_lifetimes ty then []
+        else
           learnable_parts ty
           |> List.map (fun move_out () ->
-              (* The rest is dropped after the parts of the return value that
-                 are not learned, as these may borrow from it *)
-              let* var = SM.ret_var in
-              let** ty, v = move_out ~var ret in
-              let** () = drops in
-              assume_valid ty v)
-        in
-        (* Case 0': we drop everything and learn the unit value, which checks
-           that the return value can be dropped without leaking *)
-        let drop_all () =
-          let** () = drop_ret () in
-          let** () = drops in
-          SM.Result.ok (TypesUtils.mk_unit_ty, Typed.(as_any Adt.unit))
-        in
-        drop_all :: (branches @ acc)
-    | (ty, ptr, var) :: arg_ptrs ->
-        (* Case 1: we learn from this reference and drop the rest *)
-        let branches =
-          (* If the value borrows from itself, no part of it can be moved out *)
-          if Types.mentions_lifetimes ty then []
-          else
-            learnable_parts ty
-            |> List.map (fun move_out () ->
-                let** () =
-                  let** () = drop_ret () in
-                  let** () = drops in
-                  SM.Result.fold_list arg_ptrs ~init:() ~f:(fun () -> drop_ptr)
-                in
-                let* () = SM.set_result var in
-                let** v = SM.unbox ty ptr in
-                (* Move out the relevant component of [v] for this branch *)
-                let** ty, v = move_out ~var v in
-                assume_valid ty v)
-        in
-        (* Case 2: we learn nothing from this reference, so we drop it *)
-        let drops =
-          let** () = drops in
-          drop_ptr (ty, ptr, var)
-        in
-        (* Keep case 1 in the result and proceed with the state from case 2 *)
-        get_branches arg_ptrs ~acc:(branches @ acc) ~drops
+              (* The return value and the other reference arguments may borrow
+                 from it, whereas it holds no references, so they are dropped
+                 before its value is moved out *)
+              let** () =
+                let** () = drop_ret () in
+                drop_ptrs (List.filteri (fun j _ -> j <> i) arg_ptrs)
+              in
+              let* () = SM.set_result var in
+              let** v = SM.unbox ty ptr in
+              (* Move out the relevant component of [v] for this branch *)
+              let** ty, v = move_out ~var v in
+              assume_valid ty v))
   in
-  get_branches arg_ptrs |> SM.branches
+  SM.branches ((drop_all :: from_ret) @ from_ptrs)
 
 (* Functions that write values holding references behind a mutable reference
    output are not run: the places of these references would outlive the
