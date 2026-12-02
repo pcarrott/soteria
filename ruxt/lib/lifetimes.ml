@@ -119,6 +119,40 @@ let borrows_from { outlived; _ } ty r = mentions (outlived r) (regions ty)
    nor move it *)
 let self_borrows lifetimes r ty = borrows_from lifetimes ty r
 
+(* Whether dropping a value of type [ty] may use the lifetimes of [set], which
+   dropck forbids when they may dangle: when it runs a [Drop] impl of a type
+   that mentions them, or a drop that cannot be seen *)
+let rec drop_uses ?(seen = []) (drops : Drop.t) set (ty : Types.ty) =
+  let aux = drop_uses ~seen:(ty :: seen) drops set in
+  match Drop.needs_drop drops ty with
+  | No -> false
+  | Unknown -> true
+  | Yes when List.exists (Types.equal_ty ty) seen -> false
+  | Yes -> (
+      match ty with
+      | TAdt { builtin = Some TTuple; generics = { types; _ }; _ } ->
+          List.exists aux types
+      | TAdt { builtin = Some TBox; generics = { types; _ }; _ } ->
+          aux (List.hd types)
+      | TAdt adt ->
+          (Types.TypeDeclId.Map.mem adt.id drops.impls
+          && mentions set (regions ty))
+          || List.exists aux (Drop.adt_field_tys adt)
+      | TArray (ty, _, _) -> aux ty
+      (* Type variables stand for types without lifetimes *)
+      | TVar _ -> false
+      | _ -> true)
+
+(* Whether the witness may keep a value of type [ty], or a part of it, until its
+   end, as its drop cannot be run *)
+let rec may_keep drops (ty : Types.ty) =
+  Drop.needs_drop drops ty = Unknown
+  ||
+  match (Types.components ty, ty) with
+  | Some tys, _ -> List.exists (may_keep drops) tys
+  | None, TRef (_, pointee, _) -> may_keep drops pointee
+  | None, _ -> false
+
 (* Orders the places behind the reference arguments, each given with the
    lifetime of its reference and its type, so that a place is dropped before the
    places it may borrow from. Otherwise, the places are dropped in the reverse
@@ -146,10 +180,14 @@ let drop_order lifetimes places =
   in
   aux [] (List.rev places) @ self_borrowed
 
-(* There is no [t] when a value behind a reference argument, or behind a
-   reference written behind a mutable reference output, may borrow from itself
-   and needs drop: a safe client can neither move it nor use it after the
-   call. *)
+(* There is no [t] when a safe client cannot drop the values behind the
+   reference arguments. A value that borrows from itself and needs drop is
+   dropped at the end of a block around the call, after the places it may borrow
+   from: its drop must not use the lifetimes of the reference arguments, and the
+   values that the witness keeps beyond the block must not borrow from it. When
+   the function outputs a mutable reference, the values written behind it are
+   bound after the call, so those that borrow from themselves cannot be moved
+   into the block. *)
 let make drops (fun_decl : UllbcAst.fun_decl) : t option =
   let Types.{ inputs; output; _ } = fun_decl.signature in
   let edges =
@@ -173,23 +211,28 @@ let make drops (fun_decl : UllbcAst.fun_decl) : t option =
     in
     if precise then aux RSet.empty [ node r ] else All
   in
-  let places =
-    List.concat_map ref_places inputs
-    @ match output with TRef (_, ty, RMut) -> ref_places ty | _ -> []
+  let arg_places = List.concat_map ref_places inputs in
+  let written_places =
+    match output with TRef (_, ty, RMut) -> ref_places ty | _ -> []
   in
-  let lifetimes =
-    {
-      outlived = closure;
-      borrowed = union (List.map (fun (r, _) -> closure r) places);
-    }
+  let places = arg_places @ written_places in
+  let borrowed = union (List.map (fun (r, _) -> closure r) places) in
+  let lifetimes = { outlived = closure; borrowed } in
+  let is_scoped (r, ty) =
+    self_borrows lifetimes r ty && Drop.needs_drop drops ty <> Drop.No
   in
-  if
+  let scoped, others = List.partition is_scoped places in
+  let droppable =
+    (not (List.exists is_scoped written_places))
+    && List.for_all (fun (_, ty) -> not (drop_uses drops borrowed ty)) scoped
+  in
+  let kept_outside =
+    let scoped_set = union (List.map (fun (r, _) -> closure r) scoped) in
     List.exists
-      (fun (r, ty) ->
-        self_borrows lifetimes r ty && Drop.needs_drop drops ty <> Drop.No)
-      places
-  then None
-  else Some lifetimes
+      (fun ty -> mentions scoped_set (regions ty) && may_keep drops ty)
+      (output :: List.map snd others)
+  in
+  if droppable && not kept_outside then Some lifetimes else None
 
 (* Whether a value of type [ty] may borrow from the reference arguments *)
 let borrows { borrowed; _ } ty = mentions borrowed (regions ty)

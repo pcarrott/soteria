@@ -108,6 +108,11 @@ and 'v call = {
   ret : 'v;
   stmts : 'v stmt list;
   result : 'v;
+  scoped : 'v list;
+      (** The places of reference arguments that are moved into a block around
+          the call, in the order of their declaration: they borrow from
+          themselves, so they cannot be moved again, and are dropped at the end
+          of the block *)
 }
 
 and 'v arg = {
@@ -141,10 +146,11 @@ let rec map_values t f = function
   | Value (ty, v) -> Value (t ty, f v)
   | Build (kind, v, values) ->
       Build (kind, f v, List.map (map_values_arg t f) values)
-  | Call { fun_name; args; ret; stmts; result } ->
+  | Call { fun_name; args; ret; stmts; result; scoped } ->
       let args = List.map (map_values_arg t f) args in
       let stmts = List.map (map_values_stmt t f) stmts in
-      Call { fun_name; args; ret = f ret; stmts; result = f result }
+      let scoped = List.map f scoped in
+      Call { fun_name; args; ret = f ret; stmts; result = f result; scoped }
 
 and map_values_arg t f arg = { arg with value = map_values t f arg.value }
 
@@ -210,7 +216,8 @@ module WM = struct
       PrintRust.mk_env ~in_crate:true ~infer_ty_vars:true (Crate.as_fmt_env ())
     in
     let fun_name = Fmt.str "@[<h>%a@]" (PrintRust.pp_fun env) fun_decl in
-    set_state (Some { fun_name; args = []; ret; stmts = []; result = ret })
+    set_state
+      (Some { fun_name; args = []; ret; stmts = []; result = ret; scoped = [] })
 
   let add_arg arg : unit t = update (fun c -> { c with args = arg :: c.args })
 
@@ -218,6 +225,11 @@ module WM = struct
     update (fun c -> { c with stmts = stmt :: c.stmts })
 
   let set_result result : unit t = update (fun c -> { c with result })
+
+  (* The places are added in the order in which they are dropped, the reverse of
+     the order of their declaration *)
+  let add_scoped var : unit t =
+    update (fun c -> { c with scoped = var :: c.scoped })
 
   let run_with_witness ~witness (x : 'a t) : ('a * result) Rustsymex.t =
     let open Rustsymex.Syntax in
@@ -356,6 +368,14 @@ let stmt_var = function
   | Split (_, var, _) ->
       var
 
+(* The variables that the statements [stmts] keep until the end of the witness:
+   in a block, they are declared before it *)
+let kept_vars stmts =
+  List.filter_map
+    (function
+      | Keep (keep, _) | Write (_, _, Some keep) -> Some keep | _ -> None)
+    stmts
+
 (* Prints a tuple of the elements [l], where a single element is followed by a
    comma *)
 let pp_tuple pp ft = function
@@ -367,30 +387,72 @@ let pp_tuple pp ft = function
 let rec pp_stmts ~var ~pp_value ~muts ~used ~top ft w =
   let module Sv = Typed.Svalue in
   let pp_var ft v = pp_var ft (var v) in
-  let pp_let ft v =
+  let pp_let_in muts ft v =
     let mut_ = if List.exists (Sv.equal (var v)) muts then "mut " else "" in
     Fmt.pf ft "let %s%a = " mut_ pp_var v
   in
+  let pp_let = pp_let_in muts in
+  let result_of = result in
   match w with
   | Value (ty, v) -> Fmt.pf ft "@,%a%a;" pp_let v pp_value (ty, v)
   | Build (_, v, _) ->
       let arg = { ref_kind = None; value = w } in
       pp_arg_stmts ~var ~pp_value ~muts ~used ft arg;
       Fmt.pf ft "@,%a%a;" pp_let v (pp_arg ~var ~pp_value) arg
-  | Call { fun_name; args; ret; stmts; result } ->
-      List.iter (pp_arg_stmts ~var ~pp_value ~muts ~used ft) args;
+  | Call { fun_name; args; ret; stmts; result; scoped } ->
+      (* A place moved into the block is only borrowed mutably by the call
+         there *)
+      let rec remove_one v = function
+        | [] -> []
+        | v' :: l -> if Sv.equal v v' then l else v' :: remove_one v l
+      in
+      let outer_muts =
+        List.fold_left
+          (fun muts { ref_kind; value } ->
+            let v = var (result_of value) in
+            if
+              ref_kind = Some Types.RMut
+              && List.exists (fun s -> Sv.equal (var s) v) scoped
+            then remove_one v muts
+            else muts)
+          muts args
+      in
+      List.iter (pp_arg_stmts ~var ~pp_value ~muts:outer_muts ~used ft) args;
       let is_bound =
         ((not top) && Sv.equal (var ret) (var result))
         || List.exists
              (fun stmt -> Sv.equal (var ret) (var (stmt_var stmt)))
              stmts
       in
-      Fmt.pf ft "@,";
-      if is_bound then pp_let ft ret;
-      Fmt.pf ft "%s(%a);" fun_name
-        (Fmt.list ~sep:(Fmt.any ", ") (pp_arg ~var ~pp_value))
-        args;
-      List.iter (pp_stmt ~var ~pp_value ~muts ~used ft) stmts
+      let pp_call ~muts ~kept =
+        Fmt.pf ft "@,";
+        if is_bound then pp_let_in muts ft ret;
+        Fmt.pf ft "%s(%a);" fun_name
+          (Fmt.list ~sep:(Fmt.any ", ") (pp_arg ~var ~pp_value))
+          args;
+        List.iter (pp_stmt ~var ~pp_value ~muts ~used ~kept ft) stmts
+      in
+      if List.is_empty scoped then pp_call ~muts ~kept:false
+      else
+        (* The block evaluates to the result, and the values that are kept
+           outlive it. Within the block, only the variables that the call and
+           its statements borrow mutably are mutable, and the result is mutable
+           if it is borrowed mutably after the block. *)
+        let inner_muts = mut_vars ~var w in
+        let count l = List.length (List.filter (Sv.equal (var result)) l) in
+        let result_muts =
+          if count muts > count inner_muts then [ var result ] else []
+        in
+        List.iter (fun v -> Fmt.pf ft "@,let _%a;" pp_var v) (kept_vars stmts);
+        Fmt.pf ft "@,@[<v 4>";
+        if not top then pp_let_in result_muts ft result;
+        Fmt.pf ft "{";
+        List.iter
+          (fun v -> Fmt.pf ft "@,%a%a;" (pp_let_in inner_muts) v pp_var v)
+          scoped;
+        pp_call ~muts:inner_muts ~kept:true;
+        if not top then Fmt.pf ft "@,%a" pp_var result;
+        Fmt.pf ft "@]@,}%s" (if top then "" else ";")
 
 (* Prints the statements binding an argument, unless it is a primitive value
    passed directly *)
@@ -417,7 +479,8 @@ and pp_arg ~var ~pp_value ft { ref_kind; value } =
   | Some RMut, _ -> Fmt.pf ft "&mut %a" pp_var (result value)
   | None, _ -> pp_var ft (result value)
 
-and pp_stmt ~var ~pp_value ~muts ~used ft stmt =
+(* [kept] holds if the variables that keep values are already declared *)
+and pp_stmt ~var ~pp_value ~muts ~used ~kept ft stmt =
   let pp_var ft v = pp_var ft (var v) in
   (* A component that is not used is only dropped at the end of the witness *)
   let pp_bind ft v =
@@ -434,7 +497,10 @@ and pp_stmt ~var ~pp_value ~muts ~used ft stmt =
         (Fmt.list ~sep:(Fmt.any ", ") pp_bind)
         vars pp_var v
   | Drop v -> Fmt.pf ft "@,std::mem::drop(%a);" pp_var v
-  | Keep (keep, v) -> Fmt.pf ft "@,let _%a = %a;" pp_var keep pp_var v
+  | Keep (keep, v) ->
+      Fmt.pf ft "@,%s_%a = %a;"
+        (if kept then "" else "let ")
+        pp_var keep pp_var v
   | Read (v, Some copy) -> Fmt.pf ft "@,let _%a = *%a;" pp_var copy pp_var v
   | Read (v, None) -> Fmt.pf ft "@,std::hint::black_box(%a);" pp_var v
   | Write (v, value, old) -> (
@@ -445,8 +511,9 @@ and pp_stmt ~var ~pp_value ~muts ~used ft stmt =
           Fmt.pf ft "@,std::mem::drop(std::mem::replace(%a, %a));" pp_var v
             (pp_arg ~var ~pp_value) arg
       | Some old ->
-          Fmt.pf ft "@,let _%a = std::mem::replace(%a, %a);" pp_var old pp_var v
-            (pp_arg ~var ~pp_value) arg)
+          Fmt.pf ft "@,%s_%a = std::mem::replace(%a, %a);"
+            (if kept then "" else "let ")
+            pp_var old pp_var v (pp_arg ~var ~pp_value) arg)
 
 let pp_syn ft (w : syn) =
   let var = Fun.id in

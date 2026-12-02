@@ -57,6 +57,35 @@ Values that borrow from themselves cannot be dropped when their drop uses them
   Compiling... done in <time>
   No type unsoundness found!
 
+Values that borrow from themselves are dropped at the end of a block around the
+call, when their drop does not use their lifetimes
+  $ ruxt self_glue.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v4 = crate::new();
+      {
+          let mut v4 = v4;
+          crate::set(&mut v4);
+      }
+  }
+  [1]
+
+  $ ruxt self_glue_mut.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v4 = crate::new();
+      crate::touch(&mut v4);
+      {
+          let mut v4 = v4;
+          crate::set(&mut v4);
+      }
+  }
+  [1]
+
 Values that borrow from themselves cannot have their components moved out
   $ ruxt self_tuple.rs
   Compiling... done in <time>

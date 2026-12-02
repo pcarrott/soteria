@@ -134,12 +134,12 @@ let branch drops copy lifetimes ty wrapper =
   in
   (* Drop the return value *)
   let drop_ret () = Interp.exec_drop drops copy ty (`Value ret) in
-  (* Drop the reference arguments. A value that may borrow from itself is only
-     freed: it cannot be moved by the witness, and it does not need drop. *)
+  (* Drop the reference arguments. The witness cannot move a value that may
+     borrow from itself: it is dropped in place. *)
   let drop_ptrs ptrs =
     SM.Result.fold_list ptrs ~init:()
       ~f:(fun () (self_borrowed, (ty, ptr, var)) ->
-        if self_borrowed then SM.free ptr
+        if self_borrowed then Interp.exec_drop_in_place drops ty ~var ptr
         else Interp.exec_drop drops copy ty ~var (`Place ptr))
   in
   (* The inferred safe value, whose validity has been checked, constrains the
