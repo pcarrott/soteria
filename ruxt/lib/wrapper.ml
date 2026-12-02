@@ -107,7 +107,7 @@ let return drops copy ty summs wrapper =
         (* For mutable references, we write safe values to the pointer. The
            places that their references point to are bound after the call, and
            are dropped like those of the reference arguments. *)
-        let** (rv, src), places, _ = produce ty (Option.get summs) in
+        let** (rv, src), places, _ = produce ty summs in
         let* src = SM.lift @@ Witness.of_arg src in
         let++ () = Interp.exec_write drops copy ty ret rv src in
         places
@@ -257,28 +257,19 @@ let branch drops copy lifetimes ty wrapper =
   SM.branches ((drop_all :: from_ret) @ from_ptrs)
 
 (* Functions that [Lifetimes.make] rejects are not run *)
-let make drops copy (fun_decl : UllbcAst.fun_decl) : (t * Types.ty list) option
-    =
+let make drops copy fun_decl : (t * Types.ty list) option =
   let open Option.Syntax in
   let+ lifetimes = Lifetimes.make drops fun_decl in
   let Types.{ inputs; output = ty; _ } = fun_decl.signature in
   (* The summaries are given for the leaves of the types *)
   let written_tys =
-    match ty with TRef (_, ty, RMut) -> Some (Types.leaves ty) | _ -> None
+    match ty with TRef (_, ty, RMut) -> Types.leaves ty | _ -> []
   in
-  let tys =
-    Option.value ~default:[] written_tys @ List.concat_map Types.leaves inputs
-  in
+  let tys = written_tys @ List.concat_map Types.leaves inputs in
   let fn summs =
-    let written, summs =
-      match written_tys with
-      | Some leaves ->
-          let n = List.length leaves in
-          (Some (List.take n summs), List.drop n summs)
-      | None -> (None, summs)
-    in
-    call fun_decl summs
-    |> return drops copy ty written
+    let n = List.length written_tys in
+    call fun_decl (List.drop n summs)
+    |> return drops copy ty (List.take n summs)
     |> branch drops copy lifetimes ty
   in
   ({ name = fun_decl.item_meta.name; fn }, tys)
