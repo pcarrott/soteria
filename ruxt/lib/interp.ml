@@ -23,7 +23,7 @@ module StateM = struct
   let add_arg arg = lift (Witness.WM.add_arg arg)
   let add_stmt stmt = lift (Witness.WM.add_stmt stmt)
   let set_result var = lift (Witness.WM.set_result var)
-  let add_scoped var = lift (Witness.WM.add_scoped var)
+  let add_scoped var how = lift (Witness.WM.add_scoped var how)
   let get_heap () = map (fun (st, _) -> st) (get_state ())
   let set_heap st = map_state (fun (_, forgotten) -> (st, forgotten))
   let forget v = map_state (fun (st, forgotten) -> (st, v :: forgotten))
@@ -185,9 +185,19 @@ let exec_drop_in_place drops ty ~var ptr =
   let* () =
     match Drop.needs_drop drops ty with
     | Drop.No -> StateM.return ()
-    | Drop.Yes -> StateM.add_scoped var
+    | Drop.Yes -> StateM.add_scoped var `Drop
     | Drop.Unknown ->
         failwith "Expected the drop of a value dropped in place to be known"
   in
   let** () = Drops.drop_place ~boxes:[] drops ty ptr in
+  StateM.free ptr
+
+(* [exec_forget_in_place ~var ty ptr] forgets the value named [var] in the
+   witness in the place [ptr], and frees the place, like a variable that holds a
+   [ManuallyDrop] at the end of its scope: the witness wraps the value in
+   [ManuallyDrop] in a block around the call, as it cannot move it either. *)
+let exec_forget_in_place ~var ty ptr =
+  let* () = StateM.add_scoped var `Forget in
+  let**^ v = State.load (Summary.Value.as_ptr ptr) ty in
+  let* () = StateM.forget v in
   StateM.free ptr

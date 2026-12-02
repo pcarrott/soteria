@@ -135,12 +135,16 @@ let branch drops copy lifetimes ty wrapper =
   (* Drop the return value *)
   let drop_ret () = Interp.exec_drop drops copy ty (`Value ret) in
   (* Drop the reference arguments. The witness cannot move a value that may
-     borrow from itself: it is dropped in place. *)
+     borrow from itself: it is dropped in place, or forgotten in place when its
+     drop cannot be run. *)
   let drop_ptrs ptrs =
     SM.Result.fold_list ptrs ~init:()
       ~f:(fun () (self_borrowed, (ty, ptr, var)) ->
-        if self_borrowed then Interp.exec_drop_in_place drops ty ~var ptr
-        else Interp.exec_drop drops copy ty ~var (`Place ptr))
+        if not self_borrowed then
+          Interp.exec_drop drops copy ty ~var (`Place ptr)
+        else if Lifetimes.undroppable drops lifetimes ty then
+          Interp.exec_forget_in_place ~var ty ptr
+        else Interp.exec_drop_in_place drops ty ~var ptr)
   in
   (* The inferred safe value, whose validity has been checked, constrains the
      allocation information of its pointers. When implications between summaries

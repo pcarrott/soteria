@@ -182,13 +182,13 @@ let drop_order lifetimes places =
   in
   aux [] (List.rev places) @ self_borrowed
 
-(* There is no [t] when a safe client cannot drop the values behind the
+(* There is no [t] when a safe client cannot dispose of the values behind the
    reference arguments. A value that borrows from itself and needs drop is
    dropped at the end of a block around the call, after the places it may borrow
-   from: its drop must not use the lifetimes of the reference arguments. When
-   the function outputs a mutable reference, the values written behind it are
-   bound after the call, so those that borrow from themselves cannot be moved
-   into the block. *)
+   from, unless it is [undroppable]: it is then wrapped in [ManuallyDrop] in the
+   block. When the function outputs a mutable reference, the values written
+   behind it are bound after the call, so those that borrow from themselves
+   cannot be moved into the block. *)
 let make drops (fun_decl : UllbcAst.fun_decl) : t option =
   let Types.{ inputs; output; _ } = fun_decl.signature in
   let edges =
@@ -222,13 +222,12 @@ let make drops (fun_decl : UllbcAst.fun_decl) : t option =
   let is_scoped (r, ty) =
     self_borrows lifetimes r ty && Drop.needs_drop drops ty <> Drop.No
   in
-  let droppable =
-    (not (List.exists is_scoped written_places))
-    && List.for_all
-         (fun (_, ty) -> not (drop_uses drops borrowed ty))
-         (List.filter is_scoped places)
-  in
-  if droppable then Some lifetimes else None
+  if List.exists is_scoped written_places then None else Some lifetimes
+
+(* Whether the value of type [ty] in the place of a reference argument, which
+   may borrow from itself, cannot be dropped: its drop may use the lifetimes of
+   the reference arguments, which dropck forbids when they may dangle *)
+let undroppable drops { borrowed; _ } ty = drop_uses drops borrowed ty
 
 (* Whether a value of type [ty] may borrow from the reference arguments *)
 let borrows { borrowed; _ } ty = mentions borrowed (regions ty)

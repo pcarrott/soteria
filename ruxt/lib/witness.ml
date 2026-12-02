@@ -108,11 +108,12 @@ and 'v call = {
   ret : 'v;
   stmts : 'v stmt list;
   result : 'v;
-  scoped : 'v list;
+  scoped : ('v * [ `Drop | `Forget ]) list;
       (** The places of reference arguments that are moved into a block around
           the call, in the order of their declaration: they borrow from
-          themselves, so they cannot be moved again, and are dropped at the end
-          of the block *)
+          themselves, so they cannot be moved again. They are dropped at the end
+          of the block, or wrapped in [ManuallyDrop] and never dropped, when
+          their drop cannot be run. *)
 }
 
 and 'v arg = {
@@ -150,7 +151,7 @@ let rec map_values t f = function
   | Call { fun_name; args; ret; stmts; result; scoped } ->
       let args = List.map (map_values_arg t f) args in
       let stmts = List.map (map_values_stmt t f) stmts in
-      let scoped = List.map f scoped in
+      let scoped = List.map (fun (v, how) -> (f v, how)) scoped in
       Call { fun_name; args; ret = f ret; stmts; result = f result; scoped }
 
 and map_values_arg t f arg = { arg with value = map_values t f arg.value }
@@ -229,8 +230,8 @@ module WM = struct
 
   (* The places are added in the order in which they are dropped, the reverse of
      the order of their declaration *)
-  let add_scoped var : unit t =
-    update (fun c -> { c with scoped = var :: c.scoped })
+  let add_scoped var how : unit t =
+    update (fun c -> { c with scoped = (var, how) :: c.scoped })
 
   let run_with_witness ~witness (x : 'a t) : ('a * result) Rustsymex.t =
     let open Rustsymex.Syntax in
@@ -398,7 +399,9 @@ let rec pp_stmts ~var ~pp_value ~muts ~used ~top ft w =
   | Build (_, v, _) ->
       let arg = { ref_kind = None; value = w } in
       pp_arg_stmts ~var ~pp_value ~muts ~used ft arg;
-      Fmt.pf ft "@,%a%a;" pp_let v (pp_arg ~var ~pp_value) arg
+      Fmt.pf ft "@,%a%a;" pp_let v
+        (pp_arg ~manually_dropped:[] ~var ~pp_value)
+        arg
   | Call { fun_name; args; ret; stmts; result; scoped } ->
       (* A place moved into the block is only borrowed mutably by the call
          there *)
@@ -412,7 +415,7 @@ let rec pp_stmts ~var ~pp_value ~muts ~used ~top ft w =
             let v = var (result_of value) in
             if
               ref_kind = Some Types.RMut
-              && List.exists (fun s -> Sv.equal (var s) v) scoped
+              && List.exists (fun (s, _) -> Sv.equal (var s) v) scoped
             then remove_one v muts
             else muts)
           muts args
@@ -424,11 +427,17 @@ let rec pp_stmts ~var ~pp_value ~muts ~used ~top ft w =
              (fun stmt -> Sv.equal (var ret) (var (stmt_var stmt)))
              stmts
       in
+      let manually_dropped =
+        List.filter_map
+          (function v, `Forget -> Some (var v) | _, `Drop -> None)
+          scoped
+      in
       let pp_call ~muts ~kept =
         Fmt.pf ft "@,";
         if is_bound then pp_let_in muts ft ret;
         Fmt.pf ft "%s(%a);" fun_name
-          (Fmt.list ~sep:(Fmt.any ", ") (pp_arg ~var ~pp_value))
+          (Fmt.list ~sep:(Fmt.any ", ")
+             (pp_arg ~manually_dropped ~var ~pp_value))
           args;
         List.iter (pp_stmt ~var ~pp_value ~muts ~used ~kept ft) stmts
       in
@@ -448,7 +457,12 @@ let rec pp_stmts ~var ~pp_value ~muts ~used ~top ft w =
         if not top then pp_let_in result_muts ft result;
         Fmt.pf ft "{";
         List.iter
-          (fun v -> Fmt.pf ft "@,%a%a;" (pp_let_in inner_muts) v pp_var v)
+          (fun (v, how) ->
+            match how with
+            | `Drop -> Fmt.pf ft "@,%a%a;" (pp_let_in inner_muts) v pp_var v
+            | `Forget ->
+                Fmt.pf ft "@,%astd::mem::ManuallyDrop::new(%a);"
+                  (pp_let_in inner_muts) v pp_var v)
           scoped;
         pp_call ~muts:inner_muts ~kept:true;
         if not top then Fmt.pf ft "@,%a" pp_var result;
@@ -462,22 +476,25 @@ and pp_arg_stmts ~var ~pp_value ~muts ~used ft = function
       List.iter (pp_arg_stmts ~var ~pp_value ~muts ~used ft) values
   | { value; _ } -> pp_stmts ~var ~pp_value ~muts ~used ~top:false ft value
 
-and pp_arg ~var ~pp_value ft { ref_kind; value } =
-  let pp_var ft v = pp_var ft (var v) in
+(* [manually_dropped] holds the places wrapped in [ManuallyDrop], which
+   references point to through it *)
+and pp_arg ~manually_dropped ~var ~pp_value ft { ref_kind; value } =
+  let pp_arg = pp_arg ~manually_dropped ~var ~pp_value in
+  let pp_place ft v =
+    let deref = List.exists (Typed.Svalue.equal (var v)) manually_dropped in
+    Fmt.pf ft "%s%a" (if deref then "*" else "") pp_var (var v)
+  in
   match (ref_kind, value) with
   | None, Value (ty, v) -> pp_value ft (ty, v)
-  | None, Build (`Tuple, _, values) ->
-      pp_tuple (pp_arg ~var ~pp_value) ft values
-  | None, Build (`Ref, _, [ arg ]) -> pp_arg ~var ~pp_value ft arg
+  | None, Build (`Tuple, _, values) -> pp_tuple pp_arg ft values
+  | None, Build (`Ref, _, [ arg ]) -> pp_arg ft arg
   | None, Build (`Ref, _, _) ->
       failwith "Expected a single component in a reference"
   | None, Build (`Box, _, values) ->
-      Fmt.pf ft "Box::new(%a)"
-        (Fmt.list ~sep:(Fmt.any ", ") (pp_arg ~var ~pp_value))
-        values
-  | Some Types.RShared, _ -> Fmt.pf ft "&%a" pp_var (result value)
-  | Some RMut, _ -> Fmt.pf ft "&mut %a" pp_var (result value)
-  | None, _ -> pp_var ft (result value)
+      Fmt.pf ft "Box::new(%a)" (Fmt.list ~sep:(Fmt.any ", ") pp_arg) values
+  | Some Types.RShared, _ -> Fmt.pf ft "&%a" pp_place (result value)
+  | Some RMut, _ -> Fmt.pf ft "&mut %a" pp_place (result value)
+  | None, _ -> pp_var ft (var (result value))
 
 (* [kept] holds if the variables that keep values are already declared *)
 and pp_stmt ~var ~pp_value ~muts ~used ~kept ft stmt =
@@ -508,7 +525,8 @@ and pp_stmt ~var ~pp_value ~muts ~used ~kept ft stmt =
       let arg = { ref_kind = None; value } in
       pp_arg_stmts ~var ~pp_value ~muts ~used ft arg;
       Fmt.pf ft "@,let %a = std::mem::replace(%a, %a);" pp_bind old pp_var v
-        (pp_arg ~var ~pp_value) arg
+        (pp_arg ~manually_dropped:[] ~var ~pp_value)
+        arg
 
 let pp_syn ft (w : syn) =
   let var = Fun.id in

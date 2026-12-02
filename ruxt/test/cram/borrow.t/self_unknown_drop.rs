@@ -1,6 +1,6 @@
 // The value behind the argument may borrow from itself, and its drop cannot be
-// run, as it frees a box of unsized contents: the call is not analysed, although
-// a safe client can make it without dropping the value.
+// run, as it frees a box of unsized contents: the value is forgotten, and the
+// call is still analysed.
 pub struct S<'a> {
     f: Box<[&'a u32]>,
     p: *mut u32,

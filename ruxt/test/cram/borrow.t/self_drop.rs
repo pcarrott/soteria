@@ -1,6 +1,6 @@
 // The value behind the argument may borrow from itself, and its drop uses its
-// lifetime: no safe client can drop it, so the call is not analysed, rather
-// than reporting what it owns as leaked.
+// lifetime: no safe client can drop it, so it is forgotten, and what it owns is
+// not reported as leaked.
 pub struct D<'a> {
     r: Option<&'a u32>,
     b: Box<u32>,

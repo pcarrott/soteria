@@ -52,16 +52,70 @@ Returned values that may borrow are still dropped and checked for leaks
   }
   [1]
 
-Values that borrow from themselves cannot be dropped when their drop uses them
+Values that borrow from themselves are forgotten when their drop uses them
   $ ruxt self_drop.rs
   Compiling... done in <time>
   No type unsoundness found!
 
-Values that borrow from themselves cannot be dropped when their drop cannot be
-run, so the call is not analysed
+Values that borrow from themselves are forgotten when their drop cannot be run
   $ ruxt self_unknown_drop.rs
   Compiling... done in <time>
-  No type unsoundness found!
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::new();
+      crate::set(&mut v2);
+  }
+  [1]
+
+Values that borrow from themselves and cannot be dropped are wrapped in
+ManuallyDrop in the block around the call
+  $ ruxt self_manually_drop.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v2 = crate::new();
+      let mut v3 = crate::flag();
+      let mut v3 = {
+          let mut v2 = std::mem::ManuallyDrop::new(v2);
+          crate::set(&mut *v2, &mut v3);
+          v3
+      };
+      crate::check(&mut v3);
+  }
+  [1]
+
+  $ ruxt self_manually_drop_shared.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v2 = crate::new();
+      let mut v3 = crate::flag();
+      let mut v3 = {
+          let v2 = std::mem::ManuallyDrop::new(v2);
+          crate::set(&*v2, &mut v3);
+          v3
+      };
+      crate::check(&mut v3);
+  }
+  [1]
+
+  $ ruxt self_manually_drop_mixed.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v4 = crate::new();
+      let v8 = crate::enew();
+      {
+          let mut v8 = v8;
+          let mut v4 = std::mem::ManuallyDrop::new(v4);
+          crate::set(&mut *v4, &mut v8);
+      }
+  }
+  [1]
 
 Values that borrow from themselves are dropped at the end of a block around the
 call, when their drop does not use their lifetimes
