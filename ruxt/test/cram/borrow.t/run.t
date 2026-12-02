@@ -105,6 +105,25 @@ Drop impls do not use the lifetimes in the arguments they mark #[may_dangle]
   }
   [1]
 
+The arguments marked #[may_dangle] are found when the impl lists its parameters
+in another order
+  $ ruxt may_dangle_reorder.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v4 = crate::new();
+      {
+          let mut v4 = v4;
+          crate::set(&mut v4);
+      }
+  }
+  [1]
+
+  $ ruxt may_dangle_reorder_other.rs
+  Compiling... done in <time>
+  No type unsoundness found!
+
 Values that borrow from themselves do not prevent learning from other arguments
   $ ruxt self_lender.rs
   Compiling... done in <time>
