@@ -57,6 +57,12 @@ Values that borrow from themselves cannot be dropped when their drop uses them
   Compiling... done in <time>
   No type unsoundness found!
 
+Values that borrow from themselves cannot be dropped when their drop cannot be
+run, so the call is not analysed
+  $ ruxt self_unknown_drop.rs
+  Compiling... done in <time>
+  No type unsoundness found!
+
 Values that borrow from themselves are dropped at the end of a block around the
 call, when their drop does not use their lifetimes
   $ ruxt self_glue.rs
