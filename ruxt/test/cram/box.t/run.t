@@ -38,3 +38,27 @@ A box with unsized contents is not supported
   $ ruxt unsized.rs
   Compiling... done in <time>
   No type unsoundness found!
+
+A value that holds a box of a trait object is forgotten rather than dropped
+  $ ruxt dyn_field.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::new();
+      crate::set(&mut v2);
+  }
+  [1]
+
+A value that holds a trait object only behind a reference is still dropped
+  $ ruxt dyn_ref.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v13 = crate::new();
+      let v1 = crate::g(&mut v13);
+      std::mem::drop(v1);
+      std::mem::drop(v13);
+  }
+  [1]

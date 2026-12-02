@@ -67,7 +67,40 @@ let adt_field_tys (adt : Types.type_decl_ref) =
    [Unknown]; the same pointer in a type of this crate does not own anything. *)
 let max_depth = 64
 
-let rec needs_drop ?(seen = []) ?(foreign = false) drops (ty : Types.ty) =
+let contains_dyn (ty : Types.ty) =
+  let exception Found in
+  let visitor =
+    object
+      inherit [_] Types.iter_ty as super
+
+      method! visit_ty env ty =
+        match ty with TDynTrait _ -> raise Found | _ -> super#visit_ty env ty
+    end
+  in
+  try
+    visitor#visit_ty () ty;
+    false
+  with Found -> true
+
+(* Whether a value of type [ty] that needs drop is dropped by running a glue or
+   a [Drop] impl, rather than from its structure *)
+let runs_glue drops (ty : Types.ty) =
+  match ty with
+  | TAdt { id; _ } ->
+      Types.TypeDeclId.Map.mem id drops.glues
+      || Types.TypeDeclId.Map.mem id drops.impls
+  | _ -> false
+
+(* A glue cannot be run when its type mentions a trait object, as Charon's
+   substitution shifts the variables bound within the trait object
+   (st_shift_visitor): revisit once that is fixed *)
+let rec needs_drop ?seen ?foreign drops ty =
+  match structural_needs_drop ?seen ?foreign drops ty with
+  | Yes when runs_glue drops ty && contains_dyn ty -> Unknown
+  | needs -> needs
+
+and structural_needs_drop ?(seen = []) ?(foreign = false) drops (ty : Types.ty)
+    =
   let aux = needs_drop ~seen:(ty :: seen) in
   let all ~foreign tys =
     List.fold_left (fun acc ty -> join_drop acc (aux ~foreign drops ty)) No tys
