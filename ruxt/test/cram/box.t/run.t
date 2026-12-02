@@ -62,3 +62,14 @@ A value that holds a trait object only behind a reference is still dropped
       std::mem::drop(v13);
   }
   [1]
+
+A trait object may bind regions of its own
+  $ ruxt dyn_bound_region.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::new();
+      crate::set(&mut v2);
+  }
+  [1]

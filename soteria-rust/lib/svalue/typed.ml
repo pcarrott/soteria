@@ -152,6 +152,9 @@ let erase_regions =
     object
       inherit [_] Types.map_ty
       method! visit_region _ _ = RErased
+
+      (* The names of bound regions do not change the type *)
+      method! visit_region_param _ p = { p with name = None }
     end
   in
   visitor#visit_type_decl_ref ()
