@@ -75,7 +75,7 @@ A leak is still found next to a type of another crate
   #[test]
   fn witness() {
       let v1 = crate::new(0i32);
-      let _v19 = v1;
+      std::mem::forget(v1);
   }
   [1]
 
@@ -84,7 +84,7 @@ The contents of a box are dropped before the box is freed
   Compiling... done in <time>
   No type unsoundness found!
 
-Values whose drop cannot be run are only dropped at the end of the witness
+Values whose drop cannot be run are forgotten
   $ ruxt forgotten.rs
   Compiling... done in <time>
   Found memory leak, witnessed by:
@@ -92,7 +92,7 @@ Values whose drop cannot be run are only dropped at the end of the witness
   fn witness() {
       let v2 = crate::new();
       crate::leak(&v2);
-      let _v16 = v2;
+      std::mem::forget(v2);
   }
   [1]
 
@@ -130,7 +130,8 @@ Writes through returned mutable references replace the old value
       let mut v6 = crate::new();
       let v1 = crate::get(&mut v6);
       let v18 = crate::mk();
-      std::mem::drop(std::mem::replace(v1, v18));
+      let v19 = std::mem::replace(v1, v18);
+      std::mem::drop(v19);
       std::mem::drop(v6);
   }
   [1]

@@ -179,7 +179,7 @@ the lender
       let mut v3 = crate::new();
       let v1 = crate::r_mut(&mut v3);
       let v5 = 4294967294u32;
-      std::mem::drop(std::mem::replace(v1, &v5));
+      let _v8 = std::mem::replace(v1, &v5);
       std::mem::drop(v3);
   }
   [1]

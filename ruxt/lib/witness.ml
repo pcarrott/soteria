@@ -126,12 +126,13 @@ and 'v stmt =
   | Keep of 'v * 'v
       (** [Keep (keep, var)] moves [var] to [keep], which is only dropped at the
           end of the witness *)
+  | Forget of 'v  (** Forgets the value, which is never dropped *)
   | Read of 'v * 'v option
       (** Reads through a shared reference: the value is copied to the given
           variable, or the reference is retagged when the value is not [Copy] *)
-  | Write of 'v * 'v expr * 'v option
-      (** Replaces the value behind a reference; the old value is dropped, or
-          moved to the given variable *)
+  | Write of 'v * 'v expr * 'v
+      (** Replaces the value behind a reference, and moves the old value to the
+          given variable *)
   | Split of split * 'v * 'v list
       (** [Split (kind, var, vars)] moves the components of [var] to [vars] *)
 
@@ -157,9 +158,9 @@ and map_values_arg t f arg = { arg with value = map_values t f arg.value }
 and map_values_stmt t f = function
   | Drop var -> Drop (f var)
   | Keep (keep, var) -> Keep (f keep, f var)
+  | Forget var -> Forget (f var)
   | Read (var, copy) -> Read (f var, Option.map f copy)
-  | Write (var, value, old) ->
-      Write (f var, map_values t f value, Option.map f old)
+  | Write (var, value, old) -> Write (f var, map_values t f value, f old)
   | Split (kind, var, vars) -> Split (kind, f var, List.map f vars)
 
 let to_syn : t -> syn = map_values Fun.id Value.to_syn
@@ -349,7 +350,8 @@ let rec used_vars ~var = function
       List.concat_map (used_arg_vars ~var) args
       @ List.concat_map
           (function
-            | Drop v | Keep (_, v) | Read (v, _) | Split (_, v, _) -> [ var v ]
+            | Drop v | Keep (_, v) | Forget v | Read (v, _) | Split (_, v, _) ->
+                [ var v ]
             | Write (v, value, _) ->
                 var v :: used_arg_vars ~var { ref_kind = None; value })
           stmts
@@ -363,6 +365,7 @@ and used_arg_vars ~var { ref_kind; value } =
 let stmt_var = function
   | Drop var
   | Keep (_, var)
+  | Forget var
   | Read (var, _)
   | Write (var, _, _)
   | Split (_, var, _) ->
@@ -371,10 +374,7 @@ let stmt_var = function
 (* The variables that the statements [stmts] keep until the end of the witness:
    in a block, they are declared before it *)
 let kept_vars stmts =
-  List.filter_map
-    (function
-      | Keep (keep, _) | Write (_, _, Some keep) -> Some keep | _ -> None)
-    stmts
+  List.filter_map (function Keep (keep, _) -> Some keep | _ -> None) stmts
 
 (* Prints a tuple of the elements [l], where a single element is followed by a
    comma *)
@@ -501,19 +501,14 @@ and pp_stmt ~var ~pp_value ~muts ~used ~kept ft stmt =
       Fmt.pf ft "@,%s_%a = %a;"
         (if kept then "" else "let ")
         pp_var keep pp_var v
+  | Forget v -> Fmt.pf ft "@,std::mem::forget(%a);" pp_var v
   | Read (v, Some copy) -> Fmt.pf ft "@,let _%a = *%a;" pp_var copy pp_var v
   | Read (v, None) -> Fmt.pf ft "@,std::hint::black_box(%a);" pp_var v
-  | Write (v, value, old) -> (
+  | Write (v, value, old) ->
       let arg = { ref_kind = None; value } in
       pp_arg_stmts ~var ~pp_value ~muts ~used ft arg;
-      match old with
-      | None ->
-          Fmt.pf ft "@,std::mem::drop(std::mem::replace(%a, %a));" pp_var v
-            (pp_arg ~var ~pp_value) arg
-      | Some old ->
-          Fmt.pf ft "@,%s_%a = std::mem::replace(%a, %a);"
-            (if kept then "" else "let ")
-            pp_var old pp_var v (pp_arg ~var ~pp_value) arg)
+      Fmt.pf ft "@,let %a = std::mem::replace(%a, %a);" pp_bind old pp_var v
+        (pp_arg ~var ~pp_value) arg
 
 let pp_syn ft (w : syn) =
   let var = Fun.id in

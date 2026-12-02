@@ -109,7 +109,7 @@ let return drops copy ty summs wrapper =
            are dropped like those of the reference arguments. *)
         let** (rv, src), places, _ = produce ty (Option.get summs) in
         let* src = SM.lift @@ Witness.of_arg src in
-        let++ () = Interp.exec_write drops ty ret rv src in
+        let++ () = Interp.exec_write drops copy ty ret rv src in
         places
     | _ -> SM.Result.ok []
   in

@@ -1,5 +1,5 @@
-// A value whose drop cannot be run is forgotten, and only dropped at the end of
-// the witness, after everything the analysis ran.
+// A value whose drop cannot be run is forgotten, by the analysis and by the
+// witness.
 pub struct S {
     v: Vec<i32>,
 }

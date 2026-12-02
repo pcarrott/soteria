@@ -115,28 +115,6 @@ module Drops = Drop.Make (struct
     StateM.lift_interp (Rust_interp.exec_fn_ptr_compo ~args fn_ptr)
 end)
 
-(* [exec_write drops ty ptr v src] writes [v], witnessed by [src], behind the
-   mutable reference output by the call with [std::mem::replace], and drops the
-   old value, or forgets it if its drop cannot be run *)
-let exec_write drops ty ptr v src =
-  let* var = StateM.ret_var in
-  let needs = Drop.needs_drop drops ty in
-  let* old_var =
-    match needs with
-    | Drop.Unknown ->
-        let+ keep = StateM.lift (Witness.fresh_name ()) in
-        Some keep
-    | Drop.Yes | Drop.No -> StateM.return None
-  in
-  let* () = StateM.add_stmt (Witness.Write (var, src, old_var)) in
-  let**^ old = State.load (Summary.Value.as_ptr ptr) ty in
-  let**^ () = State.store (Summary.Value.as_ptr ptr) ty v in
-  match needs with
-  | Drop.Unknown ->
-      let* () = StateM.forget old in
-      StateM.Result.ok ()
-  | Drop.Yes | Drop.No -> Drops.drop_value drops ty old
-
 (* [exec_read copy ty ptr] reads through the shared reference output by the call
    with safe code: by copying the value when it is [Copy], and otherwise by
    passing the reference to [std::hint::black_box], which validates and retags
@@ -160,8 +138,7 @@ let exec_read copy ty ptr =
 (* [exec_drop drops copy ty ?var value] drops the value named [var] in the
    witness, or the output of the call by default, which is either a [`Value], or
    in a [`Place] that it is moved out of. A value whose drop cannot be run is
-   forgotten: the witness moves it to a fresh variable, which is only dropped at
-   the end of the test, after all the statements that were analysed. *)
+   forgotten, with [std::mem::forget] in the witness. *)
 let exec_drop drops copy ty ?var value =
   let* var =
     match var with Some var -> StateM.return var | None -> StateM.ret_var
@@ -169,9 +146,7 @@ let exec_drop drops copy ty ?var value =
   let needs = Drop.needs_drop drops ty in
   let* () =
     match (needs, value) with
-    | Drop.Unknown, _ ->
-        let* keep = StateM.lift (Witness.fresh_name ()) in
-        StateM.add_stmt (Witness.Keep (keep, var))
+    | Drop.Unknown, _ -> StateM.add_stmt (Witness.Forget var)
     (* Dropping a [Copy] value or a reference does nothing: it is only moved *)
     | Drop.No, `Place _ when Copy.mem copy ty || [%matches? Types.TRef _] ty ->
         let* keep = StateM.lift (Witness.fresh_name ()) in
@@ -189,6 +164,17 @@ let exec_drop drops copy ty ?var value =
       let* () = StateM.forget v in
       StateM.Result.ok ()
   | Drop.Yes | Drop.No -> Drops.drop_value drops ty v
+
+(* [exec_write drops copy ty ptr v src] writes [v], witnessed by [src], behind
+   the mutable reference output by the call with [std::mem::replace], and drops
+   the old value *)
+let exec_write drops copy ty ptr v src =
+  let* var = StateM.ret_var in
+  let* old_var = StateM.lift (Witness.fresh_name ()) in
+  let* () = StateM.add_stmt (Witness.Write (var, src, old_var)) in
+  let**^ old = State.load (Summary.Value.as_ptr ptr) ty in
+  let**^ () = State.store (Summary.Value.as_ptr ptr) ty v in
+  exec_drop drops copy ty ~var:old_var (`Value old)
 
 (* [exec_drop_in_place drops ty ~var ptr] drops the value named [var] in the
    witness in the place [ptr], without moving it, as it may point to itself, and
