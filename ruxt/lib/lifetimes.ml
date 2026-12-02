@@ -121,10 +121,14 @@ let self_borrows lifetimes r ty = borrows_from lifetimes ty r
 
 (* Whether dropping a value of type [ty] may use the lifetimes of [set], which
    dropck forbids when they may dangle: when it runs a [Drop] impl of a type
-   that mentions them, or a drop that cannot be seen *)
+   that mentions them in arguments that the impl does not mark [#[may_dangle]],
+   or a drop that cannot be seen. The impl may still drop values of the type
+   arguments that it marks, so their drop must not use them either. *)
 let rec drop_uses ?(seen = []) (drops : Drop.t) set (ty : Types.ty) =
   let aux = drop_uses ~seen:(ty :: seen) drops set in
   match Drop.needs_drop drops ty with
+  (* A type argument may not be a type whose drop was computed *)
+  | _ when [%matches? Types.TRef _ | TRawPtr _] ty -> false
   | No -> false
   | Unknown -> true
   | Yes when List.exists (Types.equal_ty ty) seen -> false
@@ -135,8 +139,16 @@ let rec drop_uses ?(seen = []) (drops : Drop.t) set (ty : Types.ty) =
       | TAdt { builtin = Some TBox; generics = { types; _ }; _ } ->
           aux (List.hd types)
       | TAdt adt ->
-          (Types.TypeDeclId.Map.mem adt.id drops.impls
-          && mentions set (regions ty))
+          (match Types.TypeDeclId.Map.find_opt adt.id drops.impls with
+            | None -> false
+            | Some { dangling; _ } ->
+                let kept_regions, kept_tys, marked_tys =
+                  TraitImpl.split_dangling dangling adt.generics
+                in
+                mentions set (kept_regions @ List.concat_map regions kept_tys)
+                || List.exists
+                     (fun ty -> mentions set (regions ty) && aux ty)
+                     marked_tys)
           || List.exists aux (Drop.adt_field_tys adt)
       | TArray (ty, _, _) -> aux ty
       (* Type variables stand for types without lifetimes *)

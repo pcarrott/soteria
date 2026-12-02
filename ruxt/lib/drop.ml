@@ -15,13 +15,14 @@ module Ty_map = Map.Make (struct
   let show = Types.show_ty
 end)
 
+type impl = { fun_decl : UllbcAst.fun_decl; dangling : TraitImpl.dangling }
+
 (* The drop glues and [Drop] impls of the crate. Charon only translates the drop
    glue of the types that the crate drops. The drop of other types is run from
    their structure instead. *)
 type t = {
   glues : UllbcAst.fun_decl Types.TypeDeclId.Map.t;
-  impls : UllbcAst.fun_decl Types.TypeDeclId.Map.t;
-      (** The [Drop] impls of the crate *)
+  impls : impl Types.TypeDeclId.Map.t;  (** The [Drop] impls of the crate *)
   needs_drop : needs_drop Ty_map.t;
       (** Whether dropping values of a type that may be dropped does anything *)
 }
@@ -123,18 +124,25 @@ let dropped_tys (ty : Types.ty) =
    and the types they are dropped through, up to the depth at which [needs_drop]
    gives up *)
 let get tys =
-  let add (fun_decl : UllbcAst.fun_decl) map =
+  let add (fun_decl : UllbcAst.fun_decl) v map =
     match List.hd fun_decl.signature.inputs with
-    | TRef (_, TAdt { id; _ }, _) -> Types.TypeDeclId.Map.add id fun_decl map
+    | TRef (_, TAdt { id; _ }, _) -> Types.TypeDeclId.Map.add id v map
     | _ -> map
   in
   let empty = Types.TypeDeclId.Map.empty in
   let drops =
     Types.FunDeclId.Map.fold
       (fun _ fun_decl drops ->
-        if is_glue fun_decl then { drops with glues = add fun_decl drops.glues }
+        if is_glue fun_decl then
+          { drops with glues = add fun_decl fun_decl drops.glues }
         else if is_impl fun_decl then
-          { drops with impls = add fun_decl drops.impls }
+          let dangling =
+            match fun_decl.src with
+            | TraitImplFun (impl_ref, _, _, _) ->
+                TraitImpl.may_dangle (Crate.get_trait_impl_raw impl_ref.id)
+            | _ -> failwith "Expected a Drop impl to be a trait impl method"
+          in
+          { drops with impls = add fun_decl { fun_decl; dangling } drops.impls }
         else drops)
       (Crate.get_crate ()).fun_decls
       { glues = empty; impls = empty; needs_drop = Ty_map.empty }
@@ -256,9 +264,8 @@ struct
             let box_ptr, _, _ = Value_codec.unwrap_box (Typed.cast v) in
             drop_box ~boxes drops (List.hd types) (Summary.Value.of_ptr box_ptr)
         | TAdt { id; _ } when Types.TypeDeclId.Map.mem id drops.impls ->
-            let** _ =
-              exec_drop_glue (Types.TypeDeclId.Map.find id drops.impls) ty ptr
-            in
+            let { fun_decl; _ } = Types.TypeDeclId.Map.find id drops.impls in
+            let** _ = exec_drop_glue fun_decl ty ptr in
             drop_fields ~boxes drops ty ptr
         | TVar (Free id) ->
             let**^ v = State.load (Summary.Value.as_ptr ptr) ty in

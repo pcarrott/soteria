@@ -141,6 +141,112 @@ module Charon = struct
         (parts ty)
   end
 
+  module TraitImpl = struct
+    (* The names of the generic parameters of an impl marked [#[may_dangle]],
+       read from its source text [text], as Charon does not keep the attributes
+       of generic parameters. They are found between the first [impl<] and its
+       matching [>]; nothing is found when the text cannot be read so. *)
+    let may_dangle_params (text : string) =
+      let n = String.length text in
+      let is_ident c =
+        c = '_'
+        || ('a' <= c && c <= 'z')
+        || ('A' <= c && c <= 'Z')
+        || ('0' <= c && c <= '9')
+      in
+      let is_space c = c = ' ' || c = '\n' || c = '\t' || c = '\r' in
+      let rec skip_spaces i =
+        if i < n && is_space text.[i] then skip_spaces (i + 1) else i
+      in
+      let rec find_impl i =
+        if i + 4 > n then None
+        else if
+          String.sub text i 4 = "impl" && (i = 0 || not (is_ident text.[i - 1]))
+        then
+          let j = skip_spaces (i + 4) in
+          if j < n && text.[j] = '<' then Some (j + 1) else find_impl (i + 1)
+        else find_impl (i + 1)
+      in
+      (* The parameters from [start] to the matching [>], split at the commas
+         that are not nested; the [>] of an arrow does not close anything *)
+      let rec params depth i start acc =
+        if i >= n then []
+        else
+          let param () = String.sub text start (i - start) in
+          match text.[i] with
+          | '>' when i > 0 && text.[i - 1] = '-' ->
+              params depth (i + 1) start acc
+          | '<' | '(' | '[' -> params (depth + 1) (i + 1) start acc
+          | '>' when depth = 0 -> List.rev (param () :: acc)
+          | '>' | ')' | ']' -> params (depth - 1) (i + 1) start acc
+          | ',' when depth = 0 -> params depth (i + 1) (i + 1) (param () :: acc)
+          | _ -> params depth (i + 1) start acc
+      in
+      let attr = "#[may_dangle]" in
+      let name param =
+        let param = String.trim param in
+        if String.starts_with ~prefix:attr param then
+          let rest = String.length param - String.length attr in
+          let rest = String.trim (String.sub param (String.length attr) rest) in
+          let rec stop i =
+            if i < String.length rest && (is_ident rest.[i] || rest.[i] = '\'')
+            then stop (i + 1)
+            else i
+          in
+          Some (String.sub rest 0 (stop 0))
+        else None
+      in
+      match find_impl 0 with
+      | Some start -> List.filter_map name (params 0 start start [])
+      | None -> []
+
+    (* For each region and type argument of the type that an impl is for,
+       whether it is a parameter that the impl marks [#[may_dangle]]. The impl
+       may list its parameters in another order than the arguments. *)
+    type dangling = bool list * bool list
+
+    let may_dangle (impl : GAst.trait_impl) : dangling =
+      let names =
+        Option.fold ~none:[] ~some:may_dangle_params impl.item_meta.source_text
+      in
+      let marked name = List.mem name names in
+      let region (r : Types.region) =
+        match r with
+        | RVar (Bound (0, id)) ->
+            List.exists
+              (fun (p : Types.region_param) ->
+                p.index = id && Option.fold ~none:false ~some:marked p.name)
+              impl.generics.regions
+        | _ -> false
+      in
+      let ty (ty : Types.ty) =
+        match ty with
+        | TVar (Bound (0, id)) ->
+            List.exists
+              (fun (p : Types.type_param) -> p.index = id && marked p.name)
+              impl.generics.types
+        | _ -> false
+      in
+      match impl.impl_trait.generics.types with
+      | TAdt { generics; _ } :: _ ->
+          (List.map region generics.regions, List.map ty generics.types)
+      | _ -> ([], [])
+
+    (* Splits the arguments [generics] of the type that an impl is for into the
+       regions and the types that the impl does not mark [#[may_dangle]], and
+       the types that it marks *)
+    let split_dangling ((regions, tys) : dangling)
+        (generics : Types.generic_args) =
+      let split marks l =
+        List.mapi (fun i x -> (List.nth_opt marks i = Some true, x)) l
+        |> List.partition_map (fun (marked, x) ->
+            if marked then Either.Right x else Either.Left x)
+      in
+      let kept_regions, _ = split regions generics.regions in
+      let kept_tys, marked_tys = split tys generics.types in
+      (kept_regions, kept_tys, marked_tys)
+  end
+
   (** Prints Charon items as Rust source, resolving their declarations in the
       crate of the environment *)
   module PrintRust = struct

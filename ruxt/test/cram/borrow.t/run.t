@@ -91,6 +91,20 @@ Values that borrow from themselves cannot have their components moved out
   Compiling... done in <time>
   No type unsoundness found!
 
+Drop impls do not use the lifetimes in the arguments they mark #[may_dangle]
+  $ ruxt may_dangle.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v4 = crate::new();
+      {
+          let mut v4 = v4;
+          crate::set(&mut v4);
+      }
+  }
+  [1]
+
 Values that borrow from themselves do not prevent learning from other arguments
   $ ruxt self_lender.rs
   Compiling... done in <time>
