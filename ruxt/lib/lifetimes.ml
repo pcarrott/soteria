@@ -155,16 +155,6 @@ let rec drop_uses ?(seen = []) (drops : Drop.t) set (ty : Types.ty) =
       | TVar _ -> false
       | _ -> true)
 
-(* Whether the witness may keep a value of type [ty], or a part of it, until its
-   end, as its drop cannot be run *)
-let rec may_keep drops (ty : Types.ty) =
-  Drop.needs_drop drops ty = Unknown
-  ||
-  match (Types.components ty, ty) with
-  | Some tys, _ -> List.exists (may_keep drops) tys
-  | None, TRef (_, pointee, _) -> may_keep drops pointee
-  | None, _ -> false
-
 (* Orders the places behind the reference arguments, each given with the
    lifetime of its reference and its type, so that a place is dropped before the
    places it may borrow from. Otherwise, the places are dropped in the reverse
@@ -195,8 +185,7 @@ let drop_order lifetimes places =
 (* There is no [t] when a safe client cannot drop the values behind the
    reference arguments. A value that borrows from itself and needs drop is
    dropped at the end of a block around the call, after the places it may borrow
-   from: its drop must not use the lifetimes of the reference arguments, and the
-   values that the witness keeps beyond the block must not borrow from it. When
+   from: its drop must not use the lifetimes of the reference arguments. When
    the function outputs a mutable reference, the values written behind it are
    bound after the call, so those that borrow from themselves cannot be moved
    into the block. *)
@@ -233,18 +222,13 @@ let make drops (fun_decl : UllbcAst.fun_decl) : t option =
   let is_scoped (r, ty) =
     self_borrows lifetimes r ty && Drop.needs_drop drops ty <> Drop.No
   in
-  let scoped, others = List.partition is_scoped places in
   let droppable =
     (not (List.exists is_scoped written_places))
-    && List.for_all (fun (_, ty) -> not (drop_uses drops borrowed ty)) scoped
+    && List.for_all
+         (fun (_, ty) -> not (drop_uses drops borrowed ty))
+         (List.filter is_scoped places)
   in
-  let kept_outside =
-    let scoped_set = union (List.map (fun (r, _) -> closure r) scoped) in
-    List.exists
-      (fun ty -> mentions scoped_set (regions ty) && may_keep drops ty)
-      (output :: List.map snd others)
-  in
-  if droppable && not kept_outside then Some lifetimes else None
+  if droppable then Some lifetimes else None
 
 (* Whether a value of type [ty] may borrow from the reference arguments *)
 let borrows { borrowed; _ } ty = mentions borrowed (regions ty)

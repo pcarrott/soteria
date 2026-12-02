@@ -92,6 +92,25 @@ call, when their drop does not use their lifetimes
   }
   [1]
 
+Values forgotten after the call may borrow from the values dropped at the end of
+the block
+  $ ruxt self_forgotten.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v2 = crate::new();
+      let mut v3 = crate::flag();
+      let mut v3 = {
+          let mut v2 = v2;
+          let v4 = crate::get(&mut v2, &mut v3);
+          std::mem::forget(v4);
+          v3
+      };
+      crate::check(&mut v3);
+  }
+  [1]
+
 Values that borrow from themselves cannot have their components moved out
   $ ruxt self_tuple.rs
   Compiling... done in <time>
