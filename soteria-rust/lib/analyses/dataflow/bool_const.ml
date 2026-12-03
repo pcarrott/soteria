@@ -45,7 +45,10 @@ module Analysis = Analysis.Make_forward (struct
         match op with
         | Use (Constant { kind = CBool b; _ }, _) ->
             Env (LocalId.Map.add lid b m)
-        | Use (Copy { kind = PlaceLocal lid2; _ }, _retag) -> (
+        | Use
+            ( ( Copy ({ kind = PlaceLocal lid2; _ }, _)
+              | Read { kind = PlaceLocal lid2; _ } ),
+              _retag ) -> (
             (* Copying from another local: if we know the source local, we know
                the dest local. *)
             match LocalId.Map.find_opt lid2 m with
@@ -63,7 +66,9 @@ let eval_bool_at fn block (op : Expressions.operand) : bool option =
   | Bottom -> None
   | Env m -> (
       match op with
-      | Copy { kind = PlaceLocal lid; _ } | Move { kind = PlaceLocal lid; _ } ->
+      | Copy ({ kind = PlaceLocal lid; _ }, _)
+      | Read { kind = PlaceLocal lid; _ }
+      | Move { kind = PlaceLocal lid; _ } ->
           LocalId.Map.find_opt lid m
       | Constant { kind = CBool b; _ } -> Some b
       | _ -> None)

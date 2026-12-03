@@ -10,18 +10,18 @@ A target's #[soteria::test] harnesses run by default, without --libtest.
   => Running soteria::tests::harness_nok...
   error: soteria::tests::harness_nok: found issues in <time>, errors in 1 branch (out of 2)
   error: Failed assertion in soteria::tests::harness_nok
-      --> $RUSTLIB/library/core/src/panicking.rs:407:5
-  407 |      assert_failed_inner(kind, &left, &right, args)
-      |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-      |      |
-      |      Triggering operation
-      |      3: Call trace
-      --> tests/soteria.rs:19:9
+      --> $RUSTLIB/library/core/src/panicking.rs:410:4
+  410 |      assert_failed_inner(kind, &left, &right, args)
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |     |
+      |     Triggering operation
+      |     3: Call trace
+      --> tests/soteria.rs:19:8
    17 |      fn harness_nok() {
-      |      ---------------- 1: Entry point
+      |     ---------------- 1: Entry point
    18 |          let x: i32 = soteria::nondet_bytes();
    19 |          assert_eq!(x, get_answer());
-      |          --------------------------- 2: Call trace
+      |         --------------------------- 2: Call trace
   PC 1: (V|1| != 0x0000002a)
   
   => Running soteria::tests::harness_nok_ok...
@@ -40,18 +40,18 @@ With --libtest, the target's ordinary #[test] functions run alongside them.
   => Running soteria::tests::harness_nok...
   error: soteria::tests::harness_nok: found issues in <time>, errors in 1 branch (out of 2)
   error: Failed assertion in soteria::tests::harness_nok
-      --> $RUSTLIB/library/core/src/panicking.rs:407:5
-  407 |      assert_failed_inner(kind, &left, &right, args)
-      |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-      |      |
-      |      Triggering operation
-      |      3: Call trace
-      --> tests/soteria.rs:19:9
+      --> $RUSTLIB/library/core/src/panicking.rs:410:4
+  410 |      assert_failed_inner(kind, &left, &right, args)
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |     |
+      |     Triggering operation
+      |     3: Call trace
+      --> tests/soteria.rs:19:8
    17 |      fn harness_nok() {
-      |      ---------------- 1: Entry point
+      |     ---------------- 1: Entry point
    18 |          let x: i32 = soteria::nondet_bytes();
    19 |          assert_eq!(x, get_answer());
-      |          --------------------------- 2: Call trace
+      |         --------------------------- 2: Call trace
   PC 1: (V|1| != 0x0000002a)
   
   => Running soteria::tests::harness_nok_ok...

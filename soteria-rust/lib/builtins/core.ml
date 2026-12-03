@@ -114,12 +114,12 @@ module M (StateM : State.StateM.S) = struct
     let signed = Layout.is_signed ty in
     let wrapped, overflowed =
       match (op, signed) with
-      | AddChecked, false -> l +?@ r
-      | AddChecked, true -> l +$?@ r
-      | SubChecked, false -> l -?@ r
-      | SubChecked, true -> l -$?@ r
-      | MulChecked, false -> l *?@ r
-      | MulChecked, true -> l *$?@ r
+      | Add _, false -> l +?@ r
+      | Add _, true -> l +$?@ r
+      | Sub _, false -> l -?@ r
+      | Sub _, true -> l -$?@ r
+      | Mul _, false -> l *?@ r
+      | Mul _, true -> l *$?@ r
       | _ ->
           L.failwith "Invalid checked op: (%a, %b)" Expressions.pp_binop op
             signed

@@ -45,7 +45,7 @@ let z_of_scalar : Values.integer_value -> Z.t = function
 
 let type_of_operand : Expressions.operand -> Types.ty = function
   | Constant c -> c.ty
-  | Copy p | Move p -> p.ty
+  | Copy (p, _) | Read p | Move p -> p.ty
 
 let lit_to_string = Print.scalar_type_to_string
 
@@ -147,7 +147,13 @@ let fields_of_tys : Types.ty list -> Types.field list =
       {
         span = empty_span;
         attr_info =
-          { attributes = []; inline = None; rename = None; public = true };
+          {
+            attributes = [];
+            inline = None;
+            rename = None;
+            public = true;
+            exported = true;
+          };
         field_name = "_" ^ string_of_int i;
         is_positional = true;
         field_ty;
@@ -171,8 +177,8 @@ let unit_ref = Types.TRef (RErased, TypesUtils.mk_unit_ty, RShared)
 (** The type [u8] *)
 let u8_ty = Types.TScalar (TInteger (Unsigned U8))
 
-let mk_sig ?(is_unsafe = false) ?(is_variadic = false) ?(abi = Types.AbiRust)
-    inputs output : Types.fun_sig =
+let mk_sig ?(is_unsafe = false) ?(is_variadic = false)
+    ?(abi = Types.RustcExternAbiRust) inputs output : Types.fun_sig =
   { inputs; output; is_unsafe; is_variadic; abi }
 
 let decl_has_attr (decl : GAst.fun_decl) attr =

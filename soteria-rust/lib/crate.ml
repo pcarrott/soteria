@@ -95,7 +95,10 @@ let pp_generic_params = mk_pp PrintFmt.pp_generic_params_single_line
 let pp_global_decl_ref = mk_pp PrintFmt.pp_global_decl_ref
 let pp_name = mk_pp PrintFmt.pp_name
 let pp_place = mk_pp PrintFmt.pp_place
-let pp_region_binder pp = mk_pp (PrintFmt.pp_region_binder (fun _ -> pp))
+
+let pp_region_binder pp =
+  mk_pp (PrintFmt.pp_region_binder PrintFmt.ty_to_string (fun _ -> pp))
+
 let pp_trait_decl_ref = mk_pp PrintFmt.pp_trait_decl_ref
 let pp_trait_impl_ref = mk_pp PrintFmt.pp_trait_impl_ref
 let pp_type_decl_ref = mk_pp PrintFmt.pp_type_decl_ref
@@ -205,11 +208,11 @@ let vtable_field_index (vt_ref : Types.type_decl_ref) field =
 
 let get_assoc_type_name (trait_ref : Types.trait_ref) type_id =
   Charon.GAstUtils.get_assoc_type_name (get_crate ())
-    trait_ref.trait_decl_ref.binder_value.id type_id
+    trait_ref.trait_decl_ref.id type_id
 
 let get_method_name (trait_ref : Types.trait_ref) method_id =
-  Charon.GAstUtils.get_method_name (get_crate ())
-    trait_ref.trait_decl_ref.binder_value.id method_id
+  Charon.GAstUtils.get_method_name (get_crate ()) trait_ref.trait_decl_ref.id
+    method_id
 
 let is_enum (adt_ref : Types.type_decl_ref) =
   [%matches? Enum _] (get_adt_raw adt_ref.id).kind

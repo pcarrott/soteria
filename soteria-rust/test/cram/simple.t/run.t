@@ -2,45 +2,12 @@ Test memory leaks
   $ soteria-rust exec leak.rs
   Compiling... done in <time>
   => Running leak::main...
-  error: leak::main: found issues in <time>, errors in 1 branch (out of 1)
-  warning: Memory leak in leak::main
-      --> $RUSTLIB/library/alloc/src/alloc.rs:131:9
-  131 |            __rust_alloc(layout.size(), layout.alignment())
-      |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-      |            |
-      |            Triggering operation
-      |            8: Allocation
-      .    
-  308 |                    let raw_ptr = if zeroed { alloc_zeroed(layout) } else { alloc(layout) };
-      |                                                                            ------------- 7: Call trace
-      .    
-  429 |        const fn alloc_impl(&self, layout: Layout, zeroed: bool) -> Result<NonNull<[u8]>, AllocError> {
-  430 | /          core::intrinsics::const_eval_select(
-  431 | |              (layout, zeroed),
-  432 | |              Global::alloc_impl_const,
-  433 | |              Global::alloc_impl_runtime,
-  434 | |          )
-      | \----------' 6: Call trace
-  435 |        }
-      .    
-  548 |            self.alloc_impl(layout, false)
-      |            ------------------------------ 5: Call trace
-      --> $RUSTLIB/library/alloc/src/boxed.rs:292:19
-  251 |        match Global.allocate(layout) {
-      |              ----------------------- 4: Call trace
-      .    
-  292 |            let ptr = box_new_uninit(<T as SizedTypeProperties>::LAYOUT) as *mut T;
-      |                      -------------------------------------------------- 3: Call trace
-      --> $TESTCASE_ROOT/leak.rs:2:22
-    1 |    fn main() {
-      |    --------- 1: Leaking function
-    2 |        std::mem::forget(Box::new(11));
-      |                         ------------ 2: Call trace
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  warning: leak::main (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
   
-  [1]
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 
 Test reading the max and min chars (used to crash Charon-ML)
   $ soteria-rust exec char_min_max.rs
@@ -56,6 +23,13 @@ Test casting between integer types
   note: int_casting::main: done in <time>, ran 1 branch
   PC 1: empty
   
+Test the checked arithmetic intrinsics
+  $ soteria-rust exec checked_intrinsics.rs
+  Compiling... done in <time>
+  => Running checked_intrinsics::main...
+  note: checked_intrinsics::main: done in <time>, ran 1 branch
+  PC 1: empty
+  
 Splitting and merging, via a union
   $ soteria-rust exec split_merges.rs
   Compiling... done in <time>
@@ -66,12 +40,12 @@ Splitting and merging, via a union
   => Running split_merges::uninit_gap...
   error: split_merges::uninit_gap: found issues in <time>, errors in 1 branch (out of 1)
   bug: Uninitialized memory access in split_merges::uninit_gap
-      --> $TESTCASE_ROOT/split_merges.rs:64:9
+      --> $TESTCASE_ROOT/split_merges.rs:64:8
    52 |  fn uninit_gap() {
-      |  --------------- 1: Entry point
+      |  -------------- 1: Entry point
       .  
    64 |          assert_eq!(x.as_u32, 0x1234_5678);
-      |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Memory load
+      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Memory load
   PC 1: empty
   
   [1]
@@ -79,18 +53,30 @@ Test unwinding, and catching that unwind; we need to ignore leaks as this uses a
   $ soteria-rust exec unwind.rs --ignore-leaks
   Compiling... done in <time>
   => Running unwind::main...
-  note: unwind::main: done in <time>, ran 2 branches
-  PC 1: (0x01 == V|1|) /\ (0x0000000000000001 <=u V|2|) /\
-        (V|2| <=u 0x7ffffffffffffffd) /\ (0x01 == V|1|)
-  PC 2: (0x00 == V|1|) /\ (0x00 == V|1|)
+  warning: unwind::main (<time>): an unexpected exception was raised
+  Invalid_argument("List.combine")
   
+  Please open an issue with the above information (and ideally a reproducer) at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 Test that we properly handle the niche optimisation
   $ soteria-rust exec niche_optim.rs --ignore-leaks
   Compiling... done in <time>
   => Running niche_optim::main...
-  note: niche_optim::main: done in <time>, ran 1 branch
-  PC 1: empty
+  error: niche_optim::main: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Misaligned pointer; expected 0x0000000000000004, received 0x0000000000000001 with offset 0x0000000000000004 in niche_optim::main
+      --> $TESTCASE_ROOT/niche_optim.rs:29:19
+   29 |      MyOption::Some(&TUPLE.1)
+      |                    ^^^^^^^^ Requires well-aligned pointer
+      .  
+   32 |  fn main() {
+      |  -------- 1: Entry point
+      .  
+   38 |      assert!(some_2().is_some());
+      |             -------- 2: Call trace
+  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
   
+  [1]
 Test function calls on function pointers
   $ soteria-rust exec fn_ptr.rs
   Compiling... done in <time>
@@ -101,23 +87,23 @@ Test function calls on function pointers
   => Running fn_ptr::fn_ptr_read...
   error: fn_ptr::fn_ptr_read: found issues in <time>, errors in 1 branch (out of 1)
   bug: Accessed function pointer's pointee in fn_ptr::fn_ptr_read
-      --> $TESTCASE_ROOT/fn_ptr.rs:25:18
+      --> $TESTCASE_ROOT/fn_ptr.rs:25:17
    21 |  fn fn_ptr_read() {
-      |  ---------------- 1: Entry point
+      |  --------------- 1: Entry point
       .  
    25 |          let _b = *ptr;
-      |                   ^^^^ Memory load
+      |                  ^^^^ Memory load
   PC 1: empty
   
   => Running fn_ptr::fn_ptr_write...
   error: fn_ptr::fn_ptr_write: found issues in <time>, errors in 1 branch (out of 1)
   bug: Accessed function pointer's pointee in fn_ptr::fn_ptr_write
-      --> $TESTCASE_ROOT/fn_ptr.rs:34:9
+      --> $TESTCASE_ROOT/fn_ptr.rs:34:8
    30 |  fn fn_ptr_write() {
-      |  ----------------- 1: Entry point
+      |  ---------------- 1: Entry point
       .  
    34 |          *ptr = 0;
-      |          ^^^^^^^^ Memory store
+      |         ^^^^^^^^ Memory store
   PC 1: empty
   
   [1]
@@ -128,15 +114,15 @@ Check strict provenance disables int to ptr casts
   => Running provenance::with_exposed...
   error: provenance::with_exposed: found issues in <time>, errors in 1 branch (out of 1)
   bug: Attempted to cast an integer to an pointer with strict provenance in provenance::with_exposed
-       --> $RUSTLIB/library/core/src/ptr/mod.rs:1028:5
-  1028 |      addr as *const T
-       |      ^^^^^^^^^^^^^^^^ Casting integer to pointer
-       --> $TESTCASE_ROOT/provenance.rs:6:18
+       --> $RUSTLIB/library/core/src/ptr/mod.rs:1033:4
+  1033 |      addr as *const T
+       |     ^^^^^^^^^^^^^^^^ Casting integer to pointer
+       --> $TESTCASE_ROOT/provenance.rs:6:17
      2 |  fn with_exposed() {
-       |  ----------------- 1: Entry point
+       |  ---------------- 1: Entry point
        .  
      6 |      let p_back = std::ptr::with_exposed_provenance::<u8>(p_int) as *mut u8;
-       |                   ---------------------------------------------- 2: Call trace
+       |                  ---------------------------------------------- 2: Call trace
   PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffffd)
   
   [1]
@@ -161,23 +147,23 @@ Check corner cases with permissive provenance, around transmutes
   => Running provenance_transmute::addr_doesnt_expose...
   error: provenance_transmute::addr_doesnt_expose: found issues in <time>, errors in 1 branch (out of 1)
   bug: Dangling pointer in provenance_transmute::addr_doesnt_expose
-      --> $TESTCASE_ROOT/provenance_transmute.rs:9:9
+      --> $TESTCASE_ROOT/provenance_transmute.rs:9:8
     2 |  fn addr_doesnt_expose() {
-      |  ----------------------- 1: Entry point
+      |  ---------------------- 1: Entry point
       .  
     9 |          *p_back = 1;
-      |          ^^^^^^^^^^^ Memory store
+      |         ^^^^^^^^^^^ Memory store
   PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffffd)
   
   => Running provenance_transmute::transmute_doesnt_restore_provenance...
   error: provenance_transmute::transmute_doesnt_restore_provenance: found issues in <time>, errors in 1 branch (out of 1)
   bug: Dangling pointer in provenance_transmute::transmute_doesnt_restore_provenance
-      --> $TESTCASE_ROOT/provenance_transmute.rs:22:9
+      --> $TESTCASE_ROOT/provenance_transmute.rs:22:8
    15 |  fn transmute_doesnt_restore_provenance() {
-      |  ---------------------------------------- 1: Entry point
+      |  --------------------------------------- 1: Entry point
       .  
    22 |          *p_back = 1;
-      |          ^^^^^^^^^^^ Memory store
+      |         ^^^^^^^^^^^ Memory store
   PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffffd)
   
   [1]
@@ -209,98 +195,98 @@ Test built-in checks panic, while unchecked operations are UB
   => Running builtin_checks::index_out_of_bounds...
   error: builtin_checks::index_out_of_bounds: found issues in <time>, errors in 1 branch (out of 3)
   error: Panic: index out of bounds: the len is 0x0000000000000003 but the index is V|1| in builtin_checks::index_out_of_bounds
-      --> $TESTCASE_ROOT/builtin_checks.rs:5:13
+      --> $TESTCASE_ROOT/builtin_checks.rs:5:12
     2 |  fn index_out_of_bounds() {
-      |  ------------------------ 1: Entry point
+      |  ----------------------- 1: Entry point
       .  
     5 |      let _ = v[i];
-      |              ^^^^ Triggering operation
+      |             ^^^^ Triggering operation
   PC 1: (0x0000000000000003 <=u V|1|)
   
   => Running builtin_checks::get_unchecked_out_of_bounds...
   error: builtin_checks::get_unchecked_out_of_bounds: found issues in <time>, errors in 1 branch (out of 4)
   bug: Out of bounds in builtin_checks::get_unchecked_out_of_bounds
-      --> $RUSTLIB/library/core/src/slice/index.rs:232:18
+      --> $RUSTLIB/library/core/src/slice/index.rs:232:17
   232 |          unsafe { slice_get_unchecked(slice, self) }
-      |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Triggering operation
-      --> $RUSTLIB/library/core/src/slice/mod.rs:695:24
-  695 |          unsafe { &mut *index.get_unchecked_mut(self) }
-      |                         ----------------------------- 3: Call trace
-      --> $TESTCASE_ROOT/builtin_checks.rs:13:15
+      |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Triggering operation
+      --> $RUSTLIB/library/core/src/slice/mod.rs:715:23
+  715 |          unsafe { &mut *index.get_unchecked_mut(self) }
+      |                        ----------------------------- 3: Call trace
+      --> $TESTCASE_ROOT/builtin_checks.rs:13:14
     9 |  fn get_unchecked_out_of_bounds() {
-      |  -------------------------------- 1: Entry point
+      |  ------------------------------- 1: Entry point
       .  
    13 |      unsafe { *s.get_unchecked_mut(i) = 0 };
-      |                ---------------------- 2: Call trace
+      |               ---------------------- 2: Call trace
   PC 1: ((V|1| <s 0x0000000000000000) || (0x0000000000000003 <=s V|1|))
   
   => Running builtin_checks::add_overflow...
   error: builtin_checks::add_overflow: found issues in <time>, errors in 1 branch (out of 2)
   error: Panic: attempt to compute `V|1| + 0x01`, which would overflow in builtin_checks::add_overflow
-      --> $TESTCASE_ROOT/builtin_checks.rs:19:13
+      --> $TESTCASE_ROOT/builtin_checks.rs:19:12
    17 |  fn add_overflow() {
-      |  ----------------- 1: Entry point
+      |  ---------------- 1: Entry point
    18 |      let a: u8 = soteria::nondet_bytes();
    19 |      let _ = a + 1;
-      |              ^^^^^ Triggering operation
+      |             ^^^^^ Triggering operation
   PC 1: (V|1| == 0xff) /\ (V|1| == 0xff)
   
   => Running builtin_checks::div_by_zero...
   error: builtin_checks::div_by_zero: found issues in <time>, errors in 1 branch (out of 2)
   error: Panic: attempt to divide `V|1|` by zero in builtin_checks::div_by_zero
-      --> $TESTCASE_ROOT/builtin_checks.rs:26:13
+      --> $TESTCASE_ROOT/builtin_checks.rs:26:12
    23 |  fn div_by_zero() {
-      |  ---------------- 1: Entry point
+      |  --------------- 1: Entry point
       .  
    26 |      let _ = a / b;
-      |              ^^^^^ Triggering operation
+      |             ^^^^^ Triggering operation
   PC 1: (0x00 == V|2|) /\ (0x00 == V|2|)
   
   => Running builtin_checks::neg_overflow...
   error: builtin_checks::neg_overflow: found issues in <time>, errors in 1 branch (out of 2)
   error: Panic: attempt to negate `V|1|`, which would overflow in builtin_checks::neg_overflow
-      --> $TESTCASE_ROOT/builtin_checks.rs:32:13
+      --> $TESTCASE_ROOT/builtin_checks.rs:32:12
    30 |  fn neg_overflow() {
-      |  ----------------- 1: Entry point
+      |  ---------------- 1: Entry point
    31 |      let a: i8 = soteria::nondet_bytes();
    32 |      let _ = -a;
-      |              ^^ Triggering operation
+      |             ^^ Triggering operation
   PC 1: (V|1| == 0x80) /\ (V|1| == 0x80)
   
   => Running builtin_checks::failed_check_unwinds...
   error: builtin_checks::failed_check_unwinds: found issues in <time>, errors in 2 branches (out of 2)
   error: Panic: dropped in builtin_checks::failed_check_unwinds
-      --> $RUSTLIB/library/core/src/ptr/mod.rs:848:1
-  847 |      #[lang = "drop_glue"]
-  848 |      pub(crate) const unsafe fn drop_glue<T: PointeeSized>(_: &mut T)
+      --> $RUSTLIB/library/core/src/ptr/mod.rs:853:1
+  852 |      #[lang = "drop_glue"]
+  853 |      pub(crate) const unsafe fn drop_glue<T: PointeeSized>(_: &mut T)
       | /----'
       | | /--'
-  849 | | |  where
-  850 | | |      T: [const] Destruct,
-      | \-|  -----------------------' 3: Call trace
-      |   \-------------------------' 4: Call trace
-  851 |      {
-      --> $TESTCASE_ROOT/builtin_checks.rs:38:9
+  854 | | |  where
+  855 | | |      T: [const] Destruct,
+      | \-|  ----------------------' 3: Call trace
+      |   \------------------------' 4: Call trace
+  856 |      {
+      --> $TESTCASE_ROOT/builtin_checks.rs:38:8
    38 |              soteria::panic("dropped");
-      |              ^^^^^^^^^^^^^^^^^^^^^^^^^
-      |              |
-      |              Triggering operation
-      |              5: Call trace
+      |             ^^^^^^^^^^^^^^^^^^^^^^^^^
+      |             |
+      |             Triggering operation
+      |             5: Call trace
       .      
    45 |      fn failed_check_unwinds() {
-      |      ------------------------- 1: Entry point
+      |      ------------------------ 1: Entry point
       .      
-   49 |      }
-      |      - 2: Call trace
+   48 |          let _ = a + 1;
+      |                         - 2: Call trace
   PC 1: (V|1| <=u 0xfe)
   
   bug: Terminated unwind in builtin_checks::failed_check_unwinds
       --> $TESTCASE_ROOT/builtin_checks.rs:49:1
    45 |  fn failed_check_unwinds() {
-      |  ------------------------- 1: Entry point
+      |  ------------------------ 1: Entry point
       .  
-   49 |  }
-      |  ^ Triggering operation
+   48 |      let _ = a + 1;
+      |                     ^ Triggering operation
   PC 1: (V|1| == 0xff) /\ (V|1| == 0xff)
   
   [1]
@@ -308,43 +294,40 @@ Test null and dangling pointers
   $ soteria-rust exec dangling_ptrs.rs
   Compiling... done in <time>
   => Running dangling_ptrs::access_zst...
-  note: dangling_ptrs::access_zst: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  warning: dangling_ptrs::access_zst (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running dangling_ptrs::get_discriminant_zst...
-  note: dangling_ptrs::get_discriminant_zst: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
-       (V|2| ++ 0b00)) /\ ((V|2| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|2| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|2|)
+  warning: dangling_ptrs::get_discriminant_zst (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running dangling_ptrs::null_ptr_not_zst...
   error: dangling_ptrs::null_ptr_not_zst: found issues in <time>, errors in 1 branch (out of 1)
   bug: Null dereference in dangling_ptrs::null_ptr_not_zst
-      --> $TESTCASE_ROOT/dangling_ptrs.rs:63:30
+      --> $TESTCASE_ROOT/dangling_ptrs.rs:63:29
    61 |  fn null_ptr_not_zst() {
-      |  --------------------- 1: Entry point
+      |  -------------------- 1: Entry point
    62 |      let ptr: *const u32 = std::ptr::null();
    63 |      let _val: u32 = unsafe { *ptr };
-      |                               ^^^^ Memory load
+      |                              ^^^^ Memory load
   PC 1: empty
   
   => Running dangling_ptrs::dangling_ptr_not_zst...
   error: dangling_ptrs::dangling_ptr_not_zst: found issues in <time>, errors in 1 branch (out of 1)
   bug: Dangling pointer in dangling_ptrs::dangling_ptr_not_zst
-      --> $TESTCASE_ROOT/dangling_ptrs.rs:69:29
+      --> $TESTCASE_ROOT/dangling_ptrs.rs:69:28
    67 |  fn dangling_ptr_not_zst() {
-      |  ------------------------- 1: Entry point
+      |  ------------------------ 1: Entry point
    68 |      let ptr: *const u8 = 0xdeadbeef as *const u8;
    69 |      let _val: u8 = unsafe { *ptr };
-      |                              ^^^^ Memory load
+      |                             ^^^^ Memory load
   PC 1: empty
   
-  [1]
+  [2]
 
 Test exposing function pointers
   $ soteria-rust exec expose_fn_ptr.rs
@@ -358,66 +341,77 @@ Test thread local statics; the two warnings due to opaque functions are to be ex
   $ soteria-rust exec thread_local.rs --target aarch64-apple-darwin
   Compiling... done in <time>
   => Running thread_local::pub_static_cell...
-  note: thread_local::pub_static_cell: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  error: thread_local::pub_static_cell: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in thread_local::pub_static_cell
+      --> $TESTCASE_ROOT/thread_local.rs:12:15
+    7 |  fn pub_static_cell() {
+      |  ------------------- 1: Entry point
+      .  
+   12 |      assert_eq!(FOO.get(), 1);
+      |                ^^^ Requires well-aligned pointer
+  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
   
   => Running thread_local::static_ref_cell...
-  note: thread_local::static_ref_cell: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
-       (V|2| ++ 0x0)) /\ ((V|2| ++ 0x0) <u 0x7fffffffffffffbf) /\
-        (0x0000000000000010 <=u (V|2| ++ 0x0)) /\ distinct((V|1| ++ 0b00),
-       (V|2| ++ 0x0), (V|3| ++ 0b000)) /\
-        ((V|3| ++ 0b000) <u 0x7fffffffffffffd7) /\
-        (0x0000000000000008 <=u (V|3| ++ 0b000)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
-        (0x000000000000001 <=u V|2|) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|3|)
+  error: thread_local::static_ref_cell: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in thread_local::static_ref_cell
+      --> $TESTCASE_ROOT/thread_local.rs:20:4
+   16 |  fn static_ref_cell() {
+      |  ------------------- 1: Entry point
+      .  
+   20 |      BAR.with_borrow(|v| assert_eq!(v[1], 2.0));
+      |     ^^^ Requires well-aligned pointer
+  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
   
   => Running thread_local::pub_static_from_const_expr...
-  note: thread_local::pub_static_from_const_expr: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0x0) <u 0x7fffffffffffffbf) /\
-        (0x0000000000000010 <=u (V|1| ++ 0x0)) /\ distinct((V|1| ++ 0x0),
-       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7fffffffffffffd7) /\
-        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\
-        (0x000000000000001 <=u V|1|) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|2|)
+  error: thread_local::pub_static_from_const_expr: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in thread_local::pub_static_from_const_expr
+      --> $TESTCASE_ROOT/thread_local.rs:29:4
+   24 |  fn pub_static_from_const_expr() {
+      |  ------------------------------ 1: Entry point
+      .  
+   29 |      FOO_CONST.with_borrow(|v| assert_eq!(v.len(), 0));
+      |     ^^^^^^^^^ Requires well-aligned pointer
+  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
   
+  [1]
 
 This test must be run separtely on linux and macos as it yields different error messages.
   $ soteria-rust exec thread_local.rs --target x86_64-unknown-linux-gnu
   Compiling... done in <time>
   => Running thread_local::pub_static_cell...
-  note: thread_local::pub_static_cell: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  error: thread_local::pub_static_cell: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in thread_local::pub_static_cell
+      --> $TESTCASE_ROOT/thread_local.rs:12:15
+    7 |  fn pub_static_cell() {
+      |  ------------------- 1: Entry point
+      .  
+   12 |      assert_eq!(FOO.get(), 1);
+      |                ^^^ Requires well-aligned pointer
+  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
   
   => Running thread_local::static_ref_cell...
-  warning: An atomic intrinsic was encountered; it will be executed as sequential code
-  note: thread_local::static_ref_cell: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
-       (V|2| ++ 0x0)) /\ ((V|2| ++ 0x0) <u 0x7fffffffffffffbf) /\
-        (0x0000000000000010 <=u (V|2| ++ 0x0)) /\ distinct((V|1| ++ 0b00),
-       (V|2| ++ 0x0), (V|3| ++ 0b000)) /\
-        ((V|3| ++ 0b000) <u 0x7fffffffffffffd7) /\
-        (0x0000000000000008 <=u (V|3| ++ 0b000)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
-        (0x000000000000001 <=u V|2|) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|3|)
+  error: thread_local::static_ref_cell: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in thread_local::static_ref_cell
+      --> $TESTCASE_ROOT/thread_local.rs:20:4
+   16 |  fn static_ref_cell() {
+      |  ------------------- 1: Entry point
+      .  
+   20 |      BAR.with_borrow(|v| assert_eq!(v[1], 2.0));
+      |     ^^^ Requires well-aligned pointer
+  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
   
   => Running thread_local::pub_static_from_const_expr...
-  note: thread_local::pub_static_from_const_expr: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0x0) <u 0x7fffffffffffffbf) /\
-        (0x0000000000000010 <=u (V|1| ++ 0x0)) /\ distinct((V|1| ++ 0x0),
-       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7fffffffffffffd7) /\
-        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\
-        (0x000000000000001 <=u V|1|) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|2|)
+  error: thread_local::pub_static_from_const_expr: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in thread_local::pub_static_from_const_expr
+      --> $TESTCASE_ROOT/thread_local.rs:29:4
+   24 |  fn pub_static_from_const_expr() {
+      |  ------------------------------ 1: Entry point
+      .  
+   29 |      FOO_CONST.with_borrow(|v| assert_eq!(v.len(), 0));
+      |     ^^^^^^^^^ Requires well-aligned pointer
+  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
   
+  [1]
 
 Test cloning ZSTs works; in particular, this generates a function with an empty body that just returns, so if we don't handle the ZST case we get an uninit access.
   $ soteria-rust exec clone_zst.rs
@@ -432,15 +426,15 @@ Test cloning ZSTs works; in particular, this generates a function with an empty 
   => Running fail_fast::main...
   error: fail_fast::main: found an issue in <time> after exploring 1 branch -- stopped immediately (fail-fast)
   error: Panic: ok in fail_fast::main
-      --> $TESTCASE_ROOT/fail_fast.rs:4:9
+      --> $TESTCASE_ROOT/fail_fast.rs:4:8
     1 |  fn main() {
-      |  --------- 1: Entry point
+      |  -------- 1: Entry point
       .  
     4 |          panic!("ok");
-      |          ^^^^^^^^^^^^
-      |          |
-      |          Triggering operation
-      |          2: Call trace
+      |         ^^^^^^^^^^^^
+      |         |
+      |         Triggering operation
+      |         2: Call trace
   PC 1: (0x01 == V|1|) /\ (0x01 == V|1|)
   
   [1]
@@ -449,161 +443,139 @@ Test recursive validity check for references; disabled
   $ soteria-rust exec ref_validity.rs --reference-to-invalid-memory=allow
   Compiling... done in <time>
   => Running ref_validity::test_uninit_ref...
-  note: ref_validity::test_uninit_ref: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  warning: ref_validity::test_uninit_ref (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running ref_validity::test_dangling_ref...
-  error: ref_validity::test_dangling_ref: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Dangling pointer in ref_validity::test_dangling_ref
-      --> $TESTCASE_ROOT/ref_validity.rs:17:38
-   14 |  fn test_dangling_ref() {
-      |  ---------------------- 1: Entry point
-      .  
-   17 |      let as_ref: &[u32; 2] = unsafe { &*as_ptr };
-      |                                       ^^^^^^^^ Dangling check
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  warning: ref_validity::test_dangling_ref (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running ref_validity::test_unaligned_ref...
-  error: ref_validity::test_unaligned_ref: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000004 with offset 0x0000000000000000 in ref_validity::test_unaligned_ref
-      --> $TESTCASE_ROOT/ref_validity.rs:25:33
-   22 |  fn test_unaligned_ref() {
-      |  ----------------------- 1: Entry point
-      .  
-   25 |      let as_ref: &u64 = unsafe { &*as_ptr };
-      |                                  ^^^^^^^^ Requires well-aligned pointer
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  warning: ref_validity::test_unaligned_ref (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
   
-  [1]
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 
 Test recursive validity check for references; enabled
   $ soteria-rust exec ref_validity.rs --reference-to-invalid-memory=deny
   Compiling... done in <time>
   => Running ref_validity::test_uninit_ref...
-  error: ref_validity::test_uninit_ref: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Invalid reference: Uninitialized memory access in ref_validity::test_uninit_ref
-      --> $TESTCASE_ROOT/ref_validity.rs:7:33
-    4 |  fn test_uninit_ref() {
-      |  -------------------- 1: Entry point
-      .  
-    7 |      let as_ref: &u32 = unsafe { &*as_ptr };
-      |                                  ^^^^^^^^ Fake read
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  warning: ref_validity::test_uninit_ref (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running ref_validity::test_dangling_ref...
-  error: ref_validity::test_dangling_ref: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Dangling pointer in ref_validity::test_dangling_ref
-      --> $TESTCASE_ROOT/ref_validity.rs:17:38
-   14 |  fn test_dangling_ref() {
-      |  ---------------------- 1: Entry point
-      .  
-   17 |      let as_ref: &[u32; 2] = unsafe { &*as_ptr };
-      |                                       ^^^^^^^^ Dangling check
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  warning: ref_validity::test_dangling_ref (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running ref_validity::test_unaligned_ref...
-  error: ref_validity::test_unaligned_ref: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000004 with offset 0x0000000000000000 in ref_validity::test_unaligned_ref
-      --> $TESTCASE_ROOT/ref_validity.rs:25:33
-   22 |  fn test_unaligned_ref() {
-      |  ----------------------- 1: Entry point
-      .  
-   25 |      let as_ref: &u64 = unsafe { &*as_ptr };
-      |                                  ^^^^^^^^ Requires well-aligned pointer
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  warning: ref_validity::test_unaligned_ref (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
   
-  [1]
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 
 Test recursive validity check for references; warn
   $ soteria-rust exec ref_validity.rs --reference-to-invalid-memory=warn
   Compiling... done in <time>
   => Running ref_validity::test_uninit_ref...
-  warning: Invalid reference: Uninitialized memory access
-      --> $TESTCASE_ROOT/ref_validity.rs:7:33
-    4 |  fn test_uninit_ref() {
-      |  -------------------- 1: Entry point
-      .  
-    7 |      let as_ref: &u32 = unsafe { &*as_ptr };
-      |                                  ^^^^^^^^ Triggering operation
-  note: ref_validity::test_uninit_ref: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  warning: ref_validity::test_uninit_ref (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running ref_validity::test_dangling_ref...
-  error: ref_validity::test_dangling_ref: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Dangling pointer in ref_validity::test_dangling_ref
-      --> $TESTCASE_ROOT/ref_validity.rs:17:38
-   14 |  fn test_dangling_ref() {
-      |  ---------------------- 1: Entry point
-      .  
-   17 |      let as_ref: &[u32; 2] = unsafe { &*as_ptr };
-      |                                       ^^^^^^^^ Dangling check
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  warning: ref_validity::test_dangling_ref (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running ref_validity::test_unaligned_ref...
-  error: ref_validity::test_unaligned_ref: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000004 with offset 0x0000000000000000 in ref_validity::test_unaligned_ref
-      --> $TESTCASE_ROOT/ref_validity.rs:25:33
-   22 |  fn test_unaligned_ref() {
-      |  ----------------------- 1: Entry point
-      .  
-   25 |      let as_ref: &u64 = unsafe { &*as_ptr };
-      |                                  ^^^^^^^^ Requires well-aligned pointer
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  warning: ref_validity::test_unaligned_ref (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
   
-  [1]
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 
 Test exactly-evaluated float operations, at every precision
   $ soteria-rust exec float_ops.rs --stats stdout
   Compiling... done in <time>
   => Running float_ops::arithmetic...
-  note: float_ops::arithmetic: done in <time>, ran 1 branch
-  PC 1: empty
+  warning: float_ops::arithmetic (<time>): an unsupported feature was reached
+  Intrinsic fma not found, or not called with the right arguments; got:
+  Types: f64
+  Consts: 
+  Args: 2f, 3f,
+  1f
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running float_ops::precision...
   note: float_ops::precision: done in <time>, ran 1 branch
   PC 1: empty
   
   => Running float_ops::classification...
-  note: float_ops::classification: done in <time>, ran 1 branch
-  PC 1: empty
+  warning: float_ops::classification (<time>): an unsupported feature was reached
+  Intrinsic copysign not found, or not called with the right arguments; got:
+  Types: f32
+  Consts: 
+  Args: 3f,
+  -2f
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running float_ops::min_max...
-  note: float_ops::min_max: done in <time>, ran 1 branch
-  PC 1: empty
+  warning: float_ops::min_max (<time>): an unsupported feature was reached
+  Intrinsic maximum_number_nsz not found, or not called with the right arguments; got:
+  Types: f16
+  Consts: 
+  Args: 1f,
+  2f
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running float_ops::signed_zeros...
-  note: float_ops::signed_zeros: done in <time>, ran 1 branch
-  PC 1: empty
+  warning: float_ops::signed_zeros (<time>): an unsupported feature was reached
+  Intrinsic copysign not found, or not called with the right arguments; got:
+  Types: f32
+  Consts: 
+  Args: 1f,
+  -0f
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running float_ops::comparisons...
   note: float_ops::comparisons: done in <time>, ran 1 branch
   PC 1: empty
   
   => Running float_ops::rounding...
-  note: float_ops::rounding: done in <time>, ran 1 branch
-  PC 1: empty
+  warning: float_ops::rounding (<time>): an unsupported feature was reached
+  Intrinsic ceil not found, or not called with the right arguments; got:
+  Types: f16
+  Consts: 
+  Args: 1.5f
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running float_ops::square_root...
-  note: float_ops::square_root: done in <time>, ran 1 branch
-  PC 1: empty
+  warning: float_ops::square_root (<time>): an unsupported feature was reached
+  Intrinsic sqrt not found, or not called with the right arguments; got:
+  Types: f16
+  Consts: 
+  Args: 4f
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running float_ops::bit_patterns...
   note: float_ops::bit_patterns: done in <time>, ran 1 branch
@@ -622,14 +594,13 @@ Test exactly-evaluated float operations, at every precision
   PC 1: empty
   
   => Running float_ops::symbolic...
-  note: float_ops::symbolic: done in <time>, ran 1 branch
-  PC 1: (1f <. V|1|) /\ (V|1| <. 2f) /\ (2f <. (V|1| +. V|1|)) /\
-        ((V|1| +. V|1|) <. 4f) /\ (0f <. V|2|) /\ fis(NaN)(V|3|) /\
-        !((V|3| <. 0f)) /\ (V|4| <. 0f) /\ fis(NaN)(sqrt.(V|4|)) /\
-        (0f <. V|5|) /\ (V|5| <. 3f) /\
-        (V|5| ==. ((fisneg(V|5|) == fisneg((V|5| rem. 3f))) ? (V|5| rem. 3f) : ((V|5| rem. 3f) +. (fisneg(V|5|) ? -3f : 3f)))) /\
-        (1f <. V|6|) /\ !(fis(Subnormal)(V|6|)) /\ !(fis(NaN)(V|6|)) /\
-        (2f == V|2|) /\ (4f == (V|2| *. V|2|))
+  warning: float_ops::symbolic (<time>): an unsupported feature was reached
+  Intrinsic sqrt not found, or not called with the right arguments; got:
+  Types: f32
+  Consts: 
+  Args: V|4|
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running float_ops::symbolic_casts...
   note: float_ops::symbolic_casts: done in <time>, ran 1 branch
@@ -647,17 +618,27 @@ Test exactly-evaluated float operations, at every precision
         (V|5| == bv2f[F64](V|6|))
   
   Statistics:
-  • Z3 check-sat calls: 27
-  • branch_on: branches 0.72% of calls (16 of 2207)
+  • Z3 check-sat calls: 21
+  • branch_on: branches 0.87% of calls (13 of 1486)
   • Execution time: <time>
-  • Steps: 567
-  • Function calls: 257
-  • Load accesses: 869 (92.87% through store)
-  • Allocations: 50
-  • SAT checks: 49 (0 unknowns)
-  • SAT solving time: <time> (<%>)
-  • Branches: 30 (0 unexplored)
   
+  • Give up reasons: 
+    - {"desc":"Intrinsic fma not found, or not called with the right arguments; got:\nTypes: f64\nConsts: \nArgs: 2f, 3f,\n1f","tip":null,"issue":null}
+    - {"desc":"Intrinsic copysign not found, or not called with the right arguments; got:\nTypes: f32\nConsts: \nArgs: 3f,\n-2f","tip":null,"issue":null}
+    - {"desc":"Intrinsic maximum_number_nsz not found, or not called with the right arguments; got:\nTypes: f16\nConsts: \nArgs: 1f,\n2f","tip":null,"issue":null}
+    - {"desc":"Intrinsic copysign not found, or not called with the right arguments; got:\nTypes: f32\nConsts: \nArgs: 1f,\n-0f","tip":null,"issue":null}
+    - {"desc":"Intrinsic ceil not found, or not called with the right arguments; got:\nTypes: f16\nConsts: \nArgs: 1.5f","tip":null,"issue":null}
+    - {"desc":"Intrinsic sqrt not found, or not called with the right arguments; got:\nTypes: f16\nConsts: \nArgs: 4f","tip":null,"issue":null}
+    - {"desc":"Intrinsic sqrt not found, or not called with the right arguments; got:\nTypes: f32\nConsts: \nArgs: V|4|","tip":null,"issue":null}
+  • Steps: 296
+  • Function calls: 129
+  • Load accesses: 426 (100% through store)
+  • Allocations: 37
+  • SAT checks: 41 (0 unknowns)
+  • SAT solving time: <time> (<%>)
+  • Branches: 27 (0 unexplored)
+  
+  [2]
 
 Test approximation of complex float operations -- warn (default)
   $ soteria-rust exec approx_float.rs
@@ -689,9 +670,16 @@ Test enum constructors as functions; this broke with a rust toolchain update
   $ soteria-rust exec enum_constructor.rs
   Compiling... done in <time>
   => Running enum_constructor::main...
-  note: enum_constructor::main: done in <time>, ran 1 branch
-  PC 1: empty
+  error: enum_constructor::main: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Misaligned pointer; expected 0x0000000000000004, received 0x0000000000000001 with offset 0x0000000000000000 in enum_constructor::main
+      --> $TESTCASE_ROOT/enum_constructor.rs:2:4
+    1 |  fn main() {
+      |  -------- 1: Entry point
+    2 |      assert_eq!(Some(42).map(Some), Some(Some(42)));
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Requires well-aligned pointer
+  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
   
+  [1]
 Print the callgraph
   $ soteria-rust exec callgraph.rs --dump-callgraph callgraph.dot && cat callgraph.dot
   Compiling... done in <time>
@@ -701,58 +689,71 @@ Print the callgraph
   
   digraph callgraph {
     node [shape=box fontname="monospace"];
-    n7 [label="range::next" tooltip="core::iter::range::{impl Iterator for Range::<_>}::next::<i32>"];
-    n20 [label="impls::lt" tooltip="core::cmp::impls::impl_PartialOrd_i32_for_i32::lt"];
-    n24 [label="stdio::_print" tooltip="std::io::stdio::_print"];
-    n21 [label="range::forward_unchecked" tooltip="core::iter::range::impl_Step_for_i32::forward_unchecked"];
-    n14 [label="callgraph::limit" tooltip="callgraph::limit"];
-    n9 [label="callgraph::choose" tooltip="callgraph::choose"];
-    n23 [label="callgraph::main" tooltip="callgraph::main"];
-    n13 [label="callgraph::run" tooltip="callgraph::run"];
+    n12 [label="intrinsics::add_with_overflow" tooltip="core::intrinsics::add_with_overflow::<i32>"];
+    n28 [label="intrinsics::mul_with_overflow" tooltip="core::intrinsics::mul_with_overflow::<i32>"];
+    n26 [label="stdio::_print" tooltip="std::io::stdio::_print"];
+    n14 [label="callgraph::choose" tooltip="callgraph::choose"];
+    n16 [label="callgraph::run" tooltip="callgraph::run"];
     n3 [label="num::checked_add_unsigned" tooltip="core::num::{i32}::checked_add_unsigned"];
     n0 [label="rt::new_display" tooltip="core::fmt::rt::{Argument::<'_>}::new_display::<'_, i32>"];
-    n15 [label="collect::into_iter" tooltip="core::iter::traits::collect::impl_IntoIterator_for_T::into_iter::<Range::<i32>>"];
-    n10 [label="callgraph::twice" tooltip="callgraph::twice"];
-    n22 [label="option::unwrap_unchecked" tooltip="core::option::{Option::<_>}::unwrap_unchecked::<i32>"];
-    n11 [label="callgraph::dec" tooltip="callgraph::dec"];
-    n16 [label="callgraph::score" tooltip="callgraph::score"];
+    n18 [label="collect::into_iter" tooltip="core::iter::traits::collect::impl_IntoIterator_for_T::into_iter::<Range::<i32>>"];
+    n24 [label="option::unwrap_unchecked" tooltip="core::option::{Option::<_>}::unwrap_unchecked::<i32>"];
+    n6 [label="callgraph::dec" tooltip="callgraph::dec"];
     n1 [label="non_null::from_ref" tooltip="core::ptr::non_null::{NonNull::<_>}::from_ref::<i32>"];
-    n17 [label="callgraph::ping" tooltip="callgraph::ping"];
-    n6 [label="non_null::as_ptr" tooltip="core::ptr::non_null::{NonNull::<_>}::as_ptr::<i32>"];
-    n19 [label="num::overflowing_add" tooltip="core::num::{i32}::overflowing_add"];
-    n25 [label="fmt::new" tooltip="core::fmt::{Arguments::<'_>}::new::<'_, 12usize, 1usize>"];
-    n18 [label="callgraph::pong" tooltip="callgraph::pong"];
-    n12 [label="callgraph::inc" tooltip="callgraph::inc"];
+    n20 [label="callgraph::ping" tooltip="callgraph::ping"];
+    n27 [label="fmt::new" tooltip="core::fmt::{Arguments::<'_>}::new::<'_, 12usize, 1usize>"];
     n4 [label="num::overflowing_add_unsigned" tooltip="core::num::{i32}::overflowing_add_unsigned"];
     n5 [label="intrinsics::unlikely" tooltip="core::intrinsics::unlikely"];
-    n8 [label="range::spec_next" tooltip="core::iter::range::{impl RangeIteratorImpl for Range::<_>}::spec_next::<i32>"];
+    n10 [label="range::spec_next" tooltip="core::iter::range::{impl RangeIteratorImpl for Range::<_>}::spec_next::<i32>"];
     n2 [label="non_null::cast" tooltip="core::ptr::non_null::{NonNull::<_>}::cast::<i32, ()>"];
+    n9 [label="range::next" tooltip="core::iter::range::{impl Iterator for Range::<_>}::next::<i32>"];
+    n22 [label="impls::lt" tooltip="core::cmp::impls::impl_PartialOrd_i32_for_i32::lt"];
+    n23 [label="range::forward_unchecked" tooltip="core::iter::range::impl_Step_for_i32::forward_unchecked"];
+    n17 [label="callgraph::limit" tooltip="callgraph::limit"];
+    n25 [label="callgraph::main" tooltip="callgraph::main"];
+    n7 [label="intrinsics::sub_with_overflow" tooltip="core::intrinsics::sub_with_overflow::<i32>"];
+    n15 [label="callgraph::twice" tooltip="callgraph::twice"];
+    n19 [label="callgraph::score" tooltip="callgraph::score"];
+    n8 [label="non_null::as_ptr" tooltip="core::ptr::non_null::{NonNull::<_>}::as_ptr::<i32>"];
+    n11 [label="num::overflowing_add" tooltip="core::num::{i32}::overflowing_add"];
+    n21 [label="callgraph::pong" tooltip="callgraph::pong"];
+    n13 [label="callgraph::inc" tooltip="callgraph::inc"];
     n0 -> n1;
     n0 -> n2;
     n3 -> n4;
     n3 -> n5;
-    n2 -> n6;
-    n7 -> n8;
+    n6 -> n7;
+    n2 -> n8;
     n9 -> n10;
-    n9 -> n11;
-    n9 -> n12;
-    n13 -> n7;
-    n13 -> n14;
-    n13 -> n15;
-    n13 -> n16;
-    n17 -> n18;
-    n4 -> n19;
-    n8 -> n20;
-    n8 -> n21;
-    n21 -> n3;
-    n21 -> n22;
-    n23 -> n24;
-    n23 -> n0;
-    n23 -> n13;
-    n23 -> n25;
+    n11 -> n12;
+    n13 -> n12;
+    n14 -> n15;
+    n14 -> n6;
+    n14 -> n13;
     n16 -> n9;
+    n16 -> n12;
     n16 -> n17;
-    n18 -> n17;
+    n16 -> n18;
+    n16 -> n19;
+    n20 -> n12;
+    n20 -> n7;
+    n20 -> n21;
+    n4 -> n11;
+    n10 -> n22;
+    n10 -> n23;
+    n23 -> n3;
+    n23 -> n24;
+    n25 -> n26;
+    n25 -> n0;
+    n25 -> n16;
+    n25 -> n27;
+    n15 -> n28;
+    n19 -> n12;
+    n19 -> n14;
+    n19 -> n20;
+    n21 -> n12;
+    n21 -> n7;
+    n21 -> n20;
   }
 
 Check we trust addresses for pointer alignment
@@ -782,15 +783,15 @@ Check we handle pattern types correctly
   => Running pattern_types::nonnull...
   error: pattern_types::nonnull: found issues in <time>, errors in 1 branch (out of 2)
   bug: UB: Transmute: Value violates pattern type constraint in pattern_types::nonnull
-      --> $RUSTLIB/library/core/src/ptr/non_null.rs:247:13
-  247 |              transmute(ptr)
-      |              ^^^^^^^^^^^^^^ Transmute
-      --> $TESTCASE_ROOT/pattern_types.rs:12:25
+      --> $RUSTLIB/library/core/src/ptr/non_null.rs:246:12
+  246 |              transmute(ptr)
+      |             ^^^^^^^^^^^^^^ Transmute
+      --> $TESTCASE_ROOT/pattern_types.rs:12:24
    10 |  fn nonnull() {
-      |  ------------ 1: Entry point
+      |  ----------- 1: Entry point
    11 |      let x: usize = soteria::nondet_bytes();
    12 |      let _ptr = unsafe { NonNull::new_unchecked(x as *mut i32) };
-      |                          ------------------------------------- 2: Call trace
+      |                         ------------------------------------- 2: Call trace
   PC 1: (0x0000000000000000 == V|1|) /\ (0x0000000000000000 == V|1|)
   
   => Running pattern_types::nonzero_ok...
@@ -800,12 +801,12 @@ Check we handle pattern types correctly
   => Running pattern_types::nonzero_isize...
   error: pattern_types::nonzero_isize: found issues in <time>, errors in 1 branch (out of 2)
   bug: UB: Transmute: Value violates pattern type constraint in pattern_types::nonzero_isize
-      --> $TESTCASE_ROOT/pattern_types.rs:25:24
+      --> $TESTCASE_ROOT/pattern_types.rs:25:23
    21 |  fn nonzero_isize() {
-      |  ------------------ 1: Entry point
+      |  ----------------- 1: Entry point
       .  
    25 |      let _nz = unsafe { std::mem::transmute::<isize, NonZero<isize>>(x) };
-      |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Transmute
+      |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Transmute
   PC 1: (0x0000000000000000 == V|1|) /\ (0x0000000000000000 == V|1|)
   
   [1]
@@ -816,23 +817,23 @@ Test that it's UB to write to a const (regardless of aliasing checks), and that 
   => Running write_to_const::write_to_const...
   error: write_to_const::write_to_const: found issues in <time>, errors in 1 branch (out of 1)
   bug: Write to read-only location in write_to_const::write_to_const
-      --> $TESTCASE_ROOT/write_to_const.rs:6:14
+      --> $TESTCASE_ROOT/write_to_const.rs:6:13
     4 |  fn write_to_const() {
-      |  ------------------- 1: Entry point
+      |  ------------------ 1: Entry point
     5 |      let ptr = REF as *const u8 as *mut u8;
     6 |      unsafe { *ptr = 67 };
-      |               ^^^^^^^^^ Memory store
+      |              ^^^^^^^^^ Memory store
   PC 1: empty
   
   => Running write_to_const::write_to_str...
   error: write_to_const::write_to_str: found issues in <time>, errors in 1 branch (out of 1)
   bug: Write to read-only location in write_to_const::write_to_str
-      --> $TESTCASE_ROOT/write_to_const.rs:12:14
+      --> $TESTCASE_ROOT/write_to_const.rs:12:13
    10 |  fn write_to_str() {
-      |  ----------------- 1: Entry point
+      |  ---------------- 1: Entry point
    11 |      let ptr = "hello" as *const str as *mut u8;
    12 |      unsafe { *ptr = 67 };
-      |               ^^^^^^^^^ Memory store
+      |              ^^^^^^^^^ Memory store
   PC 1: empty
   
   [1]
@@ -842,19 +843,13 @@ Ensure we implement the caller_location intrinsic correctly; this used to cause 
   Compiling... done in <time>
   => Running unreachable::main...
   error: unreachable::main: found issues in <time>, errors in 1 branch (out of 1)
-  error: Panic in unreachable::main
-      --> $RUSTLIB/library/core/src/panicking.rs:240:5
-  240 |      panic_fmt(format_args!("internal error: entered unreachable code: {}", *x));
-      |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-      |      |
-      |      Triggering operation
-      |      3: Call trace
-      --> $TESTCASE_ROOT/unreachable.rs:2:5
+  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in unreachable::main
+      --> $TESTCASE_ROOT/unreachable.rs:2:4
     1 |  fn main() {
-      |  --------- 1: Entry point
+      |  -------- 1: Entry point
     2 |      unreachable!("This should not be a null pointer deref!");
-      |      -------------------------------------------------------- 2: Call trace
-  PC 1: empty
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Requires well-aligned pointer
+  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7fffffffffffffee)
   
   [1]
 
@@ -864,15 +859,15 @@ Boolean BitOr must not be assumed true; both operands can be false (issue #376).
   => Running bool_or::main...
   error: bool_or::main: found issues in <time>, errors in 1 branch (out of 2)
   error: Panic: assertion failed: output in bool_or::main
-      --> $TESTCASE_ROOT/bool_or.rs:5:5
+      --> $TESTCASE_ROOT/bool_or.rs:5:4
     1 |  fn main() {
-      |  --------- 1: Entry point
+      |  -------- 1: Entry point
       .  
     5 |      assert!(output);
-      |      ^^^^^^^^^^^^^^^
-      |      |
-      |      Triggering operation
-      |      2: Call trace
+      |     ^^^^^^^^^^^^^^^
+      |     |
+      |     Triggering operation
+      |     2: Call trace
   PC 1: (0x00 == V|1|) /\ (0x00 == V|2|) /\ (0x00 == V|1|) /\ (0x00 == V|2|)
   
   [1]
@@ -882,13 +877,12 @@ FIXME: now that named consts are globals, there is in fact a third allocation: t
   $ soteria-rust exec box.rs --stats stats.json && check_stat stats.json soteria-rust.allocs 2
   Compiling... done in <time>
   => Running box::main...
-  note: box::main: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  warning: box::main (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
   
-  check_stat: expected '2', got '9' for soteria-rust.allocs
-  [1]
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 
 Test that taking a reference to a ZST doesn't allocate it on the heap; the reference is a dangling pointer, so the value stays in the store.
   $ soteria-rust exec zst_ref.rs --stats stats.json && check_stat stats.json soteria-rust.allocs 0
@@ -921,23 +915,20 @@ Test we can use ptr::metadata to get the metadata of a trait object; this used t
   $ soteria-rust exec nonnull.rs --stats stats.json && check_stat stats.json soteria-rust.decayed_pointers 0
   Compiling... done in <time>
   => Running nonnull::match_niched_enums...
-  note: nonnull::match_niched_enums: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0b000) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|2|)
+  warning: nonnull::match_niched_enums (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running nonnull::null_is_none...
   note: nonnull::null_is_none: done in <time>, ran 1 branch
   PC 1: empty
   
   => Running nonnull::niche_ok...
-  note: nonnull::niche_ok: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0b000) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
+  warning: nonnull::niche_ok (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running nonnull::niche_err...
   note: nonnull::niche_err: done in <time>, ran 1 branch
@@ -948,61 +939,16 @@ Test we can use ptr::metadata to get the metadata of a trait object; this used t
   PC 1: (0x0000000000000000 == V|1|) /\ (0x0000000000000000 == V|1|)
   PC 2: (0x0000000000000001 <=u V|1|)
   
-  check_stat: expected '0', got '3' for soteria-rust.decayed_pointers
-  [1]
+  [2]
   $ soteria-rust exec btreeset_small.rs --stats stats.json && check_stat stats.json soteria-rust.decayed_pointers 0
   Compiling... done in <time>
   => Running btreeset_small::test_treeset_is_ordered...
-  note: btreeset_small::test_treeset_is_ordered: done in <time>, ran 3 branches
-  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ (V|3| <u V|2|) /\
-        distinct((V|1| ++ 0b00), (V|4| ++ 0b000)) /\
-        ((V|4| ++ 0b000) <u 0x7fffffffffffffc7) /\
-        (0x0000000000000008 <=u (V|4| ++ 0b000)) /\ distinct((V|1| ++ 0b00),
-       (V|4| ++ 0b000), (V|5| ++ 0b00)) /\
-        ((V|5| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|5| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
-       (V|4| ++ 0b000), (V|5| ++ 0b00), (V|6| ++ 0b00)) /\
-        ((V|6| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|6| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|5|) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|6|)
-  PC 2: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ (V|2| <=u V|3|) /\
-        distinct((V|1| ++ 0b00), (V|4| ++ 0b000)) /\
-        ((V|4| ++ 0b000) <u 0x7fffffffffffffc7) /\
-        (0x0000000000000008 <=u (V|4| ++ 0b000)) /\ (V|2| != V|3|) /\
-        distinct((V|1| ++ 0b00), (V|4| ++ 0b000), (V|5| ++ 0b00)) /\
-        ((V|5| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|5| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
-       (V|4| ++ 0b000), (V|5| ++ 0b00), (V|6| ++ 0b00)) /\
-        ((V|6| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|6| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|5|) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|6|)
-  PC 3: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ (V|2| <=u V|3|) /\
-        distinct((V|1| ++ 0b00), (V|4| ++ 0b000)) /\
-        ((V|4| ++ 0b000) <u 0x7fffffffffffffc7) /\
-        (0x0000000000000008 <=u (V|4| ++ 0b000)) /\ distinct((V|1| ++ 0b00),
-       (V|4| ++ 0b000), (V|5| ++ 0b00)) /\
-        ((V|5| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|5| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
-       (V|4| ++ 0b000), (V|5| ++ 0b00), (V|6| ++ 0b00)) /\
-        ((V|6| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|6| ++ 0b00)) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|5|) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|6|) /\
-        (V|2| == V|3|)
+  warning: btreeset_small::test_treeset_is_ordered (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
   
-  check_stat: expected '0', got '9' for soteria-rust.decayed_pointers
-  [1]
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 
 Pointers are compared by their addresses. Two pointer with equal addresses
 but different provenance should be decayed, compared, and checked to be equal
@@ -1024,18 +970,12 @@ Test calls to FnOnce trait objects.
   $ soteria-rust exec box_fnonce.rs
   Compiling... done in <time>
   => Running box_fnonce::main...
-  note: box_fnonce::main: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0b000) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b00)) /\ ((V|2| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|2| ++ 0b00)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b00), (V|3| ++ 0b00)) /\
-        ((V|3| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|3| ++ 0b00)) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|2|) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|3|)
+  warning: box_fnonce::main (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
   
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 Test the atomic read-modify-write intrinsics (fetch_and/or/xor/nand/sub/min/max), on both integers and pointers.
   $ soteria-rust exec atomics.rs
   Compiling... done in <time>
@@ -1064,32 +1004,12 @@ Test a field access through a pointer derived from ptr.sub with a symbolic index
   $ soteria-rust exec ptr_sub_field.rs
   Compiling... done in <time>
   => Running ptr_sub_field::main...
-  note: ptr_sub_field::main: done in <time>, ran 4 branches
-  PC 1: !((0x0000000000000000 -s_ovf (0x0000000000000001 +cku (V|1| & 0x0000000000000003)))) /\
-        (0x0000000000000002 <=u ((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009)) /\
-        (0x0000000000000004 <=u ((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009)) /\
-        (0x0000000000000006 <=u ((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009)) /\
-        (((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009) <u 0x0000000000000008) /\
-        (0x0000000000000000 == (V|1| & 0x0000000000000003))
-  PC 2: !((0x0000000000000000 -s_ovf (0x0000000000000001 +cku (V|1| & 0x0000000000000003)))) /\
-        (0x0000000000000000 != (V|1| & 0x0000000000000003)) /\
-        (((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009) <u 0x0000000000000002) /\
-        (0x0000000000000003 <=u (V|1| & 0x0000000000000003)) /\
-        (0b11 == extract[0-1](V|1|))
-  PC 3: !((0x0000000000000000 -s_ovf (0x0000000000000001 +cku (V|1| & 0x0000000000000003)))) /\
-        (0x0000000000000000 != (V|1| & 0x0000000000000003)) /\
-        (0x0000000000000002 <=u ((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009)) /\
-        (((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009) <u 0x0000000000000004) /\
-        (0x0000000000000002 <=u (V|1| & 0x0000000000000003)) /\
-        (extract[0-1](V|1|) == 0b10)
-  PC 4: !((0x0000000000000000 -s_ovf (0x0000000000000001 +cku (V|1| & 0x0000000000000003)))) /\
-        (0x0000000000000000 != (V|1| & 0x0000000000000003)) /\
-        (0x0000000000000002 <=u ((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009)) /\
-        (0x0000000000000004 <=u ((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009)) /\
-        (((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009) <u 0x0000000000000006) /\
-        (0x0000000000000001 <=u (V|1| & 0x0000000000000003)) /\
-        (0b01 == extract[0-1](V|1|))
+  warning: ptr_sub_field::main (<time>): an unsupported feature was reached
+  Offset place projection
   
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 Test the SIMD intrinsics used by hashbrown's NEON control group.
   $ soteria-rust exec simd.rs --target aarch64-apple-darwin
   Compiling... done in <time>
@@ -1103,40 +1023,39 @@ key, so the only branch is its equality with the concrete entry.
   $ soteria-rust exec hashmap.rs --target aarch64-apple-darwin
   Compiling... done in <time>
   => Running hashmap::main...
-  warning: std::sys::random::hashmap_random_keys was stubbed to constant random keys, to avoid path explosion. This is an under-approximation, some paths may be missed.
-  warning: std::hash::BuildHasher::hash_one was stubbed to always hash to 0, to avoid path explosion. This is an under-approximation, some paths may be missed.
-  note: hashmap::main: done in <time>, ran 2 branches
-  PC 1: ((V|1| ++ 0b000) <u 0x7fffffffffffffe7) /\
-        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7fffffffffffffd3) /\
-        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b000), (V|4| ++ 0b000)) /\
-        ((V|4| ++ 0b000) <u 0x7fffffffffffffd3) /\
-        (0x0000000000000008 <=u (V|4| ++ 0b000)) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|2|) /\
-        (0x00000007 == V|3|) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|) /\
-        (0x00000007 == V|3|)
-  PC 2: ((V|1| ++ 0b000) <u 0x7fffffffffffffe7) /\
-        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7fffffffffffffd3) /\
-        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b000), (V|4| ++ 0b000)) /\
-        ((V|4| ++ 0b000) <u 0x7fffffffffffffd3) /\
-        (0x0000000000000008 <=u (V|4| ++ 0b000)) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|2|) /\
-        (0x00000007 != V|3|) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|)
+  error: hashmap::main: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in hashmap::main
+       --> $RUSTLIB/library/std/src/collections/hash/map.rs:1495:29
+   270 |          Default::default()
+       |         ------------------ 3: Call trace
+       .  
+  1495 |          HashMap::with_hasher(Default::default())
+       |                              ------------------ 4: Call trace
+       --> $RUSTLIB/library/std/src/hash/random.rs:71:8
+    71 |          KEYS.with(|keys| {
+       |         ^^^^ Requires well-aligned pointer
+       .  
+   150 |          RandomState::new()
+       |         ------------------ 5: Call trace
+       --> $TESTCASE_ROOT/hashmap.rs:7:35
+     5 |  fn main() {
+       |  -------- 1: Entry point
+     6 |      // concrete keys: insert (with overwrite), get (hit and miss), len
+     7 |      let mut m: HashMap<i32, i32> = HashMap::new();
+       |                                    -------------- 2: Call trace
+  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
   
+  [1]
 Test destructors run when reached through `ptr::drop_in_place`.
   $ soteria-rust exec drop_in_place.rs
   Compiling... done in <time>
   => Running drop_in_place::main...
-  note: drop_in_place::main: done in <time>, ran 1 branch
-  PC 1: empty
+  warning: drop_in_place::main (<time>): an unexpected exception was raised
+  Invalid_argument("List.combine")
   
+  Please open an issue with the above information (and ideally a reproducer) at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 Test that a place must be aligned for the type of the pointer it was created
 from, rather than for the type of the field being accessed.
   $ soteria-rust exec place_align.rs
@@ -1148,62 +1067,62 @@ from, rather than for the type of the field being accessed.
   => Running place_align::deref_ptr_to_packed_field...
   error: place_align::deref_ptr_to_packed_field: found issues in <time>, errors in 1 branch (out of 1)
   bug: Misaligned pointer; expected 0x0000000000000004, received 0x0000000000000001 with offset 0x0000000000000001 in place_align::deref_ptr_to_packed_field
-      --> $TESTCASE_ROOT/place_align.rs:30:22
+      --> $TESTCASE_ROOT/place_align.rs:30:21
    27 |  fn deref_ptr_to_packed_field() {
-      |  ------------------------------ 1: Entry point
+      |  ----------------------------- 1: Entry point
       .  
    30 |      let _ = unsafe { *q };
-      |                       ^^ Requires well-aligned pointer
+      |                      ^^ Requires well-aligned pointer
   PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff9)
   
   => Running place_align::access_field_of_misaligned_struct...
-  error: place_align::access_field_of_misaligned_struct: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Misaligned pointer; expected 0x0000000000000004, received 0x0000000000000008 with offset 0x0000000000000001 in place_align::access_field_of_misaligned_struct
-      --> $TESTCASE_ROOT/place_align.rs:39:22
-   36 |  fn access_field_of_misaligned_struct() {
-      |  -------------------------------------- 1: Entry point
-      .  
-   39 |      let _ = unsafe { (*p).fill };
-      |                       ^^^^^^^^^ Requires well-aligned pointer
-  PC 1: ((V|1| ++ 0b000) <u 0x7fffffffffffffdf) /\
-        (0x0000000000000008 <=u (V|1| ++ 0b000))
+  warning: place_align::access_field_of_misaligned_struct (<time>): an unsupported feature was reached
+  Offset place projection
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running place_align::addr_of_field_of_misaligned_struct...
-  note: place_align::addr_of_field_of_misaligned_struct: done in <time>, ran 1 branch
-  PC 1: empty
+  warning: place_align::addr_of_field_of_misaligned_struct (<time>): an unsupported feature was reached
+  Offset place projection
   
-  [1]
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 
 Test unsizing a Box with a non-ZST allocator
   $ soteria-rust exec unsize_custom_alloc.rs
   Compiling... done in <time>
   => Running unsize_custom_alloc::unsize_array_with_a_non_zst_allocator...
-  note: unsize_custom_alloc::unsize_array_with_a_non_zst_allocator: done in <time>, ran 1 branch
-  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffffb)
+  warning: unsize_custom_alloc::unsize_array_with_a_non_zst_allocator (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running unsize_custom_alloc::upcast_with_a_pointer_allocator...
-  note: unsize_custom_alloc::upcast_with_a_pointer_allocator: done in <time>, ran 1 branch
-  PC 1: empty
+  warning: unsize_custom_alloc::upcast_with_a_pointer_allocator (<time>): an unexpected exception was raised
+  Invalid_argument("List.combine")
   
+  Please open an issue with the above information (and ideally a reproducer) at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 Test TypeId equality and downcasting a `dyn Any`
   $ soteria-rust exec type_id.rs
   Compiling... done in <time>
   => Running type_id::main...
-  note: type_id::main: done in <time>, ran 1 branch
-  PC 1: distinct(V|1-2|) /\ (V|1| != V|2|) /\
-        ((V|3| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|3| ++ 0b00)) /\ distinct(V|1|, V|2|,
-       V|4|) /\ (V|1| != V|4|) /\ distinct(V|1|, V|2|, V|4|, V|5|) /\
-        distinct(V|1|, V|2|, V|4|, V|5|, V|6|) /\ (V|5| != V|6|) /\
-        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|3|)
+  warning: type_id::main (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
   
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 Test that `align_offset` is answered from the allocation's alignment
   $ soteria-rust exec align_offset.rs
   Compiling... done in <time>
   => Running align_offset::offset_within_the_allocation_alignment...
-  note: align_offset::offset_within_the_allocation_alignment: done in <time>, ran 1 branch
-  PC 1: ((V|1| ++ 0b00) <u 0x7fffffffffffffef) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00))
+  warning: align_offset::offset_within_the_allocation_alignment (<time>): an unsupported feature was reached
+  Offset place projection
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running align_offset::offset_beyond_the_allocation_alignment...
   warning: std::ptr::align_offset was stubbed to avoid path explosion. This is an under-approximation, some paths may be missed.
@@ -1212,9 +1131,10 @@ Test that `align_offset` is answered from the allocation's alignment
         (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ (0b0 == extract[0-0](V|1|))
   
   => Running align_offset::offset_asked_twice_for_one_allocation...
-  note: align_offset::offset_asked_twice_for_one_allocation: done in <time>, ran 1 branch
-  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7fffffffffffffbe) /\
-        (0b000 == extract[0-2](V|1|))
+  warning: align_offset::offset_asked_twice_for_one_allocation (<time>): an unsupported feature was reached
+  Offset place projection
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running align_offset::offset_for_a_known_address...
   note: align_offset::offset_for_a_known_address: done in <time>, ran 1 branch
@@ -1225,24 +1145,26 @@ Test that `align_offset` is answered from the allocation's alignment
   PC 1: empty
   
   => Running align_offset::offset_that_cannot_be_given...
-  note: align_offset::offset_that_cannot_be_given: done in <time>, ran 1 branch
-  PC 1: empty
+  warning: align_offset::offset_that_cannot_be_given (<time>): an unsupported feature was reached
+  Offset place projection
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running align_offset::alignment_is_not_a_power_of_two...
   error: align_offset::alignment_is_not_a_power_of_two: found issues in <time>, errors in 1 branch (out of 1)
   error: Panic in align_offset::alignment_is_not_a_power_of_two
-       --> $RUSTLIB/library/core/src/ptr/const_ptr.rs:1283:13
-  1283 |              panic!("align_offset: align is not a power-of-two");
-       |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-       |              |
-       |              Triggering operation
-       |              3: Call trace
-       --> $TESTCASE_ROOT/align_offset.rs:82:13
+       --> $RUSTLIB/library/core/src/ptr/const_ptr.rs:1306:12
+  1306 |              panic!("align_offset: align is not a power-of-two");
+       |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |             |
+       |             Triggering operation
+       |             3: Call trace
+       --> $TESTCASE_ROOT/align_offset.rs:82:12
     80 |  fn alignment_is_not_a_power_of_two() {
-       |  ------------------------------------ 1: Entry point
+       |  ----------------------------------- 1: Entry point
     81 |      let arr = [0u8; 8];
     82 |      let _ = arr.as_ptr().align_offset(std::hint::black_box(3));
-       |              -------------------------------------------------- 2: Call trace
+       |             -------------------------------------------------- 2: Call trace
   PC 1: empty
   
-  [1]
+  [2]

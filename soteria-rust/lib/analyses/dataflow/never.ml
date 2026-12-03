@@ -55,8 +55,8 @@ module Never : Analysis.Domain.S with type t = bool = struct
     match kind with
     | Return -> true
     (* Unwinding terminators diverge: they never reach a normal return. *)
-    | Panic _ | UnwindTerminate | UndefinedBehavior | UnwindResume -> false
-    | Call (c, _, _) ->
+    | Panic _ | UnwindTerminate _ | UndefinedBehavior | UnwindResume -> false
+    | Call (c, _, _, _) ->
         (* If call diverges, then the entire thing diverges *)
         summary c && input
     | _ -> input

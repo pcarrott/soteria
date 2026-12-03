@@ -34,29 +34,18 @@ Try creating a generic vec
   $ soteria-rust exec vec.rs --frontend charon --poly
   Compiling... done in <time>
   => Running vec::with_capacity_wrong...
-  error: vec::with_capacity_wrong: found issues in <time>, errors in 1 branch (out of 2)
-  error: Panic: assertion failed: my_vec.capacity() == 10 in vec::with_capacity_wrong
-      --> vec.rs:6:4
-    3 |    #[soteria::test]
-    4 | /  fn with_capacity_wrong<T>() {
-    5 | |      let my_vec: Vec<T> = Vec::with_capacity(10);
-    6 | |      assert!(my_vec.capacity() == 10);
-      | |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-      | |     |
-      | |     Triggering operation
-      | |     2: Call trace
-      | \---------------------------------------' 1: Entry point
-    7 |    }
-  PC 1: (0x0000000000000000 == V|1|) /\ (0x0000000000000000 == V|1|)
+  warning: vec::with_capacity_wrong (<time>): an unexpected exception was raised
+  Failure("ptr_meta_as: expected len but got unit")
+  
+  Please open an issue with the above information (and ideally a reproducer) at https://github.com/soteria-tools/soteria/issues
   
   => Running vec::with_capacity...
-  note: vec::with_capacity: done in <time>, ran 2 branches
-  PC 1: (0x0000000000000000 == V|1|) /\ (0x0000000000000000 == V|1|)
-  PC 2: (V|2| <u (0x7fffffffffffffff - (0x000000000000000a *cku V|1|))) /\
-        (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x00000000000003ff) /\
-        (0x0000000000000001 <=u V|2|)
+  warning: vec::with_capacity (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
   
-  [1]
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 
 Try generics when moving them between argumen ts
   $ soteria-rust exec moving_generics.rs --frontend charon --poly
@@ -107,78 +96,12 @@ Test linked lists, to ensure dropping the list works despite the generic type
   $ soteria-rust exec linked_list.rs --frontend charon --poly
   Compiling... done in <time>
   => Running linked_list::test_linked_list...
-  note: linked_list::test_linked_list: done in <time>, ran 3 branches
-  PC 1: ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=s 0x7fffffffffffffef)) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) != 0xfffffffffffffff0)) : (0x0000000000000000 != ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))))) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) || ((0x0000000000000010 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) <=u 0x7fffffffffffffff)) : (((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) <=u 0x7fffffffffffffff)) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) ? ((V|3| ++ 0b000) <u (0x7fffffffffffffef - V|2|)) : ((V|3| ++ 0b000) <u (0x7fffffffffffffef - ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) : ((V|3| ++ 0b000) <u (0x7fffffffffffffff - ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))))) /\
-        (0x0000000000000008 <=u (V|3| ++ 0b000)) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) || (0xfffffffffffffff0 <s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) : (0x0000000000000000 <s ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))))) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) || (0xfffffffffffffff0 <s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) : (0x0000000000000000 <s ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))))) /\
-        ((0b000 == extract[0-2](V|2|)) ? (0x0000000000000000 == V|2|) : (0x0000000000000000 == ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
-        ((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) /\
-        ((0b000 == extract[0-2](V|2|)) ? ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=s V|2|)) : ((0b000 != extract[0-2](V|2|)) || (V|2| <=s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) /\
-        ((0b000 == extract[0-2](V|2|)) || (0x0000000000000000 <=s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
-        ((0b000 == extract[0-2](V|2|)) ? ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=s (0x0000000000000008 +cks V|2|))) : ((0b000 != extract[0-2](V|2|)) || (V|2| <=s (0x0000000000000008 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))) /\
-        ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) != 0xfffffffffffffff0)) /\
-        (0x0000000000000000 == V|2|) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|3|) /\
-        (0x0000000000000000 == V|2|) /\
-        ((((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) ? (0x0000000000000010 +cks V|2|) : (0x0000000000000010 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) : ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))) == ((0b000 == extract[0-2](V|2|)) ? (0x0000000000000010 +ck V|2|) : (0x0000000000000010 +ck ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))
-  PC 2: ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=s 0x7fffffffffffffef)) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) != 0xfffffffffffffff0)) : (0x0000000000000000 != ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))))) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) || ((0x0000000000000010 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) <=u 0x7fffffffffffffff)) : (((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) <=u 0x7fffffffffffffff)) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) ? ((V|3| ++ 0b000) <u (0x7fffffffffffffef - V|2|)) : ((V|3| ++ 0b000) <u (0x7fffffffffffffef - ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) : ((V|3| ++ 0b000) <u (0x7fffffffffffffff - ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))))) /\
-        (0x0000000000000008 <=u (V|3| ++ 0b000)) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) || (0xfffffffffffffff0 <s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) : (0x0000000000000000 <s ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))))) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) || (0xfffffffffffffff0 <s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) : (0x0000000000000000 <s ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))))) /\
-        ((0b000 == extract[0-2](V|2|)) ? (0x0000000000000000 != V|2|) : (0x0000000000000000 != ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
-        ((0b000 == extract[0-2](V|2|)) ? (0x0000000000000000 <s V|2|) : (0x0000000000000000 <s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) ? ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=s (0x0000000000000010 +cks V|2|))) : ((0b000 != extract[0-2](V|2|)) || (V|2| <=s (0x0000000000000010 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))) : (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=s ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))))) /\
-        ((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) /\
-        ((0b000 == extract[0-2](V|2|)) ? ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=s V|2|)) : ((0b000 != extract[0-2](V|2|)) || (V|2| <=s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) /\
-        ((0b000 == extract[0-2](V|2|)) || (0x0000000000000000 <=s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
-        ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) != 0xfffffffffffffff0)) /\
-        ((0b000 == extract[0-2](V|2|)) ? ((0x0000000000000010 +cks V|2|) <=u (0x0000000000000010 +ck V|2|)) : ((0x0000000000000010 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) <=u (0x0000000000000010 +ck ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) /\
-        (0b000 != extract[0-2](V|2|)) /\
-        (V|2| <u ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) /\
-        (V|2| != ((0b000 == extract[0-2](V|2|)) ? V|2| : ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
-        (0x0000000000000000 <=s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) /\
-        (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=s 0x7fffffffffffffef) /\
-        (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) != 0xfffffffffffffff0) /\
-        (0xfffffffffffffff0 <s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) /\
-        (V|2| <=s (0x0000000000000010 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
-        (0x0000000000000001 <=u V|2|) /\ (V|2| <=u 0x00000000000003ff) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|3|) /\
-        ((((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) ? (0x0000000000000010 +cks V|2|) : (0x0000000000000010 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) : ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))) == ((0b000 == extract[0-2](V|2|)) ? (0x0000000000000010 +ck V|2|) : (0x0000000000000010 +ck ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))
-  PC 3: ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=s 0x7fffffffffffffef)) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) != 0xfffffffffffffff0)) : (0x0000000000000000 != ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))))) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) || ((0x0000000000000010 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) <=u 0x7fffffffffffffff)) : (((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) <=u 0x7fffffffffffffff)) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) ? ((V|3| ++ 0b000) <u (0x7fffffffffffffef - V|2|)) : ((V|3| ++ 0b000) <u (0x7fffffffffffffef - ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) : ((V|3| ++ 0b000) <u (0x7fffffffffffffff - ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))))) /\
-        (0x0000000000000008 <=u (V|3| ++ 0b000)) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) || (0xfffffffffffffff0 <s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) : (0x0000000000000000 <s ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))))) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) || (0xfffffffffffffff0 <s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) : (0x0000000000000000 <s ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))))) /\
-        ((0b000 == extract[0-2](V|2|)) ? (0x0000000000000000 != V|2|) : (0x0000000000000000 != ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
-        ((0b000 == extract[0-2](V|2|)) ? (0x0000000000000000 <s V|2|) : (0x0000000000000000 <s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
-        (((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) ? ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=s (0x0000000000000010 +cks V|2|))) : ((0b000 != extract[0-2](V|2|)) || (V|2| <=s (0x0000000000000010 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))) : (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=s ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))))) /\
-        ((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) /\
-        ((0b000 == extract[0-2](V|2|)) ? ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=s V|2|)) : ((0b000 != extract[0-2](V|2|)) || (V|2| <=s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) /\
-        ((0b000 == extract[0-2](V|2|)) || (0x0000000000000000 <=s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
-        ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) != 0xfffffffffffffff0)) /\
-        ((0b000 == extract[0-2](V|2|)) ? ((0x0000000000000010 +cks V|2|) <=u (0x0000000000000010 +ck V|2|)) : ((0x0000000000000010 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) <=u (0x0000000000000010 +ck ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) /\
-        ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=u V|2|)) /\
-        ((0b000 == extract[0-2](V|2|)) || (V|2| <=u ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
-        ((0b000 == extract[0-2](V|2|)) ? ((0b000 == extract[0-2](V|2|)) || (V|2| <s (0x0000000000000010 +ck ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) : ((0b000 != extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <s (0x0000000000000010 +ck V|2|)))) /\
-        ((0b000 == extract[0-2](V|2|)) || (0xfffffffffffffff0 <s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
-        ((0b000 == extract[0-2](V|2|)) || (V|2| <=s (0x0000000000000010 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) /\
-        ((0b000 == extract[0-2](V|2|)) ? ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=s (0x0000000000000008 +cks V|2|))) : ((0b000 != extract[0-2](V|2|)) || (V|2| <=s (0x0000000000000008 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))) /\
-        ((0b000 == extract[0-2](V|2|)) ? ((0b000 == extract[0-2](V|2|)) || (V|2| <s (0x0000000000000008 +ck ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) : ((0b000 != extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <s (0x0000000000000008 +ck V|2|)))) /\
-        ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) != 0xfffffffffffffff0)) /\
-        ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) != 0xfffffffffffffff0)) /\
-        (0x0000000000000001 <=u V|2|) /\ (V|2| <=u 0x00000000000003ff) /\
-        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|3|) /\
-        ((((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) ? (0x0000000000000010 +cks V|2|) : (0x0000000000000010 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) : ((0x0000000000000018 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))) == ((0b000 == extract[0-2](V|2|)) ? (0x0000000000000010 +ck V|2|) : (0x0000000000000010 +ck ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))
+  warning: linked_list::test_linked_list (<time>): an unsupported feature was reached
+  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
   
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 
 Reading the metadata of a pointer to a generic slice
   $ soteria-rust exec slice_metadata.rs --frontend charon --poly
@@ -192,9 +115,12 @@ A promoted constant pointing to a local of its initialiser
   $ soteria-rust exec promoted_ref.rs --frontend charon --poly
   Compiling... done in <time>
   => Running promoted_ref::main...
-  note: promoted_ref::main: done in <time>, ran 1 branch
-  PC 1: empty
+  warning: promoted_ref::main (<time>): an unsupported feature was reached
+  Offset place projection
   
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 
 Trait methods called with generics that differ from those of their impl or trait
   $ soteria-rust exec trait_swapped_generics.rs --frontend charon --poly

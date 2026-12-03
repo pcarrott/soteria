@@ -15,12 +15,12 @@ let successors_of (k : UllbcAst.terminator_kind) : UllbcAst.BlockId.id list =
   match k with
   | Goto t -> [ t ]
   | Switch (_, targets) -> targets
-  | Call (_, t, u) -> [ t; u ]
-  | Drop (_, _, _, t, u) -> [ t; u ]
+  | Call (_, _, t, u) -> [ t; u ]
+  | Drop (_, _, _, t, u) | DropEmptyBox (_, t, u) -> [ t; u ]
   | TAssert (_, t, u) -> [ t; u ]
   | InlineAsm (_, ft, ts, u) -> (u :: Option.to_list ft) @ ts
   | Panic (_, u) -> [ u ]
-  | UnwindTerminate | UndefinedBehavior | Return | UnwindResume -> []
+  | UnwindTerminate _ | UndefinedBehavior | Return | UnwindResume -> []
 
 let entry_block = UllbcAst.BlockId.(to_int zero)
 

@@ -134,11 +134,11 @@ module Make (StateImpl : State.S) = struct
     | Fun id -> ok (Real { id; generics = fn.generics })
     | TraitMethod (tref, method_id) -> (
         let* tref = Poly.subst_tref tref in
-        let trait_ref = tref.trait_decl_ref.binder_value in
+        let trait_ref = tref.trait_decl_ref in
         let* timplref =
           match tref.kind with
           | TraitImpl timpl -> ok (`Impl timpl)
-          | Clause (Free _) -> (
+          | Clause (Free _, _) -> (
               let trait_decl = Crate.get_trait_decl trait_ref in
               match trait_decl.item_meta.lang_item with
               | Some RustcLangItemDestruct -> (
@@ -204,7 +204,7 @@ module Make (StateImpl : State.S) = struct
     | CInteger scalar -> ok (BV.of_scalar scalar)
     | CBool b -> ok (BV.of_bool (Typed.of_bool b))
     | CChar c -> ok (BV.u32i (Uchar.to_int c))
-    | CFloat { float_value; float_ty } ->
+    | CFloat { float_value; float_ty; _ } ->
         ok (Typed.Float.mk float_ty float_value)
     | CStr str -> Core.string_to_ptr str
     | CByteStr str ->
@@ -238,9 +238,7 @@ module Make (StateImpl : State.S) = struct
             (* We can't resolve a concrete impl (e.g. the trait is only known
                via a clause or an auto trait); fall back to the default value
                declared in the trait, if any. *)
-            let trait_decl =
-              Crate.get_trait_decl tref.trait_decl_ref.binder_value
-            in
+            let trait_decl = Crate.get_trait_decl tref.trait_decl_ref in
             let assoc =
               Types.AssocConstId.Map.find const_id trait_decl.consts
             in
@@ -251,8 +249,7 @@ module Make (StateImpl : State.S) = struct
                 State.load glob_ptr glob.ty
             | None ->
                 not_impl "unsupported trait const: %s in %a for %a" assoc.name
-                  Crate.pp_trait_ref tref
-                  (Crate.pp_region_binder Crate.pp_trait_decl_ref)
+                  Crate.pp_trait_ref tref Crate.pp_trait_decl_ref
                   tref.trait_decl_ref))
     | CRawMemory bytes ->
         (* This whole function is a bit complicated, due to the fact we don't supprt
@@ -266,11 +263,16 @@ module Make (StateImpl : State.S) = struct
               match (curr, byte) with
               | None, Uninit -> (None, blocks)
               | None, Value b -> (None, `Byte (BV.u8i b, i) :: blocks)
-              | None, Provenance (p, from_) -> (Some (p, from_, i), blocks)
-              | Some (p, from_, ofs), Provenance (p', idx) ->
+              | None, Provenance { provenance; offset; index = from_ } ->
+                  (Some ((provenance, offset), from_, i), blocks)
+              | ( Some (p, from_, ofs),
+                  Provenance { provenance; offset; index = idx } ) ->
+                  let p' = (provenance, offset) in
                   (* if different provenance or non-contiguous, stop *)
                   if
-                    (not (Types.equal_provenance p p'))
+                    (not
+                       (Types.equal_global_provenance (fst p) (fst p')
+                       && Values.equal_integer_value (snd p) (snd p')))
                     || idx <> from_ + (i - ofs)
                   then
                     (Some (p', idx, i), `Ptr (p, from_, i - ofs, ofs) :: blocks)
@@ -293,13 +295,18 @@ module Make (StateImpl : State.S) = struct
         (* Map the smaller blocks to actual rust values, ie. pointers or
            integers *)
         let ptr_size = Crate.pointer_size () in
-        let ptr_of_provenance : Types.provenance -> Typed.(T.sptr_f t) t =
-          function
-          | ProvGlobal g -> resolve_global g
-          | ProvFunction f ->
-              let* fn = resolve_fn_ptr f in
-              State.declare_fn fn
-          | ProvUnknown -> not_impl "Unknown provenance in RawMemory"
+        let ptr_of_provenance
+            ((prov, offset) : Types.global_provenance * Values.integer_value) :
+            Typed.(T.sptr_f t) t =
+          if not (Z.equal (Charon_util.z_of_scalar offset) Z.zero) then
+            not_impl "Pointer with non-zero offset in RawMemory"
+          else
+            match prov with
+            | ProvGlobal g -> resolve_global g
+            | ProvFunction (f, _) ->
+                let* fn = resolve_fn_ptr f in
+                State.declare_fn fn
+            | ProvTypeId _ -> not_impl "TypeId provenance in RawMemory"
         in
         let open Typed in
         let* blocks =
@@ -343,11 +350,14 @@ module Make (StateImpl : State.S) = struct
                    ~help:(fun () -> "happened when resolving a constant")
                    meta
         in
-        match expr.kind with
-        | CGlobal glob ->
+        match expr.global_place_kind with
+        | GlobalPlaceGlobal (ProvGlobal glob) ->
             let+ ptr = resolve_global glob in
             Typed.Ptr.mk_ptr_f_opt (Typed.Ptr.ptr_of ptr) meta
-        | _ ->
+        | GlobalPlaceGlobal (ProvFunction _ | ProvTypeId _)
+        | GlobalPlaceProjection _ ->
+            not_impl "unsupported constant place"
+        | GlobalPlaceValue expr ->
             let* v = resolve_constant expr in
             let@ () = with_alloc_kind ~kind:AnonConst in
             let* ptr = State.alloc_ty expr.ty in
@@ -365,7 +375,7 @@ module Make (StateImpl : State.S) = struct
         let* fn = resolve_fn_ptr fn_ptr in
         State.declare_fn fn
     | CVTableRef tref -> (
-        let* tref = Poly.subst_tref tref in
+        let* tref = Poly.subst_tref tref.binder_value in
         match tref.kind with
         | TraitImpl implref ->
             let trait_impl = Crate.get_trait_impl implref in
@@ -386,20 +396,8 @@ module Make (StateImpl : State.S) = struct
         let* id = State.type_id ty in
         State.transmute ~from:(TScalar (TInteger (Unsigned U128))) ~to_:const.ty
           id
-    | CCast (expr, to_ty) ->
+    | CCast (expr, kind) ->
         let* v = resolve_constant expr in
-        let* kind =
-          let open Expressions in
-          match (expr.ty, to_ty) with
-          | TScalar from_ty, TScalar to_ty -> ok (CastScalar (from_ty, to_ty))
-          | (TRef _ | TRawPtr _ | TFnPtr _), TScalar to_ty ->
-              ok (CastPtrExposeProvenance (expr.ty, to_ty))
-          | TScalar from_ty, _ ->
-              ok (CastPtrWithExposedProvenance (from_ty, to_ty))
-          | (TRef _ | TRawPtr _ | TFnPtr _), _ ->
-              ok (CastRawPtr (expr.ty, to_ty))
-          | _ -> not_impl "constant cast %a -> %a" pp_ty expr.ty pp_ty to_ty
-        in
         eval_cast ~from_ty:expr.ty kind v
     | CSizeOf ty -> Layout.size_of ty
     | CAlignOf ty -> Layout.align_of ty
@@ -418,6 +416,8 @@ module Make (StateImpl : State.S) = struct
         ok (BV.of_scalar variant.discriminant)
     | COpaque msg ->
         not_impl "opaque constant: %s; something went wrong in the frontend" msg
+    | CExternSymbol name -> not_impl "extern symbol constant: %s" name
+    | CRepeat _ -> not_impl "repeat constant"
 
   (** Resolves a place to a pointer *)
   and resolve_place place = map fst @@ resolve_place_rooted place
@@ -525,6 +525,7 @@ module Make (StateImpl : State.S) = struct
             (if from_end then "(from end)" else "")
             Typed.ppa ptr' Typed.ppa slice_len];
         (Typed.Ptr.mk_ptr_f ptr' slice_len, root)
+    | PlaceProjection (_, Offset _) -> not_impl "Offset place projection"
 
   (* The length of an array or slice being indexed; used to bound-check. *)
   and len_of_indexable ~ptr ~pointee =
@@ -664,7 +665,7 @@ module Make (StateImpl : State.S) = struct
             let+ vt = State.load (Typed.Ptr.of_ptr_t vt_addr) unit_ptr in
             Typed.Ptr.ptr_of @@ Typed.cast_ptr_f vt)
         |> map (fun v -> (v :> Typed.(T.ptr_meta t)))
-    | MetaUnknown -> (
+    | MetaUnsizeClause _ | MetaCoerceUnsizedClause _ -> (
         match help with
         | None -> not_impl "unknown unsizing metadata"
         | Some help -> not_impl "unknown unsizing metadata: %s" (help ()))
@@ -758,7 +759,7 @@ module Make (StateImpl : State.S) = struct
         perform_call fn
     (* Here we need to check the type of the actual function, as it could have
        been cast. *)
-    | FnOpDynamic op ->
+    | FnOpDynamic (op, _) ->
         let* fn_ptr = eval_operand op in
         let fn_ptr = Typed.cast_ptr_f fn_ptr in
         let* fn = State.lookup_fn fn_ptr in
@@ -800,7 +801,7 @@ module Make (StateImpl : State.S) = struct
   and eval_operand (op : Expressions.operand) =
     match op with
     | Constant c -> resolve_constant c
-    | Move place | Copy place ->
+    | Move place | Copy (place, _) | Read place ->
         (* I don't think the operand being [Move] matters at all, aside from
            function calls. See:
            https://github.com/rust-lang/unsafe-code-guidelines/issues/416 *)
@@ -883,7 +884,8 @@ module Make (StateImpl : State.S) = struct
                 let v = Typed.cast_f fty v in
                 ok (Typed.Float.neg v)
             | _ -> L.failwith "Invalid type for Neg")
-        | Cast kind -> eval_cast ~from_ty:ty kind v)
+        | Cast kind -> eval_cast ~from_ty:ty kind v
+        | VTableLookup _ -> not_impl "VTableLookup")
     | BinaryOp (op, e1, e2) -> (
         let* v1 = eval_operand e1 in
         let* v2 = eval_operand e2 in
@@ -908,8 +910,6 @@ module Make (StateImpl : State.S) = struct
             | Ne -> ok (BV.of_bool (Typed.not (v1 ==@ v2)))
             | Add _ | Sub _ | Mul _ | Div _ | Rem _ | Shl _ | Shr _ ->
                 Core.eval_lit_binop op ty v1 v2
-            | AddChecked | SubChecked | MulChecked ->
-                Core.eval_checked_lit_binop op ty v1 v2
             | Cmp -> Core.cmp ~signed:(Layout.is_signed ty) v1 v2
             | BitOr | BitAnd | BitXor -> (
                 let ty = TypesUtils.ty_as_scalar (type_of_operand e1) in
@@ -919,8 +919,7 @@ module Make (StateImpl : State.S) = struct
                 | BitOr -> ok (v1 |@ v2)
                 | BitAnd -> ok (v1 &@ v2)
                 | BitXor -> ok (v1 ^@ v2)
-                | _ -> assert false)
-            | Offset -> L.failwith "impossible: offset on integers")
+                | _ -> assert false))
         | ( ((TRawPtr _ | TRef _ | TFnPtr _) as ty_l),
             (TRawPtr _ | TRef _ | TFnPtr _) ) ->
             let p1 = Typed.cast_ptr_f v1 and p2 = Typed.cast_ptr_f v2 in
@@ -931,16 +930,6 @@ module Make (StateImpl : State.S) = struct
               | _ -> ok TypesUtils.mk_unit_ty
             in
             Core.eval_ptr_binop ~pointee op p1 p2
-        | ( (TRawPtr (pointee, _) | TRef (_, pointee, _)),
-            TScalar (TInteger (Signed Isize | Unsigned Usize) as lit) ) ->
-            assert (op = Offset);
-            let p1 = Typed.cast_ptr_f v1 in
-            let* pointee = Layout.normalise pointee in
-            let p = Typed.Ptr.ptr_of p1 in
-            let off = Typed.cast_i Usize v2 in
-            let check_signed = Layout.is_signed lit in
-            let+ p' = Sptr.offset ~check_signed ~ty:pointee off p in
-            Typed.Ptr.with_ptr p1 p'
         | TScalar (TFloat fp), TScalar (TFloat _) -> (
             let v1 = Typed.cast_f fp v1 and v2 = Typed.cast_f fp v2 in
             match op with
@@ -1049,7 +1038,8 @@ module Make (StateImpl : State.S) = struct
         in
         Typed.Ptr.mk_ptr_f_opt ptr meta
     (* Array repetition *)
-    | Repeat (value, ty, len, _) ->
+    | Repeat (value, len, _, _) ->
+        let ty = Layout.index_ty expr_ty in
         let* value = eval_operand value in
         let len = z_of_constant_expr len in
         let+ len =
@@ -1058,31 +1048,26 @@ module Make (StateImpl : State.S) = struct
         (* FIXME: this is horrible for large arrays! *)
         let els = Iarray.init len (fun _ -> value) in
         Typed.Adt.mk_array ty els
-    (* Length of a &[T;N] or &[T] *)
-    | Len (place, _, size_opt) -> (
-        let* ptr = resolve_place place in
-        match size_opt with
-        | Some size -> resolve_constant size
-        | None -> ok (Typed.Ptr.len_meta ptr))
 
   (** Casts [v], of type [from_ty], according to the given cast kind. *)
-  and eval_cast ~(from_ty : Types.ty) (kind : Expressions.cast_kind) v =
+  and eval_cast ~(from_ty : Types.ty) (kind : Types.cast_kind) v =
     match kind with
-    | CastPtrExposeProvenance (_, to_ty) ->
+    | CastPtrExposeProvenance to_ty ->
         let v = Typed.cast_ptr_f v in
         let v = Typed.Ptr.ptr_of v in
         let+ v' = Sptr.expose v in
-        Value_codec.cast_literal ~from_ty:(TInteger (Unsigned Usize)) ~to_ty v'
-    | CastPtrWithExposedProvenance (_, TPattern (TRawPtr _, NotNull)) ->
+        Value_codec.cast_literal ~from_ty:(TInteger (Unsigned Usize))
+          ~to_ty:(TInteger to_ty) v'
+    | CastPtrWithExposedProvenance (TPattern (TRawPtr _, NotNull)) ->
         let v = Typed.cast_i Usize v in
         let* fptr = State.with_exposed v in
         if%sat Typed.Ptr.is_null @@ Typed.Ptr.ptr_of fptr then
           error (`UBTransmute "null pointer for !null pattern")
         else ok (Typed.as_any fptr)
-    | CastPtrWithExposedProvenance (_, _) ->
+    | CastPtrWithExposedProvenance _ ->
         let v = Typed.cast_i Usize v in
         State.with_exposed v
-    | CastRawPtr (from_ty, to_ty) -> (
+    | CastRawPtr to_ty -> (
         match (from_ty, to_ty) with
         | _, (TRef (_, to_ty, _) | TRawPtr (to_ty, _)) ->
             let+ to_ty = Layout.normalise to_ty in
@@ -1096,16 +1081,19 @@ module Make (StateImpl : State.S) = struct
         | _ ->
             L.failwith "unexpected types for CastRawPtr: %a -> %a" pp_ty from_ty
               pp_ty to_ty)
-    | CastTransmute (from, to_) -> State.transmute ~from ~to_ v
-    | CastScalar (from_ty, to_ty) ->
+    | CastTransmute to_ | CastBoxDerefTransmute to_ ->
+        State.transmute ~from:from_ty ~to_ v
+    | CastScalar to_ty ->
+        let from_ty = TypesUtils.ty_as_scalar from_ty in
         let v =
           match from_ty with
           | TFloat f -> (Typed.cast_f f v :> Typed.([ T.sint | T.sfloat ] t))
           | _ -> Typed.cast_lit from_ty v
         in
         ok (Value_codec.cast_literal ~from_ty ~to_ty v)
-    | CastUnsize (_, _, MetaVTableUpcast []) -> ok v
-    | CastUnsize (from_ty', to_ty, meta) -> (
+    | CastUnsize (_, MetaVTableUpcast [], _) -> ok v
+    | CastUnsize (to_ty, meta, _) -> (
+        let from_ty' = from_ty in
         let rec with_ptr_meta v = function
           | [] ->
               let prev = Typed.cast_ptr_f v in
@@ -1124,19 +1112,27 @@ module Make (StateImpl : State.S) = struct
         match unsize_path with
         | Some path -> with_ptr_meta v path
         | None -> not_impl "don't know how to unsize through %a" pp_ty from_ty)
-    | CastConcretize (_, to_ty) -> (
+    | CastConcretize (to_ty, _) -> (
         match to_ty with
         | TRef _ | TRawPtr _ ->
             let ptr = Typed.Ptr.ptr_of (Typed.cast_ptr_f v) in
             ok (Typed.Ptr.of_ptr_t ptr)
         | _ -> not_impl "don't know how to concretize to %a" pp_ty to_ty)
-    | CastFnPtr (_from, _to) -> (
+    | CastSubtype _ | CastFnPtrToUnsafe -> ok v
+    | CastFnDefToFnPtr -> (
         match from_ty with
         | TFnDef fn_ptr ->
             let* fn = resolve_fn_ptr fn_ptr.binder_value in
             State.declare_fn fn
         | TFnPtr _ -> ok v
         | _ -> L.failwith "Invalid argument to CastFnPtr")
+
+  (** The name of the panicking function called by [call], if it is known *)
+  and panic_fn_name (call : GAst.call) =
+    match call.func with
+    | FnOpRegular { kind = Fun id; _ } ->
+        Some (Fmt.to_to_string Crate.pp_name (Crate.get_fun id).item_meta.name)
+    | _ -> None
 
   and exec_stmt (stmt : UllbcAst.statement) : unit t =
     [%l.info "Statement: %a" Crate.pp_statement stmt];
@@ -1165,7 +1161,7 @@ module Make (StateImpl : State.S) = struct
             map_env (Store.dealloc local)
         | Uninit | Value _ | Unowned _ -> map_env (Store.dealloc local)
         | Dead -> ok ())
-    | Assert ({ cond; expected; check_kind }, on_failure) ->
+    | Assert ({ cond; expected; check_kind; call }, on_failure) ->
         let* cond = eval_operand cond in
         let cond = BV.to_bool @@ Typed.cast_lit TBool cond in
         let fail_cond = if expected then Typed.not cond else cond in
@@ -1173,17 +1169,15 @@ module Make (StateImpl : State.S) = struct
           let* err =
             match (on_failure, check_kind) with
             | AbortUndefinedBehavior, _ -> ok `UBAbort
-            | AbortUnwindTerminate, _ -> ok `UnwindTerminate
-            | AbortPanic _, Some kind ->
+            | AbortUnwindTerminate _, _ -> ok `UnwindTerminate
+            | AbortPanic, Some kind ->
                 let+ msg = eval_assert_msg kind in
                 `PanicCheck msg
-            | AbortPanic name, None ->
-                ok (`Panic (Option.map (Fmt.to_to_string Crate.pp_name) name))
+            | AbortPanic, None -> ok (`Panic (panic_fn_name call))
           in
           error err
         else ok ()
-    | Borrowck (FakeRead _ | SetType _ | SetOutlives _ | PredicateHolds _) ->
-        ok ()
+    | Borrowck (FakeRead _ | SetType _ | SetOutlives _) -> ok ()
     | PlaceMention place ->
         let+ _ = resolve_place place in
         ()
@@ -1226,7 +1220,7 @@ module Make (StateImpl : State.S) = struct
     [%l.info "Terminator: %a" Crate.pp_terminator terminator];
     let@ () = with_loc ~loc:terminator.span.data in
     match terminator.kind with
-    | Call ({ func; args; dest; _ }, target, on_unwind) ->
+    | Call ({ func; args; _ }, dest, target, on_unwind) ->
         let in_tys = List.map type_of_operand args in
         let* in_tys = Poly.subst_tys in_tys in
         let* out_ty = Poly.subst_ty dest.ty in
@@ -1246,7 +1240,7 @@ module Make (StateImpl : State.S) = struct
               if Layout.is_dst from then
                 let place =
                   match (arg : Expressions.operand) with
-                  | Move place | Copy place -> place
+                  | Move place | Copy (place, _) | Read place -> place
                   | Constant _ -> L.failwith "unsized constant argument"
                 in
                 let+ ptr = resolve_place place in
@@ -1352,12 +1346,10 @@ module Make (StateImpl : State.S) = struct
             let block = UllbcAst.BlockId.nth body.body on_unwind in
             exec_block ~body block)
     | UndefinedBehavior -> error `UBAbort
-    | UnwindTerminate -> error `UnwindTerminate
-    | Panic (name, _) ->
-        let name = Fmt.to_to_string Crate.pp_name name in
-        error (`Panic (Some name))
+    | UnwindTerminate _ -> error `UnwindTerminate
+    | Panic (call, _) -> error (`Panic (panic_fn_name call))
     | UnwindResume -> State.pop_error ()
-    | TAssert ({ cond; expected; check_kind }, target, on_unwind) ->
+    | TAssert ({ cond; expected; check_kind; _ }, target, on_unwind) ->
         let* cond = eval_operand cond in
         let cond = BV.to_bool @@ Typed.cast_lit TBool cond in
         let fail_cond = if expected then Typed.not cond else cond in
@@ -1379,6 +1371,7 @@ module Make (StateImpl : State.S) = struct
           let block = UllbcAst.BlockId.nth body.body target in
           exec_block ~body block
     | InlineAsm _ -> not_impl "inline assembly is not supported"
+    | DropEmptyBox _ -> not_impl "DropEmptyBox terminator"
 
   and exec_real_fun (fundef : UllbcAst.fun_decl) (generics : Types.generic_args)
       args =
@@ -1388,9 +1381,9 @@ module Make (StateImpl : State.S) = struct
     let@ generics = Poly.push_generics ~params:fundef.generics ~args:generics in
     let () = Soteria.Stats.As_ctx.incr StatKeys.function_calls in
     match fundef.body with
-    | IntrinsicBody (name, _arg_names) ->
+    | IntrinsicBody (name, _arg_names, _, _) ->
         Std_funs.eval_intrinsic fundef name generics exec_fun args
-    | ExternBody name -> Std_funs.eval_extern fundef name exec_fun args
+    | ExternBody (name, _) -> Std_funs.eval_extern fundef name exec_fun args
     | UnstructuredBody body -> (
         match Std_funs.eval_stub fundef exec_fun generics with
         | Some stub -> stub args

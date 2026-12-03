@@ -110,9 +110,9 @@ let pp_assert_msg ft = function
   | Overflow (op, l, r) ->
       let op =
         match op with
-        | Add _ | AddChecked -> "+"
-        | Sub _ | SubChecked -> "-"
-        | Mul _ | MulChecked -> "*"
+        | Add _ -> "+"
+        | Sub _ -> "-"
+        | Mul _ -> "*"
         | Div _ -> "/"
         | Rem _ -> "%"
         | _ -> Fmt.to_to_string PrintFmt.pp_binop op

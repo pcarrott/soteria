@@ -137,7 +137,7 @@ and resolve_trait_ty (tref : Types.trait_ref) assoc_ty_id args =
       in
       trait_assoc_ty.value
   | BuiltinOrAuto (BuiltinPointee, _, _, _) -> (
-      let pointee = List.hd tref.trait_decl_ref.binder_value.generics.types in
+      let pointee = List.hd tref.trait_decl_ref.generics.types in
       match dst_kind pointee with
       | NoneKind -> TypesUtils.mk_unit_ty
       | LenKind -> TScalar (TInteger (Unsigned Usize))
@@ -675,7 +675,8 @@ let rec is_abi_compatible (ty1 : Types.ty) (ty2 : Types.ty) =
   | TFnPtr sig1, TFnPtr sig2 ->
       ok
         (Typed.of_bool
-           (Types.equal_abi sig1.binder_value.abi sig2.binder_value.abi))
+           (Types.equal_rustc_extern_abi sig1.binder_value.abi
+              sig2.binder_value.abi))
   (* We keep this later down to avoid the check for everything *)
   | ty1, ty2 when is_ptr_like ty1 && is_ptr_like ty2 -> ok Typed.v_true
   (* transparent ADTs: recurse *)
