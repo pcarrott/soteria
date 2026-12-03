@@ -144,8 +144,25 @@ module M (StateM : State.StateM.S) = struct
     let generics = get_generics f generics in
     Intrinsics.eval_fun name fun_exec generics
 
+  (* Items marked [#[rustc_std_internal_symbol]] have the symbol
+     [_RNvCs<hash>_7___rustc<len><name>], where [<hash>] depends on the rustc
+     version and [<name>] is preceded by [_] if it starts with [_] or a digit;
+     we look such externs up by [<name>]. *)
+  let internal_symbol_name symbol =
+    let name =
+      Scanf.sscanf_opt symbol "_RNvCs%[0-9a-zA-Z]_7___rustc%[0-9]%s%!"
+        (fun _ len rest ->
+          match int_of_string_opt len with
+          | Some len
+            when String.length rest = len
+                 || (String.length rest = len + 1 && rest.[0] = '_') ->
+              Some (String.sub rest (String.length rest - len) len)
+          | _ -> None)
+    in
+    Option.value ~default:symbol (Option.join name)
+
   let eval_extern (f : UllbcAst.fun_decl) name fun_exec =
-    match SMap.find_opt name extern_functions with
+    match SMap.find_opt (internal_symbol_name name) extern_functions with
     | Some extern_fn -> extern_fn_to_stub f.signature fun_exec extern_fn
     | None ->
         fun _args -> StateM.not_impl "Extern function %s is not handled" name

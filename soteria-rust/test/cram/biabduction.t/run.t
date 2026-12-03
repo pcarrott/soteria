@@ -115,7 +115,42 @@ Test that leaks are propery detected.
   $ soteria-rust auto leak.rs
   Compiling... done in <time>
   
-  note: No bugs found
+  error: found issues in <time>
+  warning: Memory leak in leak::some_function
+      --> $RUSTLIB/library/alloc/src/alloc.rs:157:8
+  157 |            __rust_alloc(layout.size(), layout.alignment())
+      |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |           |
+      |           Triggering operation
+      |           8: Allocation
+      .    
+  334 |                    let raw_ptr = if zeroed { alloc_zeroed(layout) } else { alloc(layout) };
+      |                                                                           ------------- 7: Call trace
+      .    
+  455 |        const fn alloc_impl(&self, layout: Layout, zeroed: bool) -> Result<NonNull<[u8]>, AllocError> {
+  456 | /          core::intrinsics::const_eval_select(
+  457 | |              (layout, zeroed),
+  458 | |              Global::alloc_impl_const,
+  459 | |              Global::alloc_impl_runtime,
+  460 | |          )
+      | \---------' 6: Call trace
+  461 |        }
+      .    
+  574 |            self.alloc_impl(layout, false)
+      |           ------------------------------ 5: Call trace
+      --> $RUSTLIB/library/alloc/src/boxed.rs:370:18
+  326 |        match Global.allocate(layout) {
+      |             ----------------------- 4: Call trace
+      .    
+  370 |            let ptr = box_new_uninit(<T as SizedTypeProperties>::LAYOUT) as *mut T;
+      |                     -------------------------------------------------- 3: Call trace
+      --> $TESTCASE_ROOT/leak.rs:2:21
+    1 |    fn some_function() {
+      |    ----------------- 1: Entry point
+    2 |        std::mem::forget(Box::new(11));
+      |                        ------------ 2: Call trace
+  
+  [1]
 
   $ soteria-rust auto global_no_leak.rs
   Compiling... done in <time>

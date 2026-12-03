@@ -2,12 +2,45 @@ Test memory leaks
   $ soteria-rust exec leak.rs
   Compiling... done in <time>
   => Running leak::main...
-  warning: leak::main (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  error: leak::main: found issues in <time>, errors in 1 branch (out of 1)
+  warning: Memory leak in leak::main
+      --> $RUSTLIB/library/alloc/src/alloc.rs:157:8
+  157 |            __rust_alloc(layout.size(), layout.alignment())
+      |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |           |
+      |           Triggering operation
+      |           8: Allocation
+      .    
+  334 |                    let raw_ptr = if zeroed { alloc_zeroed(layout) } else { alloc(layout) };
+      |                                                                           ------------- 7: Call trace
+      .    
+  455 |        const fn alloc_impl(&self, layout: Layout, zeroed: bool) -> Result<NonNull<[u8]>, AllocError> {
+  456 | /          core::intrinsics::const_eval_select(
+  457 | |              (layout, zeroed),
+  458 | |              Global::alloc_impl_const,
+  459 | |              Global::alloc_impl_runtime,
+  460 | |          )
+      | \---------' 6: Call trace
+  461 |        }
+      .    
+  574 |            self.alloc_impl(layout, false)
+      |           ------------------------------ 5: Call trace
+      --> $RUSTLIB/library/alloc/src/boxed.rs:370:18
+  326 |        match Global.allocate(layout) {
+      |             ----------------------- 4: Call trace
+      .    
+  370 |            let ptr = box_new_uninit(<T as SizedTypeProperties>::LAYOUT) as *mut T;
+      |                     -------------------------------------------------- 3: Call trace
+      --> $TESTCASE_ROOT/leak.rs:2:21
+    1 |    fn main() {
+      |    -------- 1: Leaking function
+    2 |        std::mem::forget(Box::new(11));
+      |                        ------------ 2: Call trace
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
+  [1]
 
 Test reading the max and min chars (used to crash Charon-ML)
   $ soteria-rust exec char_min_max.rs
@@ -294,16 +327,19 @@ Test null and dangling pointers
   $ soteria-rust exec dangling_ptrs.rs
   Compiling... done in <time>
   => Running dangling_ptrs::access_zst...
-  warning: dangling_ptrs::access_zst (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: dangling_ptrs::access_zst: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
   => Running dangling_ptrs::get_discriminant_zst...
-  warning: dangling_ptrs::get_discriminant_zst (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: dangling_ptrs::get_discriminant_zst: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
+       (V|2| ++ 0b00)) /\ ((V|2| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|2| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|2|)
   
   => Running dangling_ptrs::null_ptr_not_zst...
   error: dangling_ptrs::null_ptr_not_zst: found issues in <time>, errors in 1 branch (out of 1)
@@ -327,7 +363,7 @@ Test null and dangling pointers
       |                             ^^^^ Memory load
   PC 1: empty
   
-  [2]
+  [1]
 
 Test exposing function pointers
   $ soteria-rust exec expose_fn_ptr.rs
@@ -443,70 +479,126 @@ Test recursive validity check for references; disabled
   $ soteria-rust exec ref_validity.rs --reference-to-invalid-memory=allow
   Compiling... done in <time>
   => Running ref_validity::test_uninit_ref...
-  warning: ref_validity::test_uninit_ref (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: ref_validity::test_uninit_ref: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
   => Running ref_validity::test_dangling_ref...
-  warning: ref_validity::test_dangling_ref (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  error: ref_validity::test_dangling_ref: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Dangling pointer in ref_validity::test_dangling_ref
+      --> $TESTCASE_ROOT/ref_validity.rs:17:37
+   14 |  fn test_dangling_ref() {
+      |  --------------------- 1: Entry point
+      .  
+   17 |      let as_ref: &[u32; 2] = unsafe { &*as_ptr };
+      |                                      ^^^^^^^^ Dangling check
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
   => Running ref_validity::test_unaligned_ref...
-  warning: ref_validity::test_unaligned_ref (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  error: ref_validity::test_unaligned_ref: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000004 with offset 0x0000000000000000 in ref_validity::test_unaligned_ref
+      --> $TESTCASE_ROOT/ref_validity.rs:25:32
+   22 |  fn test_unaligned_ref() {
+      |  ---------------------- 1: Entry point
+      .  
+   25 |      let as_ref: &u64 = unsafe { &*as_ptr };
+      |                                 ^^^^^^^^ Requires well-aligned pointer
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
+  [1]
 
 Test recursive validity check for references; enabled
   $ soteria-rust exec ref_validity.rs --reference-to-invalid-memory=deny
   Compiling... done in <time>
   => Running ref_validity::test_uninit_ref...
-  warning: ref_validity::test_uninit_ref (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  error: ref_validity::test_uninit_ref: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Invalid reference: Uninitialized memory access in ref_validity::test_uninit_ref
+      --> $TESTCASE_ROOT/ref_validity.rs:7:32
+    4 |  fn test_uninit_ref() {
+      |  ------------------- 1: Entry point
+      .  
+    7 |      let as_ref: &u32 = unsafe { &*as_ptr };
+      |                                 ^^^^^^^^ Fake read
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
   => Running ref_validity::test_dangling_ref...
-  warning: ref_validity::test_dangling_ref (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  error: ref_validity::test_dangling_ref: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Dangling pointer in ref_validity::test_dangling_ref
+      --> $TESTCASE_ROOT/ref_validity.rs:17:37
+   14 |  fn test_dangling_ref() {
+      |  --------------------- 1: Entry point
+      .  
+   17 |      let as_ref: &[u32; 2] = unsafe { &*as_ptr };
+      |                                      ^^^^^^^^ Dangling check
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
   => Running ref_validity::test_unaligned_ref...
-  warning: ref_validity::test_unaligned_ref (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  error: ref_validity::test_unaligned_ref: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000004 with offset 0x0000000000000000 in ref_validity::test_unaligned_ref
+      --> $TESTCASE_ROOT/ref_validity.rs:25:32
+   22 |  fn test_unaligned_ref() {
+      |  ---------------------- 1: Entry point
+      .  
+   25 |      let as_ref: &u64 = unsafe { &*as_ptr };
+      |                                 ^^^^^^^^ Requires well-aligned pointer
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
+  [1]
 
 Test recursive validity check for references; warn
   $ soteria-rust exec ref_validity.rs --reference-to-invalid-memory=warn
   Compiling... done in <time>
   => Running ref_validity::test_uninit_ref...
-  warning: ref_validity::test_uninit_ref (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  warning: Invalid reference: Uninitialized memory access
+      --> $TESTCASE_ROOT/ref_validity.rs:7:32
+    4 |  fn test_uninit_ref() {
+      |  ------------------- 1: Entry point
+      .  
+    7 |      let as_ref: &u32 = unsafe { &*as_ptr };
+      |                                 ^^^^^^^^ Triggering operation
+  note: ref_validity::test_uninit_ref: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
   => Running ref_validity::test_dangling_ref...
-  warning: ref_validity::test_dangling_ref (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  error: ref_validity::test_dangling_ref: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Dangling pointer in ref_validity::test_dangling_ref
+      --> $TESTCASE_ROOT/ref_validity.rs:17:37
+   14 |  fn test_dangling_ref() {
+      |  --------------------- 1: Entry point
+      .  
+   17 |      let as_ref: &[u32; 2] = unsafe { &*as_ptr };
+      |                                      ^^^^^^^^ Dangling check
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
   => Running ref_validity::test_unaligned_ref...
-  warning: ref_validity::test_unaligned_ref (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  error: ref_validity::test_unaligned_ref: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000004 with offset 0x0000000000000000 in ref_validity::test_unaligned_ref
+      --> $TESTCASE_ROOT/ref_validity.rs:25:32
+   22 |  fn test_unaligned_ref() {
+      |  ---------------------- 1: Entry point
+      .  
+   25 |      let as_ref: &u64 = unsafe { &*as_ptr };
+      |                                 ^^^^^^^^ Requires well-aligned pointer
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
+  [1]
 
 Test exactly-evaluated float operations, at every precision
   $ soteria-rust exec float_ops.rs --stats stdout
@@ -877,12 +969,13 @@ FIXME: now that named consts are globals, there is in fact a third allocation: t
   $ soteria-rust exec box.rs --stats stats.json && check_stat stats.json soteria-rust.allocs 2
   Compiling... done in <time>
   => Running box::main...
-  warning: box::main (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  note: box::main: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
+  check_stat: expected '2', got '10' for soteria-rust.allocs
+  [1]
 
 Test that taking a reference to a ZST doesn't allocate it on the heap; the reference is a dangling pointer, so the value stays in the store.
   $ soteria-rust exec zst_ref.rs --stats stats.json && check_stat stats.json soteria-rust.allocs 0
@@ -915,20 +1008,23 @@ Test we can use ptr::metadata to get the metadata of a trait object; this used t
   $ soteria-rust exec nonnull.rs --stats stats.json && check_stat stats.json soteria-rust.decayed_pointers 0
   Compiling... done in <time>
   => Running nonnull::match_niched_enums...
-  warning: nonnull::match_niched_enums (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: nonnull::match_niched_enums: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0b000) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
+       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|2|)
   
   => Running nonnull::null_is_none...
   note: nonnull::null_is_none: done in <time>, ran 1 branch
   PC 1: empty
   
   => Running nonnull::niche_ok...
-  warning: nonnull::niche_ok (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: nonnull::niche_ok: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0b000) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
   => Running nonnull::niche_err...
   note: nonnull::niche_err: done in <time>, ran 1 branch
@@ -939,12 +1035,13 @@ Test we can use ptr::metadata to get the metadata of a trait object; this used t
   PC 1: (0x0000000000000000 == V|1|) /\ (0x0000000000000000 == V|1|)
   PC 2: (0x0000000000000001 <=u V|1|)
   
-  [2]
+  check_stat: expected '0', got '3' for soteria-rust.decayed_pointers
+  [1]
   $ soteria-rust exec btreeset_small.rs --stats stats.json && check_stat stats.json soteria-rust.decayed_pointers 0
   Compiling... done in <time>
   => Running btreeset_small::test_treeset_is_ordered...
   warning: btreeset_small::test_treeset_is_ordered (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  Offset place projection
   
   If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
@@ -971,7 +1068,7 @@ Test calls to FnOnce trait objects.
   Compiling... done in <time>
   => Running box_fnonce::main...
   warning: box_fnonce::main (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  Offset place projection
   
   If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
@@ -1093,10 +1190,8 @@ Test unsizing a Box with a non-ZST allocator
   $ soteria-rust exec unsize_custom_alloc.rs
   Compiling... done in <time>
   => Running unsize_custom_alloc::unsize_array_with_a_non_zst_allocator...
-  warning: unsize_custom_alloc::unsize_array_with_a_non_zst_allocator (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: unsize_custom_alloc::unsize_array_with_a_non_zst_allocator: done in <time>, ran 1 branch
+  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffffb)
   
   => Running unsize_custom_alloc::upcast_with_a_pointer_allocator...
   warning: unsize_custom_alloc::upcast_with_a_pointer_allocator (<time>): an unexpected exception was raised
@@ -1109,10 +1204,10 @@ Test TypeId equality and downcasting a `dyn Any`
   $ soteria-rust exec type_id.rs
   Compiling... done in <time>
   => Running type_id::main...
-  warning: type_id::main (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  warning: type_id::main (<time>): an unexpected exception was raised
+  Invalid_argument("List.combine")
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  Please open an issue with the above information (and ideally a reproducer) at https://github.com/soteria-tools/soteria/issues
   
   [2]
 Test that `align_offset` is answered from the allocation's alignment

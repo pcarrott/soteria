@@ -44,7 +44,13 @@ Values that borrow from each other also borrow from themselves
 Returned values that may borrow are still dropped and checked for leaks
   $ ruxt ret_leak.rs
   Compiling... done in <time>
-  No type unsoundness found!
+  Found memory leak, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::none();
+      crate::mk(&mut v2);
+  }
+  [1]
 
 Values that borrow from themselves are forgotten when their drop uses them
   $ ruxt self_drop.rs
@@ -66,31 +72,98 @@ Values that borrow from themselves and cannot be dropped are wrapped in
 ManuallyDrop in the block around the call
   $ ruxt self_manually_drop.rs
   Compiling... done in <time>
-  No type unsoundness found!
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v2 = crate::new();
+      let mut v3 = crate::flag();
+      let mut v3 = {
+          let mut v2 = std::mem::ManuallyDrop::new(v2);
+          crate::set(&mut *v2, &mut v3);
+          v3
+      };
+      crate::check(&mut v3);
+  }
+  [1]
 
   $ ruxt self_manually_drop_shared.rs
   Compiling... done in <time>
-  No type unsoundness found!
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v2 = crate::new();
+      let mut v3 = crate::flag();
+      let mut v3 = {
+          let v2 = std::mem::ManuallyDrop::new(v2);
+          crate::set(&*v2, &mut v3);
+          v3
+      };
+      crate::check(&mut v3);
+  }
+  [1]
 
   $ ruxt self_manually_drop_mixed.rs
   Compiling... done in <time>
-  No type unsoundness found!
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v4 = crate::new();
+      let v8 = crate::enew();
+      {
+          let mut v8 = v8;
+          let mut v4 = std::mem::ManuallyDrop::new(v4);
+          crate::set(&mut *v4, &mut v8);
+      }
+  }
+  [1]
 
 Values that borrow from themselves are dropped at the end of a block around the
 call, when their drop does not use their lifetimes
   $ ruxt self_glue.rs
   Compiling... done in <time>
-  No type unsoundness found!
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v4 = crate::new();
+      {
+          let mut v4 = v4;
+          crate::set(&mut v4);
+      }
+  }
+  [1]
 
   $ ruxt self_glue_mut.rs
   Compiling... done in <time>
-  No type unsoundness found!
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v4 = crate::new();
+      crate::touch(&mut v4);
+      {
+          let mut v4 = v4;
+          crate::set(&mut v4);
+      }
+  }
+  [1]
 
 Values forgotten after the call may borrow from the values dropped at the end of
 the block
   $ ruxt self_forgotten.rs
   Compiling... done in <time>
-  No type unsoundness found!
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v2 = crate::new();
+      let mut v3 = crate::flag();
+      let mut v3 = {
+          let mut v2 = v2;
+          let v4 = crate::get(&mut v2, &mut v3);
+          std::mem::forget(v4);
+          v3
+      };
+      crate::check(&mut v3);
+  }
+  [1]
 
 Values that borrow from themselves cannot have their components moved out
   $ ruxt self_tuple.rs
@@ -100,13 +173,31 @@ Values that borrow from themselves cannot have their components moved out
 Drop impls do not use the lifetimes in the arguments they mark #[may_dangle]
   $ ruxt may_dangle.rs
   Compiling... done in <time>
-  No type unsoundness found!
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v4 = crate::new();
+      {
+          let mut v4 = v4;
+          crate::set(&mut v4);
+      }
+  }
+  [1]
 
 The arguments marked #[may_dangle] are found when the impl lists its parameters
 in another order
   $ ruxt may_dangle_reorder.rs
   Compiling... done in <time>
-  No type unsoundness found!
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v4 = crate::new();
+      {
+          let mut v4 = v4;
+          crate::set(&mut v4);
+      }
+  }
+  [1]
 
   $ ruxt may_dangle_reorder_other.rs
   Compiling... done in <time>

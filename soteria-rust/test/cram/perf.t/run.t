@@ -23,7 +23,7 @@
   Compiling... done in <time>
   => Running btreeset_sort::test_treeset_is_ordered...
   warning: btreeset_sort::test_treeset_is_ordered (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  Offset place projection
   
   If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   

@@ -61,23 +61,73 @@ Deallocating memory that is strongly protected by an interior mutable reference 
   $ soteria-rust exec cell-dealloc.rs
   Compiling... done in <time>
   => Running cell_dealloc::main...
-  warning: cell_dealloc::main (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  note: cell_dealloc::main: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
 
 Deallocating memory that is strongly protected by a mutable reference is not
   $ soteria-rust exec protected-dealloc.rs
   Compiling... done in <time>
   => Running protected_dealloc::main...
-  warning: protected_dealloc::main (<time>): an unsupported feature was reached
-  Extern function _RNvCs74CWIGWmUW0_7___rustc35___rust_no_alloc_shim_is_unstable_v2 is not handled
+  error: protected_dealloc::main: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Tried freeing an allocation which was passed to a function by reference in protected_dealloc::main
+       --> $RUSTLIB/library/alloc/src/alloc.rs:204:13
+   204 |        unsafe { __rust_dealloc(ptr, layout.size(), layout.alignment()) }
+       |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |                |
+       |                Freeing memory
+       |                13: Call trace
+       .    
+   353 |                unsafe { dealloc_nonnull(ptr, layout) }
+       |                        ---------------------------- 12: Call trace
+       .    
+   467 |        const unsafe fn deallocate_impl(&self, ptr: NonNull<u8>, layout: Layout) {
+   468 | /          core::intrinsics::const_eval_select(
+   469 | |              (ptr, layout),
+   470 | |              Global::deallocate_impl_const,
+   471 | |              Global::deallocate_impl_runtime,
+   472 | |          )
+       | \---------' 11: Call trace
+   473 |        }
+       .    
+   587 |            unsafe { self.deallocate_impl(ptr, layout) }
+       |                    --------------------------------- 10: Call trace
+       --> $RUSTLIB/library/alloc/src/boxed.rs:2142:16
+  2142 |                    self.1.deallocate(From::from(ptr.cast()), layout);
+       |                   ------------------------------------------------- 9: Call trace
+       --> $RUSTLIB/library/core/src/mem/mod.rs:1051:1
+  1051 |    }
+       |    - 7: Call trace
+       --> $RUSTLIB/library/core/src/ops/function.rs:250:4
+   250 |        extern "rust-call" fn call_once(self, args: Args) -> Self::Output;
+       |       ------------------------------------------------------------------ 5: Call trace
+       --> $RUSTLIB/library/core/src/ptr/mod.rs:853:1
+   852 |    #[lang = "drop_glue"]
+   853 | /  pub(crate) const unsafe fn drop_glue<T: PointeeSized>(_: &mut T)
+   854 | |  where
+   855 | |      T: [const] Destruct,
+       | \------------------------' 8: Call trace
+   856 |    {
+       --> $TESTCASE_ROOT/protected-dealloc.rs:9:8
+     4 |        f(x)
+       |       ---- 3: Call trace
+       .    
+     7 |    fn main() {
+       |    -------- 1: Entry point
+     8 | /      inner(Box::leak(Box::new(0)), |raw| {
+       | |                                   ----- 4: Call trace
+     9 | |          drop(unsafe { Box::from_raw(raw) });
+       | |         ----------------------------------- 6: Call trace
+    10 | |      });
+       | \------' 2: Call trace
+    11 |    }
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
+  [1]
 
 Nested UnsafeCells work too -- skipped for now, due to Charon changing the translation of IS_ZST
   $ soteria-rust exec nested.rs
