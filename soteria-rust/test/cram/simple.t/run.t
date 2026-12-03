@@ -1124,12 +1124,32 @@ key, so the only branch is its equality with the concrete entry.
   Compiling... done in <time>
   => Running hashmap::main...
   warning: std::sys::random::hashmap_random_keys was stubbed to constant random keys, to avoid path explosion. This is an under-approximation, some paths may be missed.
-  warning: hashmap::main (<time>): an unsupported feature was reached
-  Repeat constant
+  warning: std::hash::BuildHasher::hash_one was stubbed to always hash to 0, to avoid path explosion. This is an under-approximation, some paths may be missed.
+  note: hashmap::main: done in <time>, ran 2 branches
+  PC 1: ((V|1| ++ 0b000) <u 0x7fffffffffffffe7) /\
+        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
+       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7fffffffffffffd3) /\
+        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
+       (V|2| ++ 0b000), (V|4| ++ 0b000)) /\
+        ((V|4| ++ 0b000) <u 0x7fffffffffffffd3) /\
+        (0x0000000000000008 <=u (V|4| ++ 0b000)) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|2|) /\
+        (0x00000007 == V|3|) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|) /\
+        (0x00000007 == V|3|)
+  PC 2: ((V|1| ++ 0b000) <u 0x7fffffffffffffe7) /\
+        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
+       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7fffffffffffffd3) /\
+        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
+       (V|2| ++ 0b000), (V|4| ++ 0b000)) /\
+        ((V|4| ++ 0b000) <u 0x7fffffffffffffd3) /\
+        (0x0000000000000008 <=u (V|4| ++ 0b000)) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|2|) /\
+        (0x00000007 != V|3|) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|)
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
 Test destructors run when reached through `ptr::drop_in_place`.
   $ soteria-rust exec drop_in_place.rs
   Compiling... done in <time>

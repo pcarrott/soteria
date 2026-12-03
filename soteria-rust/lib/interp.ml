@@ -431,7 +431,14 @@ module Make (StateImpl : State.S) = struct
       when List.mem name Builtins.Extern.System.unlinked_weak_symbols ->
         ok (Typed.Ptr.null_f ())
     | CExternSymbol name -> not_impl "extern symbol constant: %s" name
-    | CRepeat _ -> not_impl "repeat constant"
+    | CRepeat (value, count, _) ->
+        let* value = resolve_constant value in
+        let+ len =
+          of_opt_not_impl "array is too large to build"
+            (Z.to_int_opt (z_of_constant_expr count))
+        in
+        let elem_ty = Layout.index_ty const.ty in
+        Typed.Adt.mk_array elem_ty (Iarray.init len (fun _ -> value))
 
   (** Resolves a place to a pointer *)
   and resolve_place place = map fst @@ resolve_place_rooted place
