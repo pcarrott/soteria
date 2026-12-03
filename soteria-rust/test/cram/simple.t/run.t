@@ -403,18 +403,28 @@ This test must be run separtely on linux and macos as it yields different error 
         (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
   => Running thread_local::static_ref_cell...
-  warning: thread_local::static_ref_cell (<time>): an unsupported feature was reached
-  Extern symbol constant: __cxa_thread_atexit_impl
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  warning: An atomic intrinsic was encountered; it will be executed as sequential code
+  note: thread_local::static_ref_cell: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
+       (V|2| ++ 0x0)) /\ ((V|2| ++ 0x0) <u 0x7fffffffffffffbf) /\
+        (0x0000000000000010 <=u (V|2| ++ 0x0)) /\ distinct((V|1| ++ 0b00),
+       (V|2| ++ 0x0), (V|3| ++ 0b000)) /\
+        ((V|3| ++ 0b000) <u 0x7fffffffffffffd7) /\
+        (0x0000000000000008 <=u (V|3| ++ 0b000)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
+        (0x000000000000001 <=u V|2|) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|3|)
   
   => Running thread_local::pub_static_from_const_expr...
-  warning: thread_local::pub_static_from_const_expr (<time>): an unsupported feature was reached
-  Extern symbol constant: __cxa_thread_atexit_impl
+  note: thread_local::pub_static_from_const_expr: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0x0) <u 0x7fffffffffffffbf) /\
+        (0x0000000000000010 <=u (V|1| ++ 0x0)) /\ distinct((V|1| ++ 0x0),
+       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7fffffffffffffd7) /\
+        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\
+        (0x000000000000001 <=u V|1|) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|2|)
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
 
 Test cloning ZSTs works; in particular, this generates a function with an empty body that just returns, so if we don't handle the ZST case we get an uninit access.
   $ soteria-rust exec clone_zst.rs

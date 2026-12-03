@@ -25,6 +25,9 @@ let fn_pats =
     ("pthread_key_delete", PthreadKeyNoop);
   ]
 
+(* The addresses of these weak symbols are null, as above *)
+let unlinked_weak_symbols = [ "__cxa_thread_atexit_impl"; "__dso_handle" ]
+
 module M (StateM : State.StateM.S) = struct
   open StateM
   open Syntax

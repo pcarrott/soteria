@@ -416,6 +416,9 @@ module Make (StateImpl : State.S) = struct
         ok (BV.of_scalar variant.discriminant)
     | COpaque msg ->
         not_impl "opaque constant: %s; something went wrong in the frontend" msg
+    | CExternSymbol name
+      when List.mem name Builtins.Extern.System.unlinked_weak_symbols ->
+        ok (Typed.Ptr.null_f ())
     | CExternSymbol name -> not_impl "extern symbol constant: %s" name
     | CRepeat _ -> not_impl "repeat constant"
 
