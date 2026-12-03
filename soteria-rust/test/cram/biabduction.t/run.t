@@ -23,6 +23,25 @@
   
   [1]
 
+Test that methods of inherent impls are entry points, which Charon marks as such
+  $ soteria-rust auto --frontend charon inherent.rs
+  Compiling... done in <time>
+  
+  error: found issues in <time>
+  error: Panic: attempt to divide `V|5|` by zero in inherent::{Counter}::manifest
+      --> inherent.rs:7:8
+    4 |    impl Counter {
+    5 | /      fn manifest(&self, x: i32) -> i32 {
+    6 | |          let mut z = x;
+    7 | |          z /= z - x; // always a division by zero
+      | |         ^^^^^^^^^^ Triggering operation
+    8 | |          z
+    9 | |      }
+      | \-----' 1: Entry point
+   10 |    }
+  
+  [1]
+
 Test some bi-abduction with references.
   $ soteria-rust auto refs.rs
   Compiling... done in <time>

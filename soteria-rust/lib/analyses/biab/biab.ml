@@ -44,7 +44,7 @@ let analyse_summaries results =
 let get_entry_points (crate : UllbcAst.crate) =
   Types.FunDeclId.Map.values crate.fun_decls
   |> List.filter (fun (fn : UllbcAst.fun_decl) ->
-      fn.src = NormalFun
+      [%matches? (NormalFun | InherentImplFun _ : UllbcAst.fun_source)] fn.src
       && fn.item_meta.is_local
       && Frontend.filter_name crate fn.item_meta.name)
 
