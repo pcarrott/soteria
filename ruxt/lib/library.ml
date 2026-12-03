@@ -18,7 +18,7 @@ let get () =
   (* Trait methods can be called by safe code, except for [Drop::drop]; closures
      are not part of the API *)
   let is_callable : UllbcAst.fun_source -> bool = function
-    | NormalFun -> true
+    | NormalFun | InherentImplFun _ -> true
     | TraitImplFun (impl_ref, decl, _, _) -> (
         (Crate.get_trait_decl decl).item_meta.lang_item
         <> Some RustcLangItemDrop

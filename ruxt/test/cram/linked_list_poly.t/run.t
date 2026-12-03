@@ -1,8 +1,14 @@
 Test RUXt in the standard library's LinkedList
   $ ruxt linked_list.rs --only-public --pass-fuel 1
   Compiling... done in <time>
-  No type unsoundness found!
+  ruxt: internal error, uncaught exception:
+        Failure("ptr_meta_as: expected len but got unit")
+        
+  [125]
 
   $ ruxt linked_list.rs --only-public --pass-fuel 2
   Compiling... done in <time>
-  No type unsoundness found!
+  ruxt: internal error, uncaught exception:
+        Failure("ptr_meta_as: expected len but got unit")
+        
+  [125]

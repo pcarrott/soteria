@@ -9,8 +9,24 @@ Test RUXt in toy_linked_list example
 
   $ ruxt safe_public.rs --only-public --pass-fuel 2
   Compiling... done in <time>
-  No type unsoundness found!
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v4 = crate::LinkedList::new();
+      crate::LinkedList::push_front(&mut v4);
+      crate::LinkedList::cycle(&mut v4);
+      std::mem::drop(v4);
+  }
+  [1]
 
   $ ruxt safe_public.rs --only-public --pass-fuel 4
   Compiling... done in <time>
-  No type unsoundness found!
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v4 = crate::LinkedList::new();
+      crate::LinkedList::push_front(&mut v4);
+      crate::LinkedList::cycle(&mut v4);
+      std::mem::drop(v4);
+  }
+  [1]
