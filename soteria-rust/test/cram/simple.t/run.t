@@ -938,6 +938,35 @@ Test we can use ptr::metadata to get the metadata of a trait object; this used t
   note: ptr_dyn_metadata::main: done in <time>, ran 1 branch
   PC 1: empty
   
+Test calls through vtables, which Charon reads with VTableLookup
+  $ soteria-rust exec dyn_call.rs --frontend charon
+  Compiling... done in <time>
+  => Running dyn_call::dyn_ref...
+  note: dyn_call::dyn_ref: done in <time>, ran 1 branch
+  PC 1: empty
+  
+  => Running dyn_call::dyn_box...
+  note: dyn_call::dyn_box: done in <time>, ran 1 branch
+  PC 1: empty
+  
+  => Running dyn_call::dyn_wrong...
+  error: dyn_call::dyn_wrong: found issues in <time>, errors in 1 branch (out of 1)
+  error: Panic: assertion failed: bird.legs() == 4 in dyn_call::dyn_wrong
+      --> dyn_call.rs:45:4
+   42 |    #[soteria::test]
+   43 | /  fn dyn_wrong() {
+   44 | |      let bird: &dyn Animal = &Bird;
+   45 | |      assert!(bird.legs() == 4);
+      | |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+      | |     |
+      | |     Triggering operation
+      | |     2: Call trace
+      | \--------------------------------' 1: Entry point
+   46 |    }
+  PC 1: empty
+  
+  [1]
+
   $ soteria-rust exec nonnull.rs --stats stats.json && check_stat stats.json soteria-rust.decayed_pointers 0
   Compiling... done in <time>
   => Running nonnull::match_niched_enums...

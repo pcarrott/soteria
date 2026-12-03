@@ -944,7 +944,16 @@ module Make (StateImpl : State.S) = struct
                 ok (Typed.Float.neg v)
             | _ -> L.failwith "Invalid type for Neg")
         | Cast kind -> eval_cast ~from_ty:ty kind v
-        | VTableLookup _ -> not_impl "VTableLookup")
+        | VTableLookup (vt_ref, field) ->
+            (* reads the field of the vtable struct the metadata points to *)
+            let* vt_ref = Poly.subst_tyref vt_ref in
+            let vt = Typed.Ptr.ptr_of (Typed.cast_ptr_f v) in
+            let idx = Crate.vtable_field_index vt_ref field in
+            let* layout = Layout.layout_of (TAdt vt_ref) in
+            let off = Layout.Fields_shape.offset_of idx layout.fields in
+            let* ptr = Sptr.offset ~check_signed:true off vt in
+            let field_ty = List.nth (Crate.as_struct_tys vt_ref) idx in
+            State.load (Typed.Ptr.of_ptr_t ptr) field_ty)
     | BinaryOp (op, e1, e2) -> (
         let* v1 = eval_operand e1 in
         let* v2 = eval_operand e2 in
