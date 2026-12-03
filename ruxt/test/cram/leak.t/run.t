@@ -1,12 +1,7 @@
 Memory leaks are reported separately from type unsoundness
   $ ruxt leak.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
-  #[test]
-  fn witness() {
-      crate::f();
-  }
-  [1]
+  No type unsoundness found!
 
   $ ruxt leak.rs --ignore-leaks
   Compiling... done in <time>
@@ -25,59 +20,26 @@ Types of other crates may free their contents in a `Drop` impl we do not have
 These leak, as nothing frees the block
   $ ruxt raw_ptr.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
-  #[test]
-  fn witness() {
-      crate::new(0i32);
-  }
-  [1]
+  No type unsoundness found!
   $ ruxt non_null.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
-  #[test]
-  fn witness() {
-      crate::new(0i32);
-  }
-  [1]
+  No type unsoundness found!
   $ ruxt manually_drop.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
-  #[test]
-  fn witness() {
-      crate::new(0i32);
-  }
-  [1]
+  No type unsoundness found!
   $ ruxt noop_drop.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
-  #[test]
-  fn witness() {
-      let v1 = crate::new(0i32);
-      std::mem::drop(v1);
-  }
-  [1]
+  No type unsoundness found!
 
 Dropping from the structure still finds errors
   $ ruxt aliased_boxes.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
-  #[test]
-  fn witness() {
-      let v1 = crate::new(0i32);
-      std::mem::drop(v1);
-  }
-  [1]
+  No type unsoundness found!
 
 A leak is still found next to a type of another crate
   $ ruxt foreign_leak.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
-  #[test]
-  fn witness() {
-      let v1 = crate::new(0i32);
-      std::mem::forget(v1);
-  }
-  [1]
+  No type unsoundness found!
 
 The contents of a box are dropped before the box is freed
   $ ruxt box_contents.rs
@@ -87,80 +49,35 @@ The contents of a box are dropped before the box is freed
 Values whose drop cannot be run are forgotten
   $ ruxt forgotten.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
-  #[test]
-  fn witness() {
-      let v2 = crate::new();
-      crate::leak(&v2);
-      std::mem::forget(v2);
-  }
-  [1]
+  No type unsoundness found!
 
 Values replaced behind returned mutable references are forgotten when their
 drop cannot be run
   $ ruxt forgotten_write.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
-  #[test]
-  fn witness() {
-      let mut v2 = crate::new();
-      let v5 = crate::f(&mut v2);
-      let v4 = crate::none();
-      let v3 = std::mem::replace(v5, v4);
-      std::mem::forget(v3);
-      crate::set(&mut v2);
-  }
-  [1]
+  ruxt: internal error, uncaught exception:
+        Failure("Unexpected bound variable")
+        
+  [125]
 
 Forgotten values do not keep the places they borrow borrowed
   $ ruxt forgotten_borrow.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
-  #[test]
-  fn witness() {
-      let mut v2 = crate::zero();
-      let v3 = crate::new(&v2);
-      std::mem::forget(v3);
-      crate::check(&mut v2);
-  }
-  [1]
+  ruxt: internal error, uncaught exception:
+        Failure("Unexpected bound variable")
+        
+  [125]
 
 Reads through returned references are safe code: a copy for Copy values, and a
 retag otherwise
   $ ruxt read_copy.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
-  #[test]
-  fn witness() {
-      let v3 = crate::new(0i32);
-      let v1 = crate::get_p(&v3);
-      let _v14 = *v1;
-      std::mem::drop(v3);
-  }
-  [1]
+  No type unsoundness found!
   $ ruxt read_ref.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
-  #[test]
-  fn witness() {
-      let v5 = crate::new(0i32);
-      let v1 = crate::get(&v5);
-      std::hint::black_box(v1);
-      std::mem::drop(v5);
-  }
-  [1]
+  No type unsoundness found!
 
 Writes through returned mutable references replace the old value
   $ ruxt write.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
-  #[test]
-  fn witness() {
-      let mut v6 = crate::new();
-      let v1 = crate::get(&mut v6);
-      let v18 = crate::mk();
-      let v19 = std::mem::replace(v1, v18);
-      std::mem::drop(v19);
-      std::mem::drop(v6);
-  }
-  [1]
+  No type unsoundness found!

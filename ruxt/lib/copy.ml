@@ -40,11 +40,11 @@ let copy_impls () =
                     && [%matches? [ Types.TVar (Bound (1, _)) ]]
                          trait.generics.types)
                   impl.generics.trait_clauses ->
-          Types.TypeDeclId.Map.update id
+          Types.TypeDeclId.TreeMap.update id
             (fun selves -> Some (self :: Option.value ~default:[] selves))
             map
       | _ -> map)
-    (Crate.get_crate ()).trait_impls Types.TypeDeclId.Map.empty
+    (Crate.get_crate ()).trait_impls Types.TypeDeclId.TreeMap.empty
 
 (* Whether [ty] is [Copy], erring on the side of [false]: an ADT is only [Copy]
    when it is an instance of the self type of one of [impls], where each type
@@ -55,7 +55,7 @@ let rec is_copy impls (ty : Types.ty) =
   | TAdt { builtin = Some TTuple; generics = { types; _ }; _ } ->
       List.for_all (is_copy impls) types
   | TAdt { id; builtin = None; _ } ->
-      Types.TypeDeclId.Map.find_opt id impls
+      Types.TypeDeclId.TreeMap.find_opt id impls
       |> Option.value ~default:[]
       |> List.exists (fun self ->
           match Types.match_ty self ty with

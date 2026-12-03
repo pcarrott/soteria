@@ -9,7 +9,7 @@ type node = Static | Var of Types.region_id | Unknown
 let node : Types.region -> node = function
   | RStatic -> Static
   | RVar (Free id) -> Var id
-  | RVar (Bound _) | RBody _ | RErased -> Unknown
+  | RVar (Bound _) | RBody _ | RErased | RLub _ -> Unknown
 
 (* A set of lifetimes, where [All] contains every lifetime *)
 type set = All | Vars of RSet.t
@@ -68,9 +68,13 @@ let declared (fun_decl : UllbcAst.fun_decl) =
   let generics =
     st_substitute_visitor#visit_generic_params subst fun_decl.generics
   in
-  List.map
-    (fun (b : _ Types.region_binder) -> b.binder_value)
-    generics.regions_outlive
+  (* Outlives predicates of types, [T: 'a], are [RLub T: 'a]: we ignore them *)
+  List.filter_map
+    (fun (b : _ Types.region_binder) ->
+      match b.binder_value with
+      | Types.RLub _, _ | _, Types.RLub _ -> None
+      | pred -> Some pred)
+    generics.outlives
 
 (* The lifetimes and the pointee types of the references in a value of type
    [ty], including those within tuples, boxes and pointees, which each point to
@@ -139,7 +143,7 @@ let rec drop_uses ?(seen = []) (drops : Drop.t) set (ty : Types.ty) =
       | TAdt { builtin = Some TBox; generics = { types; _ }; _ } ->
           aux (List.hd types)
       | TAdt adt ->
-          (match Types.TypeDeclId.Map.find_opt adt.id drops.impls with
+          (match Types.TypeDeclId.TreeMap.find_opt adt.id drops.impls with
             | None -> false
             | Some { dangling; _ } ->
                 let kept_regions, kept_tys, marked_tys =

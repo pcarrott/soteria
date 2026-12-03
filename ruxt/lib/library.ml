@@ -24,7 +24,7 @@ let get () =
         <> Some RustcLangItemDrop
         &&
         match (Crate.get_trait_impl_raw impl_ref.id).src with
-        | ClosureTraitImpl _ -> false
+        | BuiltinTraitImpl -> false
         | _ -> true)
     | _ -> false
   in

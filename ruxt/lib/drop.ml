@@ -21,8 +21,8 @@ type impl = { fun_decl : UllbcAst.fun_decl; dangling : TraitImpl.dangling }
    glue of the types that the crate drops. The drop of other types is run from
    their structure instead. *)
 type t = {
-  glues : UllbcAst.fun_decl Types.TypeDeclId.Map.t;
-  impls : impl Types.TypeDeclId.Map.t;  (** The [Drop] impls of the crate *)
+  glues : UllbcAst.fun_decl Types.TypeDeclId.TreeMap.t;
+  impls : impl Types.TypeDeclId.TreeMap.t;  (** The [Drop] impls of the crate *)
   needs_drop : needs_drop Ty_map.t;
       (** Whether dropping values of a type that may be dropped does anything *)
 }
@@ -87,8 +87,8 @@ let contains_dyn (ty : Types.ty) =
 let runs_glue drops (ty : Types.ty) =
   match ty with
   | TAdt { id; _ } ->
-      Types.TypeDeclId.Map.mem id drops.glues
-      || Types.TypeDeclId.Map.mem id drops.impls
+      Types.TypeDeclId.TreeMap.mem id drops.glues
+      || Types.TypeDeclId.TreeMap.mem id drops.impls
   | _ -> false
 
 (* A glue cannot be run when its type mentions a trait object, as Charon's
@@ -112,7 +112,7 @@ and structural_needs_drop ?(seen = []) ?(foreign = false) drops (ty : Types.ty)
     | TAdt { builtin = Some TTuple; generics = { types; _ }; _ } ->
         all ~foreign types
     | TAdt { id; builtin = Some TBox; _ }
-      when Types.TypeDeclId.Map.mem id drops.glues ->
+      when Types.TypeDeclId.TreeMap.mem id drops.glues ->
         Yes
     | TAdt { builtin = Some TBox; generics = { types; _ }; _ } ->
         let pointee = List.hd types in
@@ -128,11 +128,11 @@ and structural_needs_drop ?(seen = []) ?(foreign = false) drops (ty : Types.ty)
           else foreign || not (Crate.is_enum adt)
         in
         let fields = all ~foreign (adt_field_tys adt) in
-        if Types.TypeDeclId.Map.mem adt.id drops.impls then Yes
+        if Types.TypeDeclId.TreeMap.mem adt.id drops.impls then Yes
         else if
           (* The glue of a type is generic: it may do nothing for this instance,
              but it does settle what we could not see. *)
-          fields = Unknown && Types.TypeDeclId.Map.mem adt.id drops.glues
+          fields = Unknown && Types.TypeDeclId.TreeMap.mem adt.id drops.glues
         then Yes
         else fields
     | TArray (ty, _, _) -> aux ~foreign drops ty
@@ -159,10 +159,10 @@ let dropped_tys (ty : Types.ty) =
 let get tys =
   let add (fun_decl : UllbcAst.fun_decl) v map =
     match List.hd fun_decl.signature.inputs with
-    | TRef (_, TAdt { id; _ }, _) -> Types.TypeDeclId.Map.add id v map
+    | TRef (_, TAdt { id; _ }, _) -> Types.TypeDeclId.TreeMap.add id v map
     | _ -> map
   in
-  let empty = Types.TypeDeclId.Map.empty in
+  let empty = Types.TypeDeclId.TreeMap.empty in
   let drops =
     Types.FunDeclId.Map.fold
       (fun _ fun_decl drops ->
@@ -248,11 +248,7 @@ struct
           }
         in
         let trait_ref : Types.trait_ref =
-          {
-            kind = TraitImpl { impl_ref with generics };
-            trait_decl_ref =
-              { binder_regions = []; binder_value = trait_decl_ref };
-          }
+          { kind = TraitImpl { impl_ref with generics }; trait_decl_ref }
         in
         let fn_ptr : Types.fn_ptr =
           {
@@ -287,17 +283,21 @@ struct
         Compo_res.ok ()
     | Yes -> (
         match ty with
-        | TAdt { id; _ } when Types.TypeDeclId.Map.mem id drops.glues ->
+        | TAdt { id; _ } when Types.TypeDeclId.TreeMap.mem id drops.glues ->
             let++ _ =
-              exec_drop_glue (Types.TypeDeclId.Map.find id drops.glues) ty ptr
+              exec_drop_glue
+                (Types.TypeDeclId.TreeMap.find id drops.glues)
+                ty ptr
             in
             ()
         | TAdt { builtin = Some TBox; generics = { types; _ }; _ } ->
             let**^ v = State.load (Summary.Value.as_ptr ptr) ty in
             let box_ptr, _, _ = Value_codec.unwrap_box (Typed.cast v) in
             drop_box ~boxes drops (List.hd types) (Summary.Value.of_ptr box_ptr)
-        | TAdt { id; _ } when Types.TypeDeclId.Map.mem id drops.impls ->
-            let { fun_decl; _ } = Types.TypeDeclId.Map.find id drops.impls in
+        | TAdt { id; _ } when Types.TypeDeclId.TreeMap.mem id drops.impls ->
+            let { fun_decl; _ } =
+              Types.TypeDeclId.TreeMap.find id drops.impls
+            in
             let** _ = exec_drop_glue fun_decl ty ptr in
             drop_fields ~boxes drops ty ptr
         | TVar (Free id) ->
