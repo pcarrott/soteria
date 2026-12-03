@@ -150,11 +150,18 @@ let dummy_decl_ref =
 let erase_regions =
   let visitor =
     object
-      inherit [_] Types.map_ty
+      inherit [_] Types.map_ty as super
       method! visit_region _ _ = RErased
 
       (* The names of bound regions do not change the type *)
       method! visit_region_param _ p = { p with name = None }
+
+      (* Nor do outlives predicates, which only relate regions *)
+      method! visit_generic_params env p =
+        super#visit_generic_params env { p with outlives = [] }
+
+      method! visit_region_binder visit_value env b =
+        super#visit_region_binder visit_value env { b with outlives = [] }
     end
   in
   visitor#visit_type_decl_ref ()

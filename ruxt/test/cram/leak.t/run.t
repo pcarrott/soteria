@@ -100,10 +100,17 @@ Values replaced behind returned mutable references are forgotten when their
 drop cannot be run
   $ ruxt forgotten_write.rs
   Compiling... done in <time>
-  ruxt: internal error, uncaught exception:
-        File "soteria-rust/lib/svalue/typed.ml", line 102, characters 2-8: Assertion failed
-        
-  [125]
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::new();
+      let v5 = crate::f(&mut v2);
+      let v4 = crate::none();
+      let v3 = std::mem::replace(v5, v4);
+      std::mem::forget(v3);
+      crate::set(&mut v2);
+  }
+  [1]
 
 Forgotten values do not keep the places they borrow borrowed
   $ ruxt forgotten_borrow.rs
