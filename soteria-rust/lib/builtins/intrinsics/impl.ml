@@ -17,7 +17,7 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).Impl = struct
 
   (* the intrinsics *)
 
-  let abort () : unit ret = error (`Panic (Some "aborted"))
+  let abort_immediate () : unit ret = error (`Panic (Some "aborted"))
 
   let checked_op op ~t ~x ~y =
     let t = TypesUtils.ty_as_scalar t in
@@ -359,6 +359,16 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).Impl = struct
     let+ res = f fp (Typed.cast_f fp x) in
     Typed.as_any res
 
+  let float_binop f ~t x y =
+    let fp = ty_as_float t in
+    let+ res = f fp (Typed.cast_f fp x) (Typed.cast_f fp y) in
+    Typed.as_any res
+
+  let float_ternop f ~t x y z =
+    let fp = ty_as_float t in
+    let+ res = f (Typed.cast_f fp x) (Typed.cast_f fp y) (Typed.cast_f fp z) in
+    Typed.as_any res
+
   let cos ~t ~x = float_unop cos_ ~t ~x
 
   let sin_ fp x =
@@ -484,10 +494,7 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).Impl = struct
               let+ res = Value_codec.nondet_valid (TScalar (TFloat fp)) in
               Typed.cast_float res)
 
-  let powf16 ~a ~x = pow_ F16 a x
-  let powf32 ~a ~x = pow_ F32 a x
-  let powf64 ~a ~x = pow_ F64 a x
-  let powf128 ~a ~x = pow_ F128 a x
+  let powf ~t ~a ~x = float_binop pow_ ~t a x
 
   let powi_ fp x y =
     let* () = Core.floating_inaccuracy_warn () in
@@ -509,35 +516,24 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).Impl = struct
         | None -> nondet ())
     | None -> nondet ()
 
-  let powif16 ~a ~x = powi_ F16 a x
-  let powif32 ~a ~x = powi_ F32 a x
-  let powif64 ~a ~x = powi_ F64 a x
-  let powif128 ~a ~x = powi_ F128 a x
-  let sqrt_ ~x = ok (Typed.Float.sqrt x)
-  let sqrtf16 = sqrt_
-  let sqrtf32 = sqrt_
-  let sqrtf64 = sqrt_
-  let sqrtf128 = sqrt_
-  let minimum_number_nsz ~x ~y = ok (Typed.Float.min x y)
-  let minimum_number_nsz_f16 = minimum_number_nsz
-  let minimum_number_nsz_f32 = minimum_number_nsz
-  let minimum_number_nsz_f64 = minimum_number_nsz
-  let minimum_number_nsz_f128 = minimum_number_nsz
-  let maximum_number_nsz ~x ~y = ok (Typed.Float.max x y)
-  let maximum_number_nsz_f16 = maximum_number_nsz
-  let maximum_number_nsz_f32 = maximum_number_nsz
-  let maximum_number_nsz_f64 = maximum_number_nsz
-  let maximum_number_nsz_f128 = maximum_number_nsz
-  let minimum_ ~x ~y = ok (Typed.Float.minimum x y)
-  let minimumf16 = minimum_
-  let minimumf32 = minimum_
-  let minimumf64 = minimum_
-  let minimumf128 = minimum_
-  let maximum_ ~x ~y = ok (Typed.Float.maximum x y)
-  let maximumf16 = maximum_
-  let maximumf32 = maximum_
-  let maximumf64 = maximum_
-  let maximumf128 = maximum_
+  let powi ~t ~a ~x =
+    let fp = ty_as_float t in
+    let+ res = powi_ fp (Typed.cast_f fp a) x in
+    Typed.as_any res
+
+  let sqrt ~t ~x = float_unop (fun _ x -> ok (Typed.Float.sqrt x)) ~t ~x
+
+  let minimum_number_nsz ~t ~x ~y =
+    float_binop (fun _ x y -> ok (Typed.Float.min x y)) ~t x y
+
+  let maximum_number_nsz ~t ~x ~y =
+    float_binop (fun _ x y -> ok (Typed.Float.max x y)) ~t x y
+
+  let minimum ~t ~x ~y =
+    float_binop (fun _ x y -> ok (Typed.Float.minimum x y)) ~t x y
+
+  let maximum ~t ~x ~y =
+    float_binop (fun _ x y -> ok (Typed.Float.maximum x y)) ~t x y
 
   (* A concrete argument is evaluated with the host's libm, which pins the
      result far more tightly than the constraints below; a symbolic one falls
@@ -586,27 +582,15 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).Impl = struct
   let log ~t ~x = float_unop (logf_ ~exp:e_value ~f:Stdlib.Float.log) ~t ~x
   let log10 ~t ~x = float_unop (logf_ ~exp:"10" ~f:Stdlib.Float.log10) ~t ~x
   let log2 ~t ~x = float_unop (logf_ ~exp:"2" ~f:Stdlib.Float.log2) ~t ~x
-  let[@inline] float_rounding rm x = ok (Typed.Float.round rm x)
-  let ceilf16 ~x = float_rounding Ceil x
-  let ceilf32 ~x = float_rounding Ceil x
-  let ceilf64 ~x = float_rounding Ceil x
-  let ceilf128 ~x = float_rounding Ceil x
-  let floorf16 ~x = float_rounding Floor x
-  let floorf32 ~x = float_rounding Floor x
-  let floorf64 ~x = float_rounding Floor x
-  let floorf128 ~x = float_rounding Floor x
-  let round_ties_even_f16 ~x = float_rounding NearestTiesToEven x
-  let round_ties_even_f32 ~x = float_rounding NearestTiesToEven x
-  let round_ties_even_f64 ~x = float_rounding NearestTiesToEven x
-  let round_ties_even_f128 ~x = float_rounding NearestTiesToEven x
-  let roundf16 ~x = float_rounding NearestTiesToAway x
-  let roundf32 ~x = float_rounding NearestTiesToAway x
-  let roundf64 ~x = float_rounding NearestTiesToAway x
-  let roundf128 ~x = float_rounding NearestTiesToAway x
-  let truncf16 ~x = float_rounding Truncate x
-  let truncf32 ~x = float_rounding Truncate x
-  let truncf64 ~x = float_rounding Truncate x
-  let truncf128 ~x = float_rounding Truncate x
+
+  let[@inline] float_rounding rm ~t ~x =
+    float_unop (fun _ x -> ok (Typed.Float.round rm x)) ~t ~x
+
+  let ceil ~t ~x = float_rounding Ceil ~t ~x
+  let floor ~t ~x = float_rounding Floor ~t ~x
+  let round_ties_even ~t ~x = float_rounding NearestTiesToEven ~t ~x
+  let round ~t ~x = float_rounding NearestTiesToAway ~t ~x
+  let trunc ~t ~x = float_rounding Truncate ~t ~x
   let cold_path () : unit ret = ok ()
 
   let compare_bytes ~left ~right ~bytes =
@@ -696,15 +680,13 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).Impl = struct
     let* () = State.store from t v_r in
     State.store to_ t v_l
 
-  let copy_sign ~x ~y =
-    if%sat Typed.Float.is_negative y then
-      ok (Typed.Float.neg (Typed.Float.abs x))
-    else ok (Typed.Float.abs x)
-
-  let copysignf128 = copy_sign
-  let copysignf64 = copy_sign
-  let copysignf32 = copy_sign
-  let copysignf16 = copy_sign
+  let copysign ~t ~x ~y =
+    float_binop
+      (fun _ x y ->
+        if%sat Typed.Float.is_negative y then
+          ok (Typed.Float.neg (Typed.Float.abs x))
+        else ok (Typed.Float.abs x))
+      ~t x y
 
   (** Applies either [concrete] or [symbolic] to a bitvector. *)
   let binary_int_operation ~concrete ~symbolic ~t ~x : [> T.sint ] Typed.t ret =
@@ -917,15 +899,10 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).Impl = struct
     in
     BV.of_float ~rounding:Truncate ~signed ~size f
 
-  let fmul_add ~a ~b ~c = ok (Typed.Float.fma a b c)
-  let fmaf16 = fmul_add
-  let fmaf32 = fmul_add
-  let fmaf64 = fmul_add
-  let fmaf128 = fmul_add
-  let fmuladdf16 = fmul_add
-  let fmuladdf32 = fmul_add
-  let fmuladdf64 = fmul_add
-  let fmuladdf128 = fmul_add
+  let fma ~t ~a ~b ~c =
+    float_ternop (fun a b c -> ok (Typed.Float.fma a b c)) ~t a b c
+
+  let fmuladd ~t ~a ~b ~c = fma ~t ~a ~b ~c
   let forget ~t:_ ~arg:_ = ok ()
 
   let is_val_statically_known_ux =
@@ -1117,14 +1094,14 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).Impl = struct
     not_impl ~issue:187 "compile-time TypeId reflection is not supported (%s)"
       name
 
-  let size_of_type_id ~id:_ = type_id_of_unknown "size_of_type_id"
+  let type_id_size_of ~id:_ = type_id_of_unknown "type_id_size_of"
 
   let type_id_fields ~id:_ ~variant_index:_ =
     type_id_of_unknown "type_id_fields"
 
   let type_id_variants ~id:_ = type_id_of_unknown "type_id_variants"
   let type_id_vtable ~id:_ ~trait:_ = type_id_of_unknown "type_id_vtable"
-  let type_of ~id:_ = type_id_of_unknown "type_of"
+  let type_id_type_of ~id:_ = type_id_of_unknown "type_id_type_of"
 
   let type_id_field_representing_type ~id:_ ~variant_index:_ ~field_index:_ =
     type_id_of_unknown "type_id_field_representing_type"

@@ -11,25 +11,22 @@ module M (StateM : State.StateM.S) = struct
     type fun_exec := Fun_kind.t -> Typed.(T.any t) list -> Typed.(T.any t) ret
 
     (** {@markdown[
-        Aborts the execution of the process.
+        Ungracefully aborts the execution of the process.
 
-         Note that, unlike most intrinsics, this is safe to call;
-         it does not require an `unsafe` block.
-         Therefore, implementations must not require the user to uphold
-         any safety invariants.
+         This is the intrinsic for directly implementing [`core::process::crash`] which, on most
+         platforms, will invoke an invalid instruction. On Unix, the process will probably terminate with
+         a signal like `SIGABRT`, `SIGILL`, `SIGTRAP`, `SIGSEGV` or `SIGBUS`. The precise behavior is not
+         guaranteed and not stable.
 
          [`std::process::abort`](../../std/process/fn.abort.html) is to be preferred if possible,
          as its behavior is more user-friendly and more stable.
 
-         The current implementation of `intrinsics::abort` is to invoke an invalid instruction,
-         on most platforms.
-         On Unix, the
-         process will probably terminate with a signal like `SIGABRT`, `SIGILL`, `SIGTRAP`, `SIGSEGV` or
-         `SIGBUS`.  The precise behavior is not guaranteed and not stable.
+         Note that, unlike most intrinsics, this is safe to call; it does not require an `unsafe` block.
+         Therefore, implementations must not require the user to uphold any safety invariants.
 
-         The stabilization-track version of this intrinsic is [`core::process::abort_immediate`].
+         The stabilized version of this intrinsic is [`core::process::crash`].
         ]} *)
-    val abort : unit -> unit ret
+    val abort_immediate : unit -> unit ret
 
     (** {@markdown[
         Performs checked integer addition.
@@ -161,8 +158,22 @@ module M (StateM : State.StateM.S) = struct
          `T` must be an integer or pointer type.
          `U` must be the same as `T` if that is an integer type, or `usize` if `T` is a pointer type.
 
+         # Safety
+
+         * If `T` is an integer type, this is equivalent to [`Atomic<T>::from_ptr`] followed by [`Atomic<T>::fetch_and`].
+           Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
+         * If `T` is a pointer type, this is equivalent to [`AtomicPtr<P>::from_ptr`] followed by [`AtomicPtr<P>::fetch_and`],
+           where `P` is the pointee type of the pointer.
+           Refer to the documentation of [`AtomicPtr<P>::from_ptr`] for safety requirements.
+
          The stabilized version of this intrinsic is available on the
          [`atomic`] types via the `fetch_and` method. For example, [`AtomicBool::fetch_and`].
+
+         [`Atomic<T>::from_ptr`]: AtomicI32::from_ptr
+         [`Atomic<T>::fetch_and`]: AtomicI32::fetch_and
+         [`AtomicPtr<P>::from_ptr`]: AtomicPtr::from_ptr
+         [`AtomicPtr<P>::fetch_and`]: AtomicPtr::fetch_and
         ]} *)
     val atomic_and :
       t:Types.ty ->
@@ -173,12 +184,28 @@ module M (StateM : State.StateM.S) = struct
       Typed.([> T.any ] t) ret
 
     (** {@markdown[
-        Stores a value if the current value is the same as the `old` value.
+        Stores a value if the current value is the same as the `old` value,
+         with the returned `T` being the previous value and the returned `bool` being
+         whether the exchange was successful.
          `T` must be an integer or pointer type.
+
+         # Safety
+
+         * If `T` is an integer type, this is equivalent to [`Atomic<T>::from_ptr`] followed by [`Atomic<T>::compare_exchange`].
+           Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
+         * If `T` is a pointer type, this is equivalent to [`AtomicPtr<P>::from_ptr`] followed by [`AtomicPtr<P>::compare_exchange`],
+           where `P` is the pointee type of the pointer.
+           Refer to the documentation of [`AtomicPtr<P>::from_ptr`] for safety requirements.
 
          The stabilized version of this intrinsic is available on the
          [`atomic`] types via the `compare_exchange` method.
          For example, [`AtomicBool::compare_exchange`].
+
+         [`Atomic<T>::from_ptr`]: AtomicI32::from_ptr
+         [`Atomic<T>::compare_exchange`]: AtomicI32::compare_exchange
+         [`AtomicPtr<P>::from_ptr`]: AtomicPtr::from_ptr
+         [`AtomicPtr<P>::compare_exchange`]: AtomicPtr::compare_exchange
         ]} *)
     val atomic_cxchg :
       t:Types.ty ->
@@ -190,12 +217,28 @@ module M (StateM : State.StateM.S) = struct
       Typed.([> T.tuple ] t) ret
 
     (** {@markdown[
-        Stores a value if the current value is the same as the `old` value.
+        Stores a value if the current value is the same as the `old` value,
+         with the returned `T` being the previous value and the returned `bool` being
+         whether the exchange was successful.
          `T` must be an integer or pointer type. The comparison may spuriously fail.
+
+         # Safety
+
+         * If `T` is an integer type, this is equivalent to [`Atomic<T>::from_ptr`] followed by [`Atomic<T>::compare_exchange_weak`].
+           Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
+         * If `T` is a pointer type, this is equivalent to [`AtomicPtr<P>::from_ptr`] followed by [`AtomicPtr<P>::compare_exchange_weak`],
+           where `P` is the pointee type of the pointer.
+           Refer to the documentation of [`AtomicPtr<P>::from_ptr`] for safety requirements.
 
          The stabilized version of this intrinsic is available on the
          [`atomic`] types via the `compare_exchange_weak` method.
          For example, [`AtomicBool::compare_exchange_weak`].
+
+         [`Atomic<T>::from_ptr`]: AtomicI32::from_ptr
+         [`Atomic<T>::compare_exchange_weak`]: AtomicI32::compare_exchange_weak
+         [`AtomicPtr<P>::from_ptr`]: AtomicPtr::from_ptr
+         [`AtomicPtr<P>::compare_exchange_weak`]: AtomicPtr::compare_exchange_weak
         ]} *)
     val atomic_cxchgweak :
       t:Types.ty ->
@@ -218,8 +261,20 @@ module M (StateM : State.StateM.S) = struct
         Loads the current value of the pointer.
          `T` must be an integer or pointer type.
 
+         # Safety
+
+         * If `VOLATILE` is `true`, this is equivalent to [`Atomic<T>::load_volatile`].
+           Refer to the documentation of that method for safety requirements.
+
+         * If `VOLATILE` is `false`, this is equivalent to [`Atomic<T>::from_ptr`] followed
+           by [`Atomic<T>::load`]. Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
          The stabilized version of this intrinsic is available on the
          [`atomic`] types via the `load` method. For example, [`AtomicBool::load`].
+
+         [`Atomic<T>::load_volatile`]: AtomicI32::load_volatile
+         [`Atomic<T>::from_ptr`]: AtomicI32::from_ptr
+         [`Atomic<T>::load`]: AtomicI32::load
         ]} *)
     val atomic_load :
       t:Types.ty ->
@@ -232,8 +287,16 @@ module M (StateM : State.StateM.S) = struct
         Maximum with the current value using a signed comparison.
          `T` must be a signed integer type.
 
+         # Safety
+
+         This is equivalent to [`Atomic<T>::from_ptr`] followed by [`Atomic<T>::fetch_max`].
+         Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
          The stabilized version of this intrinsic is available on the
          [`atomic`] signed integer types via the `fetch_max` method. For example, [`AtomicI32::fetch_max`].
+
+         [`Atomic<T>::from_ptr`]: AtomicI32::from_ptr
+         [`Atomic<T>::fetch_max`]: AtomicI32::fetch_max
         ]} *)
     val atomic_max :
       t:Types.ty ->
@@ -246,8 +309,16 @@ module M (StateM : State.StateM.S) = struct
         Minimum with the current value using a signed comparison.
          `T` must be a signed integer type.
 
+         # Safety
+
+         This is equivalent to [`Atomic<T>::from_ptr`] followed by [`Atomic<T>::fetch_min`].
+         Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
          The stabilized version of this intrinsic is available on the
          [`atomic`] signed integer types via the `fetch_min` method. For example, [`AtomicI32::fetch_min`].
+
+         [`Atomic<T>::from_ptr`]: AtomicI32::from_ptr
+         [`Atomic<T>::fetch_min`]: AtomicI32::fetch_min
         ]} *)
     val atomic_min :
       t:Types.ty ->
@@ -261,8 +332,16 @@ module M (StateM : State.StateM.S) = struct
          `T` must be an integer or pointer type.
          `U` must be the same as `T` if that is an integer type, or `usize` if `T` is a pointer type.
 
+         # Safety
+
+         This is equivalent to [`Atomic<T>::from_ptr`] followed by [`Atomic<T>::fetch_nand`].
+         Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
          The stabilized version of this intrinsic is available on the
-         [`AtomicBool`] type via the `fetch_nand` method. For example, [`AtomicBool::fetch_nand`].
+         [`atomic`] types via the `fetch_nand` method. For example, [`AtomicBool::fetch_nand`].
+
+         [`Atomic<T>::from_ptr`]: AtomicI32::from_ptr
+         [`Atomic<T>::fetch_nand`]: AtomicI32::fetch_nand
         ]} *)
     val atomic_nand :
       t:Types.ty ->
@@ -277,8 +356,22 @@ module M (StateM : State.StateM.S) = struct
          `T` must be an integer or pointer type.
          `U` must be the same as `T` if that is an integer type, or `usize` if `T` is a pointer type.
 
+         # Safety
+
+         * If `T` is an integer type, this is equivalent to [`Atomic<T>::from_ptr`] followed by [`Atomic<T>::fetch_or`].
+           Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
+         * If `T` is a pointer type, this is equivalent to [`AtomicPtr<P>::from_ptr`] followed by [`AtomicPtr<P>::fetch_or`],
+           where `P` is the pointee type of the pointer.
+           Refer to the documentation of [`AtomicPtr<P>::from_ptr`] for safety requirements.
+
          The stabilized version of this intrinsic is available on the
          [`atomic`] types via the `fetch_or` method. For example, [`AtomicBool::fetch_or`].
+
+         [`Atomic<T>::from_ptr`]: AtomicI32::from_ptr
+         [`Atomic<T>::fetch_or`]: AtomicI32::fetch_or
+         [`AtomicPtr<P>::from_ptr`]: AtomicPtr::from_ptr
+         [`AtomicPtr<P>::fetch_or`]: AtomicPtr::fetch_or
         ]} *)
     val atomic_or :
       t:Types.ty ->
@@ -300,8 +393,20 @@ module M (StateM : State.StateM.S) = struct
         Stores the value at the specified memory location.
          `T` must be an integer or pointer type.
 
+         # Safety
+
+         * If `VOLATILE` is `true`, this is equivalent to [`Atomic<T>::store_volatile`].
+           Refer to the documentation of that method for safety requirements.
+
+         * If `VOLATILE` is `false`, this is equivalent to [`Atomic<T>::from_ptr`] followed
+           by [`Atomic<T>::store`]. Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
          The stabilized version of this intrinsic is available on the
          [`atomic`] types via the `store` method. For example, [`AtomicBool::store`].
+
+         [`Atomic<T>::store_volatile`]: AtomicI32::store_volatile
+         [`Atomic<T>::from_ptr`]: AtomicI32::from_ptr
+         [`Atomic<T>::store`]: AtomicI32::store
         ]} *)
     val atomic_store :
       t:Types.ty ->
@@ -315,8 +420,16 @@ module M (StateM : State.StateM.S) = struct
         Maximum with the current value using an unsigned comparison.
          `T` must be an unsigned integer type.
 
+         # Safety
+
+         This is equivalent to [`Atomic<T>::from_ptr`] followed by [`Atomic<T>::fetch_max`].
+         Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
          The stabilized version of this intrinsic is available on the
          [`atomic`] unsigned integer types via the `fetch_max` method. For example, [`AtomicU32::fetch_max`].
+
+         [`Atomic<T>::from_ptr`]: AtomicU32::from_ptr
+         [`Atomic<T>::fetch_max`]: AtomicU32::fetch_max
         ]} *)
     val atomic_umax :
       t:Types.ty ->
@@ -329,8 +442,16 @@ module M (StateM : State.StateM.S) = struct
         Minimum with the current value using an unsigned comparison.
          `T` must be an unsigned integer type.
 
+         # Safety
+
+         This is equivalent to [`Atomic<T>::from_ptr`] followed by [`Atomic<T>::fetch_min`].
+         Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
          The stabilized version of this intrinsic is available on the
          [`atomic`] unsigned integer types via the `fetch_min` method. For example, [`AtomicU32::fetch_min`].
+
+         [`Atomic<T>::from_ptr`]: AtomicU32::from_ptr
+         [`Atomic<T>::fetch_min`]: AtomicU32::fetch_min
         ]} *)
     val atomic_umin :
       t:Types.ty ->
@@ -344,8 +465,22 @@ module M (StateM : State.StateM.S) = struct
          `T` must be an integer or pointer type.
          `U` must be the same as `T` if that is an integer type, or `usize` if `T` is a pointer type.
 
+         # Safety
+
+         * If `T` is an integer type, this is equivalent to [`Atomic<T>::from_ptr`] followed by [`Atomic<T>::fetch_add`].
+           Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
+         * If `T` is a pointer type, this is equivalent to [`AtomicPtr<P>::from_ptr`] followed by [`AtomicPtr<P>::fetch_byte_add`],
+           where `P` is the pointee type of the pointer.
+           Refer to the documentation of [`AtomicPtr<P>::from_ptr`] for safety requirements.
+
          The stabilized version of this intrinsic is available on the
          [`atomic`] types via the `fetch_add` method. For example, [`AtomicIsize::fetch_add`].
+
+         [`Atomic<T>::from_ptr`]: AtomicI32::from_ptr
+         [`Atomic<T>::fetch_add`]: AtomicI32::fetch_add
+         [`AtomicPtr<P>::from_ptr`]: AtomicPtr::from_ptr
+         [`AtomicPtr<P>::fetch_byte_add`]: AtomicPtr::fetch_byte_add
         ]} *)
     val atomic_xadd :
       t:Types.ty ->
@@ -359,8 +494,22 @@ module M (StateM : State.StateM.S) = struct
         Stores the value at the specified memory location, returning the old value.
          `T` must be an integer or pointer type.
 
+         # Safety
+
+         * If `T` is an integer type, this is equivalent to [`Atomic<T>::from_ptr`] followed by [`Atomic<T>::swap`].
+           Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
+         * If `T` is a pointer type, this is equivalent to [`AtomicPtr<P>::from_ptr`] followed by [`AtomicPtr<P>::swap`],
+           where `P` is the pointee type of the pointer.
+           Refer to the documentation of [`AtomicPtr<P>::from_ptr`] for safety requirements.
+
          The stabilized version of this intrinsic is available on the
          [`atomic`] types via the `swap` method. For example, [`AtomicBool::swap`].
+
+         [`Atomic<T>::from_ptr`]: AtomicI32::from_ptr
+         [`Atomic<T>::swap`]: AtomicI32::swap
+         [`AtomicPtr<P>::from_ptr`]: AtomicPtr::from_ptr
+         [`AtomicPtr<P>::swap`]: AtomicPtr::swap
         ]} *)
     val atomic_xchg :
       t:Types.ty ->
@@ -374,8 +523,22 @@ module M (StateM : State.StateM.S) = struct
          `T` must be an integer or pointer type.
          `U` must be the same as `T` if that is an integer type, or `usize` if `T` is a pointer type.
 
+         # Safety
+
+         * If `T` is an integer type, this is equivalent to [`Atomic<T>::from_ptr`] followed by [`Atomic<T>::fetch_xor`].
+           Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
+         * If `T` is a pointer type, this is equivalent to [`AtomicPtr<P>::from_ptr`] followed by [`AtomicPtr<P>::fetch_xor`],
+           where `P` is the pointee type of the pointer.
+           Refer to the documentation of [`AtomicPtr<P>::from_ptr`] for safety requirements.
+
          The stabilized version of this intrinsic is available on the
          [`atomic`] types via the `fetch_xor` method. For example, [`AtomicBool::fetch_xor`].
+
+         [`Atomic<T>::from_ptr`]: AtomicI32::from_ptr
+         [`Atomic<T>::fetch_xor`]: AtomicI32::fetch_xor
+         [`AtomicPtr<P>::from_ptr`]: AtomicPtr::from_ptr
+         [`AtomicPtr<P>::fetch_xor`]: AtomicPtr::fetch_xor
         ]} *)
     val atomic_xor :
       t:Types.ty ->
@@ -390,8 +553,22 @@ module M (StateM : State.StateM.S) = struct
          `T` must be an integer or pointer type.
          `U` must be the same as `T` if that is an integer type, or `usize` if `T` is a pointer type.
 
+         # Safety
+
+         * If `T` is an integer type, this is equivalent to [`Atomic<T>::from_ptr`] followed by [`Atomic<T>::fetch_sub`].
+           Refer to the documentation of [`Atomic<T>::from_ptr`] for safety requirements.
+
+         * If `T` is a pointer type, this is equivalent to [`AtomicPtr<P>::from_ptr`] followed by [`AtomicPtr<P>::fetch_byte_sub`],
+           where `P` is the pointee type of the pointer.
+           Refer to the documentation of [`AtomicPtr<P>::from_ptr`] for safety requirements.
+
          The stabilized version of this intrinsic is available on the
          [`atomic`] types via the `fetch_sub` method. For example, [`AtomicIsize::fetch_sub`].
+
+         [`Atomic<T>::from_ptr`]: AtomicI32::from_ptr
+         [`Atomic<T>::fetch_sub`]: AtomicI32::fetch_sub
+         [`AtomicPtr<P>::from_ptr`]: AtomicPtr::from_ptr
+         [`AtomicPtr<P>::fetch_byte_sub`]: AtomicPtr::fetch_byte_sub
         ]} *)
     val atomic_xsub :
       t:Types.ty ->
@@ -473,7 +650,7 @@ module M (StateM : State.StateM.S) = struct
     (** {@markdown[
         Executes a breakpoint trap, for inspection by a debugger.
 
-         This intrinsic does not have a stable counterpart.
+         The public version of this intrinsic is [`core::arch::breakpoint`].
         ]} *)
     val breakpoint : unit -> unit ret
 
@@ -568,36 +745,22 @@ module M (StateM : State.StateM.S) = struct
       Typed.([> T.sbool ] t) ret
 
     (** {@markdown[
-        Returns the smallest integer greater than or equal to an `f128`.
+        Returns the smallest integer greater than or equal to a floating-point value.
 
-         The stabilized version of this intrinsic is
-         [`f128::ceil`](../../std/primitive.f128.html#method.ceil)
+         The stabilized versions of this intrinsic are available on the float primitives via the
+         `ceil` method. For example, [`f32::ceil`](../../std/primitive.f32.html#method.ceil).
         ]} *)
-    val ceilf128 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
+    val ceil : t:Types.ty -> x:Typed.([< T.any ] t) -> Typed.([> T.any ] t) ret
 
     (** {@markdown[
-        Returns the smallest integer greater than or equal to an `f16`.
+        Emits a call to [`llvm.codeview.annotation`](https://llvm.org/docs/LangRef.html#llvm-codeview-annotation-intrinsic)
+         which results in [`CodeViewAnnotationArgs::ARGS`] being written to the
+         PDB as an `S_ANNOTATION` record.
 
-         The stabilized version of this intrinsic is
-         [`f16::ceil`](../../std/primitive.f16.html#method.ceil)
+         Works only with targets that use PDB debuginfo and with the LLVM backend.
+         Is a no-op on other targets and backends.
         ]} *)
-    val ceilf16 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the smallest integer greater than or equal to an `f32`.
-
-         The stabilized version of this intrinsic is
-         [`f32::ceil`](../../std/primitive.f32.html#method.ceil)
-        ]} *)
-    val ceilf32 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the smallest integer greater than or equal to an `f64`.
-
-         The stabilized version of this intrinsic is
-         [`f64::ceil`](../../std/primitive.f64.html#method.ceil)
-        ]} *)
-    val ceilf64 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
+    val codeview_annotation : t:Types.ty -> unit ret
 
     (** {@markdown[
         Hints to the compiler that current code path is cold.
@@ -772,48 +935,16 @@ module M (StateM : State.StateM.S) = struct
       unit ret
 
     (** {@markdown[
-        Copies the sign from `y` to `x` for `f128` values.
+        Copies the sign from `y` to `x` for floating-point values.
 
-         The stabilized version of this intrinsic is
-         [`f128::copysign`](../../std/primitive.f128.html#method.copysign)
+         The stabilized versions of this intrinsic are available on the float
+         primitives via the `copysign` method. For example, [`f32::copysign`].
         ]} *)
-    val copysignf128 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Copies the sign from `y` to `x` for `f16` values.
-
-         The stabilized version of this intrinsic is
-         [`f16::copysign`](../../std/primitive.f16.html#method.copysign)
-        ]} *)
-    val copysignf16 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Copies the sign from `y` to `x` for `f32` values.
-
-         The stabilized version of this intrinsic is
-         [`f32::copysign`](../../std/primitive.f32.html#method.copysign)
-        ]} *)
-    val copysignf32 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Copies the sign from `y` to `x` for `f64` values.
-
-         The stabilized version of this intrinsic is
-         [`f64::copysign`](../../std/primitive.f64.html#method.copysign)
-        ]} *)
-    val copysignf64 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
+    val copysign :
+      t:Types.ty ->
+      x:Typed.([< T.any ] t) ->
+      y:Typed.([< T.any ] t) ->
+      Typed.([> T.any ] t) ret
 
     (** {@markdown[
         Returns the cosine of a floating-point value.
@@ -1132,84 +1263,26 @@ module M (StateM : State.StateM.S) = struct
       Typed.([> T.any ] t) ret
 
     (** {@markdown[
-        Returns the largest integer less than or equal to an `f128`.
+        Returns the largest integer less than or equal to a floating-point value.
 
-         The stabilized version of this intrinsic is
-         [`f128::floor`](../../std/primitive.f128.html#method.floor)
+         The stabilized versions of this intrinsic are available on the float primitives via the
+         `floor` method. For example, [`f32::floor`](../../std/primitive.f32.html#method.floor).
         ]} *)
-    val floorf128 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
+    val floor : t:Types.ty -> x:Typed.([< T.any ] t) -> Typed.([> T.any ] t) ret
 
     (** {@markdown[
-        Returns the largest integer less than or equal to an `f16`.
+        Returns `a * b + c` without rounding the intermediate result.
 
-         The stabilized version of this intrinsic is
-         [`f16::floor`](../../std/primitive.f16.html#method.floor)
+         The stabilized versions of this intrinsic are available on the float primitives via the
+         `mul_add` method. For example,
+         [`f32::mul_add`](../../std/primitive.f32.html#method.mul_add).
         ]} *)
-    val floorf16 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the largest integer less than or equal to an `f32`.
-
-         The stabilized version of this intrinsic is
-         [`f32::floor`](../../std/primitive.f32.html#method.floor)
-        ]} *)
-    val floorf32 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the largest integer less than or equal to an `f64`.
-
-         The stabilized version of this intrinsic is
-         [`f64::floor`](../../std/primitive.f64.html#method.floor)
-        ]} *)
-    val floorf64 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns `a * b + c` without rounding the intermediate result for `f128` values.
-
-         The stabilized version of this intrinsic is
-         [`f128::mul_add`](../../std/primitive.f128.html#method.mul_add)
-        ]} *)
-    val fmaf128 :
-      a:Typed.([< T.sfloat ] t) ->
-      b:Typed.([< T.sfloat ] t) ->
-      c:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns `a * b + c` without rounding the intermediate result for `f16` values.
-
-         The stabilized version of this intrinsic is
-         [`f16::mul_add`](../../std/primitive.f16.html#method.mul_add)
-        ]} *)
-    val fmaf16 :
-      a:Typed.([< T.sfloat ] t) ->
-      b:Typed.([< T.sfloat ] t) ->
-      c:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns `a * b + c` without rounding the intermediate result for `f32` values.
-
-         The stabilized version of this intrinsic is
-         [`f32::mul_add`](../../std/primitive.f32.html#method.mul_add)
-        ]} *)
-    val fmaf32 :
-      a:Typed.([< T.sfloat ] t) ->
-      b:Typed.([< T.sfloat ] t) ->
-      c:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns `a * b + c` without rounding the intermediate result for `f64` values.
-
-         The stabilized version of this intrinsic is
-         [`f64::mul_add`](../../std/primitive.f64.html#method.mul_add)
-        ]} *)
-    val fmaf64 :
-      a:Typed.([< T.sfloat ] t) ->
-      b:Typed.([< T.sfloat ] t) ->
-      c:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
+    val fma :
+      t:Types.ty ->
+      a:Typed.([< T.any ] t) ->
+      b:Typed.([< T.any ] t) ->
+      c:Typed.([< T.any ] t) ->
+      Typed.([> T.any ] t) ret
 
     (** {@markdown[
         Float multiplication that allows optimizations based on algebraic rules.
@@ -1235,9 +1308,8 @@ module M (StateM : State.StateM.S) = struct
       Typed.([> T.any ] t) ret
 
     (** {@markdown[
-        Returns `a * b + c` for `f128` values, non-deterministically executing
-         either a fused multiply-add or two operations with rounding of the
-         intermediate result.
+        Returns `a * b + c`, non-deterministically executing either a fused multiply-add or two
+         operations with rounding of the intermediate result.
 
          The operation is fused if the code generator determines that target
          instruction set has support for a fused operation, and that the fused
@@ -1245,66 +1317,17 @@ module M (StateM : State.StateM.S) = struct
          and add instructions. It is unspecified whether or not a fused operation
          is selected, and that may depend on optimization level and context, for
          example.
+
+         The stabilized versions of this intrinsic are available on the float primitives via the
+         `mul_add_relaxed` method. For example,
+         [`f32::mul_add_relaxed`](../../std/primitive.f32.html#method.mul_add_relaxed).
         ]} *)
-    val fmuladdf128 :
-      a:Typed.([< T.sfloat ] t) ->
-      b:Typed.([< T.sfloat ] t) ->
-      c:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns `a * b + c` for `f16` values, non-deterministically executing
-         either a fused multiply-add or two operations with rounding of the
-         intermediate result.
-
-         The operation is fused if the code generator determines that target
-         instruction set has support for a fused operation, and that the fused
-         operation is more efficient than the equivalent, separate pair of mul
-         and add instructions. It is unspecified whether or not a fused operation
-         is selected, and that may depend on optimization level and context, for
-         example.
-        ]} *)
-    val fmuladdf16 :
-      a:Typed.([< T.sfloat ] t) ->
-      b:Typed.([< T.sfloat ] t) ->
-      c:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns `a * b + c` for `f32` values, non-deterministically executing
-         either a fused multiply-add or two operations with rounding of the
-         intermediate result.
-
-         The operation is fused if the code generator determines that target
-         instruction set has support for a fused operation, and that the fused
-         operation is more efficient than the equivalent, separate pair of mul
-         and add instructions. It is unspecified whether or not a fused operation
-         is selected, and that may depend on optimization level and context, for
-         example.
-        ]} *)
-    val fmuladdf32 :
-      a:Typed.([< T.sfloat ] t) ->
-      b:Typed.([< T.sfloat ] t) ->
-      c:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns `a * b + c` for `f64` values, non-deterministically executing
-         either a fused multiply-add or two operations with rounding of the
-         intermediate result.
-
-         The operation is fused if the code generator determines that target
-         instruction set has support for a fused operation, and that the fused
-         operation is more efficient than the equivalent, separate pair of mul
-         and add instructions. It is unspecified whether or not a fused operation
-         is selected, and that may depend on optimization level and context, for
-         example.
-        ]} *)
-    val fmuladdf64 :
-      a:Typed.([< T.sfloat ] t) ->
-      b:Typed.([< T.sfloat ] t) ->
-      c:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
+    val fmuladd :
+      t:Types.ty ->
+      a:Typed.([< T.any ] t) ->
+      b:Typed.([< T.any ] t) ->
+      c:Typed.([< T.any ] t) ->
+      Typed.([> T.any ] t) ret
 
     (** {@markdown[
         Moves a value out of scope without running drop glue.
@@ -1364,6 +1387,22 @@ module M (StateM : State.StateM.S) = struct
       a:Typed.([< T.any ] t) ->
       b:Typed.([< T.any ] t) ->
       Typed.([> T.any ] t) ret
+
+    (** {@markdown[
+        Extracts the unbiased exponent of the input value, ignoring the sign.
+
+         When the input is an infinity, the result is [`i32::MAX`].
+         The intrinsic may not be called on a zero or NaN.
+
+         The public versions of this intrinsic are available on the float primitives via the
+         `ilogb` method. For example, [`f32::ilogb`](../../std/primitive.f32.html#method.ilogb).
+
+         # Safety
+
+         Behavior is undefined when the input is zero or NaN.
+        ]} *)
+    val ilogb :
+      t:Types.ty -> x:Typed.([< T.any ] t) -> Typed.([> T.sint ] t) ret
 
     (** {@markdown[
         Integer `max`imum, signed or unsigned depending on `T`.
@@ -1489,7 +1528,25 @@ module M (StateM : State.StateM.S) = struct
     val log2 : t:Types.ty -> x:Typed.([< T.any ] t) -> Typed.([> T.any ] t) ret
 
     (** {@markdown[
-        Returns the maximum of two `f128` values, ignoring NaN.
+        Returns the maximum of two floating-point values, propagating NaN.
+
+         This behaves like IEEE 754-2019 maximum. In particular:
+         If one of the arguments is NaN, then a NaN is returned using the usual NaN propagation rules.
+         For this operation, -0.0 is considered to be strictly less than +0.0.
+
+         Note that, unlike most intrinsics, this is safe to call;
+         it does not require an `unsafe` block.
+         Therefore, implementations must not require the user to uphold
+         any safety invariants.
+        ]} *)
+    val maximum :
+      t:Types.ty ->
+      x:Typed.([< T.any ] t) ->
+      y:Typed.([< T.any ] t) ->
+      Typed.([> T.any ] t) ret
+
+    (** {@markdown[
+        Returns the maximum of two floating-point values, ignoring NaN.
 
          This behaves like IEEE 754-2019 maximumNumber, *except* that it does not order signed
          zeros deterministically. In particular:
@@ -1502,80 +1559,19 @@ module M (StateM : State.StateM.S) = struct
          Therefore, implementations must not require the user to uphold
          any safety invariants.
 
-         The stabilized version of this intrinsic is [`f128::max`].
+         The stabilized versions of this intrinsic are available on the float primitives via the
+         `max` method. For example, [`f32::max`].
         ]} *)
-    val maximum_number_nsz_f128 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
+    val maximum_number_nsz :
+      t:Types.ty ->
+      x:Typed.([< T.any ] t) ->
+      y:Typed.([< T.any ] t) ->
+      Typed.([> T.any ] t) ret
 
     (** {@markdown[
-        Returns the maximum of two `f16` values, ignoring NaN.
+        Returns the minimum of two floating-point values, propagating NaN.
 
-         This behaves like IEEE 754-2019 maximumNumber, *except* that it does not order signed
-         zeros deterministically. In particular:
-         If one of the arguments is NaN (quiet or signaling), then the other argument is returned. If
-         both arguments are NaN, returns NaN. If the inputs compare equal (such as for the case of `+0.0`
-         and `-0.0`), either input may be returned non-deterministically.
-
-         Note that, unlike most intrinsics, this is safe to call;
-         it does not require an `unsafe` block.
-         Therefore, implementations must not require the user to uphold
-         any safety invariants.
-
-         The stabilized version of this intrinsic is [`f16::max`].
-        ]} *)
-    val maximum_number_nsz_f16 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the maximum of two `f32` values, ignoring NaN.
-
-         This behaves like IEEE 754-2019 maximumNumber, *except* that it does not order signed
-         zeros deterministically. In particular:
-         If one of the arguments is NaN (quiet or signaling), then the other argument is returned. If
-         both arguments are NaN, returns NaN. If the inputs compare equal (such as for the case of `+0.0`
-         and `-0.0`), either input may be returned non-deterministically.
-
-         Note that, unlike most intrinsics, this is safe to call;
-         it does not require an `unsafe` block.
-         Therefore, implementations must not require the user to uphold
-         any safety invariants.
-
-         The stabilized version of this intrinsic is [`f32::max`].
-        ]} *)
-    val maximum_number_nsz_f32 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the maximum of two `f64` values, ignoring NaN.
-
-         This behaves like IEEE 754-2019 maximumNumber, *except* that it does not order signed
-         zeros deterministically. In particular:
-         If one of the arguments is NaN (quiet or signaling), then the other argument is returned. If
-         both arguments are NaN, returns NaN. If the inputs compare equal (such as for the case of `+0.0`
-         and `-0.0`), either input may be returned non-deterministically.
-
-         Note that, unlike most intrinsics, this is safe to call;
-         it does not require an `unsafe` block.
-         Therefore, implementations must not require the user to uphold
-         any safety invariants.
-
-         The stabilized version of this intrinsic is [`f64::max`].
-        ]} *)
-    val maximum_number_nsz_f64 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the maximum of two `f128` values, propagating NaN.
-
-         This behaves like IEEE 754-2019 maximum. In particular:
+         This behaves like IEEE 754-2019 minimum. In particular:
          If one of the arguments is NaN, then a NaN is returned using the usual NaN propagation rules.
          For this operation, -0.0 is considered to be strictly less than +0.0.
 
@@ -1584,64 +1580,14 @@ module M (StateM : State.StateM.S) = struct
          Therefore, implementations must not require the user to uphold
          any safety invariants.
         ]} *)
-    val maximumf128 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
+    val minimum :
+      t:Types.ty ->
+      x:Typed.([< T.any ] t) ->
+      y:Typed.([< T.any ] t) ->
+      Typed.([> T.any ] t) ret
 
     (** {@markdown[
-        Returns the maximum of two `f16` values, propagating NaN.
-
-         This behaves like IEEE 754-2019 maximum. In particular:
-         If one of the arguments is NaN, then a NaN is returned using the usual NaN propagation rules.
-         For this operation, -0.0 is considered to be strictly less than +0.0.
-
-         Note that, unlike most intrinsics, this is safe to call;
-         it does not require an `unsafe` block.
-         Therefore, implementations must not require the user to uphold
-         any safety invariants.
-        ]} *)
-    val maximumf16 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the maximum of two `f32` values, propagating NaN.
-
-         This behaves like IEEE 754-2019 maximum. In particular:
-         If one of the arguments is NaN, then a NaN is returned using the usual NaN propagation rules.
-         For this operation, -0.0 is considered to be strictly less than +0.0.
-
-         Note that, unlike most intrinsics, this is safe to call;
-         it does not require an `unsafe` block.
-         Therefore, implementations must not require the user to uphold
-         any safety invariants.
-        ]} *)
-    val maximumf32 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the maximum of two `f64` values, propagating NaN.
-
-         This behaves like IEEE 754-2019 maximum. In particular:
-         If one of the arguments is NaN, then a NaN is returned using the usual NaN propagation rules.
-         For this operation, -0.0 is considered to be strictly less than +0.0.
-
-         Note that, unlike most intrinsics, this is safe to call;
-         it does not require an `unsafe` block.
-         Therefore, implementations must not require the user to uphold
-         any safety invariants.
-        ]} *)
-    val maximumf64 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the minimum of two `f128` values, ignoring NaN.
+        Returns the minimum of two floating-point values, ignoring NaN.
 
          This behaves like IEEE 754-2019 minimumNumber, *except* that it does not order signed
          zeros deterministically. In particular:
@@ -1654,143 +1600,14 @@ module M (StateM : State.StateM.S) = struct
          Therefore, implementations must not require the user to uphold
          any safety invariants.
 
-         The stabilized version of this intrinsic is [`f128::min`].
+         The stabilized versions of this intrinsic are available on the float primitives via the
+         `min` method. For example, [`f32::min`].
         ]} *)
-    val minimum_number_nsz_f128 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the minimum of two `f16` values, ignoring NaN.
-
-         This behaves like IEEE 754-2019 minimumNumber, *except* that it does not order signed
-         zeros deterministically. In particular:
-         If one of the arguments is NaN (quiet or signaling), then the other argument is returned. If
-         both arguments are NaN, returns NaN. If the inputs compare equal (such as for the case of `+0.0`
-         and `-0.0`), either input may be returned non-deterministically.
-
-         Note that, unlike most intrinsics, this is safe to call;
-         it does not require an `unsafe` block.
-         Therefore, implementations must not require the user to uphold
-         any safety invariants.
-
-         The stabilized version of this intrinsic is [`f16::min`].
-        ]} *)
-    val minimum_number_nsz_f16 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the minimum of two `f32` values, ignoring NaN.
-
-         This behaves like IEEE 754-2019 minimumNumber, *except* that it does not order signed
-         zeros deterministically. In particular:
-         If one of the arguments is NaN (quiet or signaling), then the other argument is returned. If
-         both arguments are NaN, returns NaN. If the inputs compare equal (such as for the case of `+0.0`
-         and `-0.0`), either input may be returned non-deterministically.
-
-         Note that, unlike most intrinsics, this is safe to call;
-         it does not require an `unsafe` block.
-         Therefore, implementations must not require the user to uphold
-         any safety invariants.
-
-         The stabilized version of this intrinsic is [`f32::min`].
-        ]} *)
-    val minimum_number_nsz_f32 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the minimum of two `f64` values, ignoring NaN.
-
-         This behaves like IEEE 754-2019 minimumNumber, *except* that it does not order signed
-         zeros deterministically. In particular:
-         If one of the arguments is NaN (quiet or signaling), then the other argument is returned. If
-         both arguments are NaN, returns NaN. If the inputs compare equal (such as for the case of `+0.0`
-         and `-0.0`), either input may be returned non-deterministically.
-
-         Note that, unlike most intrinsics, this is safe to call;
-         it does not require an `unsafe` block.
-         Therefore, implementations must not require the user to uphold
-         any safety invariants.
-
-         The stabilized version of this intrinsic is [`f64::min`].
-        ]} *)
-    val minimum_number_nsz_f64 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the minimum of two `f128` values, propagating NaN.
-
-         This behaves like IEEE 754-2019 minimum. In particular:
-         If one of the arguments is NaN, then a NaN is returned using the usual NaN propagation rules.
-         For this operation, -0.0 is considered to be strictly less than +0.0.
-
-         Note that, unlike most intrinsics, this is safe to call;
-         it does not require an `unsafe` block.
-         Therefore, implementations must not require the user to uphold
-         any safety invariants.
-        ]} *)
-    val minimumf128 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the minimum of two `f16` values, propagating NaN.
-
-         This behaves like IEEE 754-2019 minimum. In particular:
-         If one of the arguments is NaN, then a NaN is returned using the usual NaN propagation rules.
-         For this operation, -0.0 is considered to be strictly less than +0.0.
-
-         Note that, unlike most intrinsics, this is safe to call;
-         it does not require an `unsafe` block.
-         Therefore, implementations must not require the user to uphold
-         any safety invariants.
-        ]} *)
-    val minimumf16 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the minimum of two `f32` values, propagating NaN.
-
-         This behaves like IEEE 754-2019 minimum. In particular:
-         If one of the arguments is NaN, then a NaN is returned using the usual NaN propagation rules.
-         For this operation, -0.0 is considered to be strictly less than +0.0.
-
-         Note that, unlike most intrinsics, this is safe to call;
-         it does not require an `unsafe` block.
-         Therefore, implementations must not require the user to uphold
-         any safety invariants.
-        ]} *)
-    val minimumf32 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the minimum of two `f64` values, propagating NaN.
-
-         This behaves like IEEE 754-2019 minimum. In particular:
-         If one of the arguments is NaN, then a NaN is returned using the usual NaN propagation rules.
-         For this operation, -0.0 is considered to be strictly less than +0.0.
-
-         Note that, unlike most intrinsics, this is safe to call;
-         it does not require an `unsafe` block.
-         Therefore, implementations must not require the user to uphold
-         any safety invariants.
-        ]} *)
-    val minimumf64 :
-      x:Typed.([< T.sfloat ] t) ->
-      y:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
+    val minimum_number_nsz :
+      t:Types.ty ->
+      x:Typed.([< T.any ] t) ->
+      y:Typed.([< T.any ] t) ->
+      Typed.([> T.any ] t) ret
 
     (** {@markdown[
         Performs checked integer multiplication
@@ -1826,11 +1643,6 @@ module M (StateM : State.StateM.S) = struct
          The stabilized version of this intrinsic is [`mem::needs_drop`](crate::mem::needs_drop).
         ]} *)
     val needs_drop : t:Types.ty -> Typed.([> T.sbool ] t) ret
-
-    (** {@markdown[
-        Checks whether this type is non-exhaustive.
-        ]} *)
-    val non_exhaustive : id:Typed.([< T.tuple ] t) -> Typed.([> T.sbool ] t) ret
 
     (** {@markdown[
         Emits a `nontemporal` store, which gives a hint to the CPU that the data should not be held
@@ -1974,92 +1786,28 @@ module M (StateM : State.StateM.S) = struct
     val overflow_checks : unit -> Typed.([> T.sbool ] t) ret
 
     (** {@markdown[
-        Raises an `f128` to an `f128` power.
+        Raises a floating-point value to a power of the same type.
 
-         The stabilized version of this intrinsic is
-         [`f128::powf`](../../std/primitive.f128.html#method.powf)
+         The stabilized versions of this intrinsic are available on the float primitives via the
+         `powf` method. For example, [`f32::powf`](../../std/primitive.f32.html#method.powf).
         ]} *)
-    val powf128 :
-      a:Typed.([< T.sfloat ] t) ->
-      x:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
+    val powf :
+      t:Types.ty ->
+      a:Typed.([< T.any ] t) ->
+      x:Typed.([< T.any ] t) ->
+      Typed.([> T.any ] t) ret
 
     (** {@markdown[
-        Raises an `f16` to an `f16` power.
+        Raises a floating-point value to an integer power.
 
-         The stabilized version of this intrinsic is
-         [`f16::powf`](../../std/primitive.f16.html#method.powf)
+         The stabilized versions of this intrinsic are available on the float primitives via the
+         `powi` method. For example, [`f32::powi`](../../std/primitive.f32.html#method.powi).
         ]} *)
-    val powf16 :
-      a:Typed.([< T.sfloat ] t) ->
-      x:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Raises an `f32` to an `f32` power.
-
-         The stabilized version of this intrinsic is
-         [`f32::powf`](../../std/primitive.f32.html#method.powf)
-        ]} *)
-    val powf32 :
-      a:Typed.([< T.sfloat ] t) ->
-      x:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Raises an `f64` to an `f64` power.
-
-         The stabilized version of this intrinsic is
-         [`f64::powf`](../../std/primitive.f64.html#method.powf)
-        ]} *)
-    val powf64 :
-      a:Typed.([< T.sfloat ] t) ->
-      x:Typed.([< T.sfloat ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Raises an `f128` to an integer power.
-
-         The stabilized version of this intrinsic is
-         [`f128::powi`](../../std/primitive.f128.html#method.powi)
-        ]} *)
-    val powif128 :
-      a:Typed.([< T.sfloat ] t) ->
+    val powi :
+      t:Types.ty ->
+      a:Typed.([< T.any ] t) ->
       x:Typed.([< T.sint ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Raises an `f16` to an integer power.
-
-         The stabilized version of this intrinsic is
-         [`f16::powi`](../../std/primitive.f16.html#method.powi)
-        ]} *)
-    val powif16 :
-      a:Typed.([< T.sfloat ] t) ->
-      x:Typed.([< T.sint ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Raises an `f32` to an integer power.
-
-         The stabilized version of this intrinsic is
-         [`f32::powi`](../../std/primitive.f32.html#method.powi)
-        ]} *)
-    val powif32 :
-      a:Typed.([< T.sfloat ] t) ->
-      x:Typed.([< T.sint ] t) ->
-      Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Raises an `f64` to an integer power.
-
-         The stabilized version of this intrinsic is
-         [`f64::powi`](../../std/primitive.f64.html#method.powi)
-        ]} *)
-    val powif64 :
-      a:Typed.([< T.sfloat ] t) ->
-      x:Typed.([< T.sint ] t) ->
-      Typed.([> T.sfloat ] t) ret
+      Typed.([> T.any ] t) ret
 
     (** {@markdown[
         The `prefetch` intrinsic is a hint to the code generator to insert a prefetch instruction
@@ -2229,6 +1977,13 @@ module M (StateM : State.StateM.S) = struct
       t:Types.ty -> ptr:Typed.([< T.sptr_f ] t) -> Typed.([> T.any ] t) ret
 
     (** {@markdown[
+        Executes a breakpoint trap, for inspection by a debugger. This is allowed to resume.
+
+         The public version of this intrinsic is [`core::process::resumable_breakpoint`].
+        ]} *)
+    val resumable_breakpoint : unit -> unit ret
+
+    (** {@markdown[
         Returns the return address of the caller function (after inlining) in a best-effort manner or a null pointer if it is not supported on the current backend.
          Returning an accurate value is a quality-of-implementation concern, but no hard guarantees are
          made about the return value: formally, the intrinsic non-deterministically returns
@@ -2276,76 +2031,24 @@ module M (StateM : State.StateM.S) = struct
       Typed.([> T.any ] t) ret
 
     (** {@markdown[
-        Returns the nearest integer to an `f128`. Rounds half-way cases to the number with an even
-         least significant digit.
+        Returns the nearest integer to a floating-point value. Rounds half-way cases away from
+         zero.
 
-         The stabilized version of this intrinsic is
-         [`f128::round_ties_even`](../../std/primitive.f128.html#method.round_ties_even)
+         The stabilized versions of this intrinsic are available on the float primitives via the
+         `round` method. For example, [`f32::round`](../../std/primitive.f32.html#method.round).
         ]} *)
-    val round_ties_even_f128 :
-      x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
+    val round : t:Types.ty -> x:Typed.([< T.any ] t) -> Typed.([> T.any ] t) ret
 
     (** {@markdown[
-        Returns the nearest integer to an `f16`. Rounds half-way cases to the number with an even
-         least significant digit.
+        Returns the nearest integer to a floating-point value. Rounds half-way cases to the number
+         with an even least significant digit.
 
-         The stabilized version of this intrinsic is
-         [`f16::round_ties_even`](../../std/primitive.f16.html#method.round_ties_even)
+         The stabilized versions of this intrinsic are available on the float primitives via the
+         `round_ties_even` method. For example,
+         [`f32::round_ties_even`](../../std/primitive.f32.html#method.round_ties_even).
         ]} *)
-    val round_ties_even_f16 :
-      x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the nearest integer to an `f32`. Rounds half-way cases to the number with an even
-         least significant digit.
-
-         The stabilized version of this intrinsic is
-         [`f32::round_ties_even`](../../std/primitive.f32.html#method.round_ties_even)
-        ]} *)
-    val round_ties_even_f32 :
-      x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the nearest integer to an `f64`. Rounds half-way cases to the number with an even
-         least significant digit.
-
-         The stabilized version of this intrinsic is
-         [`f64::round_ties_even`](../../std/primitive.f64.html#method.round_ties_even)
-        ]} *)
-    val round_ties_even_f64 :
-      x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the nearest integer to an `f128`. Rounds half-way cases away from zero.
-
-         The stabilized version of this intrinsic is
-         [`f128::round`](../../std/primitive.f128.html#method.round)
-        ]} *)
-    val roundf128 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the nearest integer to an `f16`. Rounds half-way cases away from zero.
-
-         The stabilized version of this intrinsic is
-         [`f16::round`](../../std/primitive.f16.html#method.round)
-        ]} *)
-    val roundf16 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the nearest integer to an `f32`. Rounds half-way cases away from zero.
-
-         The stabilized version of this intrinsic is
-         [`f32::round`](../../std/primitive.f32.html#method.round)
-        ]} *)
-    val roundf32 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the nearest integer to an `f64`. Rounds half-way cases away from zero.
-
-         The stabilized version of this intrinsic is
-         [`f64::round`](../../std/primitive.f64.html#method.round)
-        ]} *)
-    val roundf64 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
+    val round_ties_even :
+      t:Types.ty -> x:Typed.([< T.any ] t) -> Typed.([> T.any ] t) ret
 
     (** {@markdown[
         Magic intrinsic that derives its meaning from attributes
@@ -2395,6 +2098,18 @@ module M (StateM : State.StateM.S) = struct
       t:Types.ty ->
       a:Typed.([< T.any ] t) ->
       b:Typed.([< T.any ] t) ->
+      Typed.([> T.any ] t) ret
+
+    (** {@markdown[
+        Calculates `x * 2.0^exp` efficiently.
+
+         The public versions of this intrinsic are available on the float primitives via the
+         `scalbn` method. For example, [`f32::scalbn`](../../std/primitive.f32.html#method.scalbn).
+        ]} *)
+    val scalbn :
+      t:Types.ty ->
+      x:Typed.([< T.any ] t) ->
+      exp:Typed.([< T.sint ] t) ->
       Typed.([> T.any ] t) ret
 
     (** {@markdown[
@@ -3535,13 +3250,6 @@ module M (StateM : State.StateM.S) = struct
     val size_of : t:Types.ty -> Typed.([> T.sint ] t) ret
 
     (** {@markdown[
-        Gets the size of the type represented by this `TypeId`.
-
-         The more user-friendly version of this intrinsic is [`core::any::TypeId::size`].
-        ]} *)
-    val size_of_type_id : id:Typed.([< T.tuple ] t) -> Typed.([> T.enum ] t) ret
-
-    (** {@markdown[
         The size of the referenced value in bytes.
 
          The stabilized version of this intrinsic is [`core::mem::size_of_val`].
@@ -3579,36 +3287,12 @@ module M (StateM : State.StateM.S) = struct
       Typed.([> T.any ] t) ret
 
     (** {@markdown[
-        Returns the square root of an `f128`
+        Returns the square root of a floating-point value.
 
-         The stabilized version of this intrinsic is
-         [`f128::sqrt`](../../std/primitive.f128.html#method.sqrt)
+         The stabilized versions of this intrinsic are available on the float primitives via the
+         `sqrt` method. For example, [`f32::sqrt`](../../std/primitive.f32.html#method.sqrt).
         ]} *)
-    val sqrtf128 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the square root of an `f16`
-
-         The stabilized version of this intrinsic is
-         [`f16::sqrt`](../../std/primitive.f16.html#method.sqrt)
-        ]} *)
-    val sqrtf16 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the square root of an `f32`
-
-         The stabilized version of this intrinsic is
-         [`f32::sqrt`](../../std/primitive.f32.html#method.sqrt)
-        ]} *)
-    val sqrtf32 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the square root of an `f64`
-
-         The stabilized version of this intrinsic is
-         [`f64::sqrt`](../../std/primitive.f64.html#method.sqrt)
-        ]} *)
-    val sqrtf64 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
+    val sqrt : t:Types.ty -> x:Typed.([< T.any ] t) -> Typed.([> T.any ] t) ret
 
     (** {@markdown[
         Performs checked integer subtraction
@@ -4043,36 +3727,26 @@ module M (StateM : State.StateM.S) = struct
       Typed.([> T.any ] t) ret
 
     (** {@markdown[
-        Returns the integer part of an `f128`.
+        Returns the integer part of a floating-point value.
 
-         The stabilized version of this intrinsic is
-         [`f128::trunc`](../../std/primitive.f128.html#method.trunc)
+         The stabilized versions of this intrinsic are available on the float primitives via the
+         `trunc` method. For example, [`f32::trunc`](../../std/primitive.f32.html#method.trunc).
         ]} *)
-    val truncf128 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
+    val trunc : t:Types.ty -> x:Typed.([< T.any ] t) -> Typed.([> T.any ] t) ret
 
     (** {@markdown[
-        Returns the integer part of an `f16`.
+        Gets an identifier which is globally unique to the specified type. This
+         function will return the same value for a type regardless of whichever
+         crate it is invoked in.
 
-         The stabilized version of this intrinsic is
-         [`f16::trunc`](../../std/primitive.f16.html#method.trunc)
+         Note that, unlike most intrinsics, this can only be called at compile-time
+         as backends do not have an implementation for it. The only caller (its
+         stable counterpart) wraps this intrinsic call in a `const` block so that
+         backends only see an evaluated constant.
+
+         The stabilized version of this intrinsic is [`core::any::TypeId::of`].
         ]} *)
-    val truncf16 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the integer part of an `f32`.
-
-         The stabilized version of this intrinsic is
-         [`f32::trunc`](../../std/primitive.f32.html#method.trunc)
-        ]} *)
-    val truncf32 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
-
-    (** {@markdown[
-        Returns the integer part of an `f64`.
-
-         The stabilized version of this intrinsic is
-         [`f64::trunc`](../../std/primitive.f64.html#method.trunc)
-        ]} *)
-    val truncf64 : x:Typed.([< T.sfloat ] t) -> Typed.([> T.sfloat ] t) ret
+    val type_id : t:Types.ty -> Typed.([> T.tuple ] t) ret
 
     (** {@markdown[
         Gets the length of the array represented by this `TypeId`.
@@ -4081,6 +3755,23 @@ module M (StateM : State.StateM.S) = struct
         ]} *)
     val type_id_array_len :
       id:Typed.([< T.tuple ] t) -> Typed.([> T.sint ] t) ret
+
+    (** {@markdown[
+        Returns the raw documentation attributes given a `TypeId` which represents a structure, enumeration, union or `FieldId`.
+
+         The more user-friendly version of this intrinsic is [`core::any::TypeId::docs`].
+        ]} *)
+    val type_id_docs :
+      type_id:Typed.([< T.tuple ] t) -> Typed.([> T.sptr_f ] t) ret
+
+    (** {@markdown[
+        Given a `TypeId` that represents a dyn trait returns an [`core::mem::type_info::DynTrait`]. When called on
+         something else this returns `None`.
+
+         The more user-friendly version of this intrinsic is [`core::any::TypeId::dyn_trait`].
+        ]} *)
+    val type_id_dyn_trait :
+      type_id:Typed.([< T.tuple ] t) -> Typed.([> T.enum ] t) ret
 
     (** {@markdown[
         Gets the type of each element of the array or slice represented by this `TypeId`.
@@ -4150,6 +3841,12 @@ module M (StateM : State.StateM.S) = struct
       id:Typed.([< T.tuple ] t) -> Typed.([> T.sbool ] t) ret
 
     (** {@markdown[
+        Checks whether this type is non-exhaustive.
+        ]} *)
+    val type_id_non_exhaustive :
+      id:Typed.([< T.tuple ] t) -> Typed.([> T.sbool ] t) ret
+
+    (** {@markdown[
         Given a `TypeId` that represents a pointer returns whether that pointer is mutable.
          When called on anything else this returns `false`.
 
@@ -4166,6 +3863,76 @@ module M (StateM : State.StateM.S) = struct
         ]} *)
     val type_id_points_to :
       id:Typed.([< T.tuple ] t) -> Typed.([> T.enum ] t) ret
+
+    (** {@markdown[
+        Returns the reflection attributes given a `TypeId` which represents a structure, enumeration, union or `FieldId`.
+
+         The more user-friendly version of this intrinsic is [`core::any::TypeId::reflected_attrs`].
+        ]} *)
+    val type_id_reflected_attrs :
+      type_id:Typed.([< T.tuple ] t) -> Typed.([> T.sptr_f ] t) ret
+
+    (** {@markdown[
+        Gets the size of the type represented by this `TypeId`.
+
+         The more user-friendly version of this intrinsic is [`core::any::TypeId::size`].
+        ]} *)
+    val type_id_size_of : id:Typed.([< T.tuple ] t) -> Typed.([> T.enum ] t) ret
+
+    (** {@markdown[
+        Compute the type information of a concrete type.
+         It can only be called at compile time, the backends do
+         not implement it.
+        ]} *)
+    val type_id_type_of : id:Typed.([< T.tuple ] t) -> Typed.([> T.enum ] t) ret
+
+    (** {@markdown[
+        Gets the raw documentation attributes of the variant represented by the base `TypeId` and variant_idx.
+
+         The more user-friendly version of this intrinsic is [`core::mem::type_info::VariantId::docs`].
+
+         [`TypeId`]: crate::any::TypeId
+        ]} *)
+    val type_id_variant_docs :
+      base:Typed.([< T.tuple ] t) ->
+      variant_index:Typed.([< T.sint ] t) ->
+      Typed.([> T.sptr_f ] t) ret
+
+    (** {@markdown[
+        Gets the name of the variant represented by the base `TypeId` and variant_idx.
+
+         The more user-friendly version of this intrinsic is [`core::mem::type_info::VariantId::name`].
+
+         [`TypeId`]: crate::any::TypeId
+        ]} *)
+    val type_id_variant_name :
+      base:Typed.([< T.tuple ] t) ->
+      variant_index:Typed.([< T.sint ] t) ->
+      Typed.([> T.sptr_f ] t) ret
+
+    (** {@markdown[
+        Returns true when the variant represented by the base `TypeId` and variant_idx is non
+         exhaustive.
+
+         The more user-friendly version of this intrinsic is
+         [`core::mem::type_info::VariantId::non_exhaustive`].
+
+         [`TypeId`]: crate::any::TypeId
+        ]} *)
+    val type_id_variant_non_exhaustive :
+      base:Typed.([< T.tuple ] t) ->
+      variant:Typed.([< T.sint ] t) ->
+      Typed.([> T.sbool ] t) ret
+
+    (** {@markdown[
+        Returns the reflection attributes given a the variant represented by the base `TypeId` and variant_idx.
+
+         The more user-friendly version of this intrinsic is [`core::mem::type_info::VariantId::reflected_attrs`].
+        ]} *)
+    val type_id_variant_reflected_attrs :
+      base:Typed.([< T.tuple ] t) ->
+      variant_index:Typed.([< T.sint ] t) ->
+      Typed.([> T.sptr_f ] t) ret
 
     (** {@markdown[
         Gets the number of variants of the type represented by this `TypeId`.
@@ -4196,13 +3963,6 @@ module M (StateM : State.StateM.S) = struct
          The stabilized version of this intrinsic is [`core::any::type_name`].
         ]} *)
     val type_name : t:Types.ty -> Typed.([> T.sptr_f ] t) ret
-
-    (** {@markdown[
-        Compute the type information of a concrete type.
-         It can only be called at compile time, the backends do
-         not implement it.
-        ]} *)
-    val type_of : id:Typed.([< T.tuple ] t) -> Typed.([> T.tuple ] t) ret
 
     (** {@markdown[
         Non-overlapping *typed* swap of a single value.
@@ -4260,6 +4020,10 @@ module M (StateM : State.StateM.S) = struct
          The pointer is not required to be aligned.
 
          This intrinsic does not have a stable counterpart.
+
+         # Safety
+         See [`crate::ptr::read_volatile`] for safety conditions,
+         but note that `src` does not need to be aligned.
         ]} *)
     val unaligned_volatile_load :
       t:Types.ty -> src:Typed.([< T.sptr_f ] t) -> Typed.([> T.any ] t) ret
@@ -4269,6 +4033,10 @@ module M (StateM : State.StateM.S) = struct
          The pointer is not required to be aligned.
 
          This intrinsic does not have a stable counterpart.
+
+         # Safety
+         See [`crate::ptr::write_volatile`] for safety conditions,
+         but note that `dst` does not need to be aligned.
         ]} *)
     val unaligned_volatile_store :
       t:Types.ty ->
@@ -4488,39 +4256,13 @@ module M (StateM : State.StateM.S) = struct
     val variant_count : t:Types.ty -> Typed.([> T.sint ] t) ret
 
     (** {@markdown[
-        Gets the name of the variant represented by the base `TypeId` and variant_idx.
-
-         The more user-friendly version of this intrinsic is [`core::mem::type_info::VariantId::name`].
-
-         [`TypeId`]: crate::any::TypeId
-        ]} *)
-    val variant_name :
-      base:Typed.([< T.tuple ] t) ->
-      variant_index:Typed.([< T.sint ] t) ->
-      Typed.([> T.sptr_f ] t) ret
-
-    (** {@markdown[
-        Returns true when the variant represented by the base `TypeId` and variant_idx is non
-         exhaustive.
-
-         The more user-friendly version of this intrinsic is
-         [`core::mem::type_info::VariantId::non_exhaustive`].
-
-         [`TypeId`]: crate::any::TypeId
-        ]} *)
-    val variant_non_exhaustive :
-      base:Typed.([< T.tuple ] t) ->
-      variant:Typed.([< T.sint ] t) ->
-      Typed.([> T.sbool ] t) ret
-
-    (** {@markdown[
         Equivalent to the appropriate `llvm.memmove.p0i8.0i8.*` intrinsic, with
          a size of `count * size_of::<T>()` and an alignment of `align_of::<T>()`.
 
          The volatile parameter is set to `true`, so it will not be optimized out
          unless size is equal to zero.
 
-         This intrinsic does not have a stable counterpart.
+         This intrinsic does not have a public counterpart.
         ]} *)
     val volatile_copy_memory :
       t:Types.ty ->
@@ -4533,14 +4275,7 @@ module M (StateM : State.StateM.S) = struct
         Equivalent to the appropriate `llvm.memcpy.p0i8.0i8.*` intrinsic, with
          a size of `count` * `size_of::<T>()` and an alignment of `align_of::<T>()`.
 
-         This intrinsic does not have a stable counterpart.
-         # Safety
-
-         The safety requirements are consistent with [`copy_nonoverlapping`]
-         while the read and write behaviors are volatile,
-         which means it will not be optimized out unless `_count` or `size_of::<T>()` is equal to zero.
-
-         [`copy_nonoverlapping`]: ptr::copy_nonoverlapping
+         This intrinsic does not have a public counterpart.
         ]} *)
     val volatile_copy_nonoverlapping_memory :
       t:Types.ty ->
@@ -4553,6 +4288,10 @@ module M (StateM : State.StateM.S) = struct
         Performs a volatile load from the `src` pointer.
 
          The stabilized version of this intrinsic is [`core::ptr::read_volatile`].
+
+         # Safety
+
+         See [`crate::ptr::read_volatile`] for safety conditions.
         ]} *)
     val volatile_load :
       t:Types.ty -> src:Typed.([< T.sptr_f ] t) -> Typed.([> T.any ] t) ret
@@ -4561,13 +4300,7 @@ module M (StateM : State.StateM.S) = struct
         Equivalent to the appropriate `llvm.memset.p0i8.*` intrinsic, with a
          size of `count * size_of::<T>()` and an alignment of `align_of::<T>()`.
 
-         This intrinsic does not have a stable counterpart.
-         # Safety
-
-         The safety requirements are consistent with [`write_bytes`] while the write behavior is volatile,
-         which means it will not be optimized out unless `_count` or `size_of::<T>()` is equal to zero.
-
-         [`write_bytes`]: ptr::write_bytes
+         This intrinsic does not have a public counterpart.
         ]} *)
     val volatile_set_memory :
       t:Types.ty ->
@@ -4580,6 +4313,10 @@ module M (StateM : State.StateM.S) = struct
         Performs a volatile store to the `dst` pointer.
 
          The stabilized version of this intrinsic is [`core::ptr::write_volatile`].
+
+         # Safety
+
+         See [`crate::ptr::write_volatile`] for safety conditions.
         ]} *)
     val volatile_store :
       t:Types.ty ->

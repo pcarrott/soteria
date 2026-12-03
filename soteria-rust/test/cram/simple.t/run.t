@@ -604,70 +604,36 @@ Test exactly-evaluated float operations, at every precision
   $ soteria-rust exec float_ops.rs --stats stdout
   Compiling... done in <time>
   => Running float_ops::arithmetic...
-  warning: float_ops::arithmetic (<time>): an unsupported feature was reached
-  Intrinsic fma not found, or not called with the right arguments; got:
-  Types: f64
-  Consts: 
-  Args: 2f, 3f,
-  1f
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: float_ops::arithmetic: done in <time>, ran 1 branch
+  PC 1: empty
   
   => Running float_ops::precision...
   note: float_ops::precision: done in <time>, ran 1 branch
   PC 1: empty
   
   => Running float_ops::classification...
-  warning: float_ops::classification (<time>): an unsupported feature was reached
-  Intrinsic copysign not found, or not called with the right arguments; got:
-  Types: f32
-  Consts: 
-  Args: 3f,
-  -2f
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: float_ops::classification: done in <time>, ran 1 branch
+  PC 1: empty
   
   => Running float_ops::min_max...
-  warning: float_ops::min_max (<time>): an unsupported feature was reached
-  Intrinsic maximum_number_nsz not found, or not called with the right arguments; got:
-  Types: f16
-  Consts: 
-  Args: 1f,
-  2f
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: float_ops::min_max: done in <time>, ran 1 branch
+  PC 1: empty
   
   => Running float_ops::signed_zeros...
-  warning: float_ops::signed_zeros (<time>): an unsupported feature was reached
-  Intrinsic copysign not found, or not called with the right arguments; got:
-  Types: f32
-  Consts: 
-  Args: 1f,
-  -0f
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: float_ops::signed_zeros: done in <time>, ran 1 branch
+  PC 1: empty
   
   => Running float_ops::comparisons...
   note: float_ops::comparisons: done in <time>, ran 1 branch
   PC 1: empty
   
   => Running float_ops::rounding...
-  warning: float_ops::rounding (<time>): an unsupported feature was reached
-  Intrinsic ceil not found, or not called with the right arguments; got:
-  Types: f16
-  Consts: 
-  Args: 1.5f
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: float_ops::rounding: done in <time>, ran 1 branch
+  PC 1: empty
   
   => Running float_ops::square_root...
-  warning: float_ops::square_root (<time>): an unsupported feature was reached
-  Intrinsic sqrt not found, or not called with the right arguments; got:
-  Types: f16
-  Consts: 
-  Args: 4f
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: float_ops::square_root: done in <time>, ran 1 branch
+  PC 1: empty
   
   => Running float_ops::bit_patterns...
   note: float_ops::bit_patterns: done in <time>, ran 1 branch
@@ -686,13 +652,14 @@ Test exactly-evaluated float operations, at every precision
   PC 1: empty
   
   => Running float_ops::symbolic...
-  warning: float_ops::symbolic (<time>): an unsupported feature was reached
-  Intrinsic sqrt not found, or not called with the right arguments; got:
-  Types: f32
-  Consts: 
-  Args: V|4|
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: float_ops::symbolic: done in <time>, ran 1 branch
+  PC 1: (1f <. V|1|) /\ (V|1| <. 2f) /\ (2f <. (V|1| +. V|1|)) /\
+        ((V|1| +. V|1|) <. 4f) /\ (0f <. V|2|) /\ fis(NaN)(V|3|) /\
+        !((V|3| <. 0f)) /\ (V|4| <. 0f) /\ fis(NaN)(sqrt.(V|4|)) /\
+        (0f <. V|5|) /\ (V|5| <. 3f) /\
+        (V|5| ==. ((fisneg(V|5|) == fisneg((V|5| rem. 3f))) ? (V|5| rem. 3f) : ((V|5| rem. 3f) +. (fisneg(V|5|) ? -3f : 3f)))) /\
+        (1f <. V|6|) /\ !(fis(Subnormal)(V|6|)) /\ !(fis(NaN)(V|6|)) /\
+        (2f == V|2|) /\ (4f == (V|2| *. V|2|))
   
   => Running float_ops::symbolic_casts...
   note: float_ops::symbolic_casts: done in <time>, ran 1 branch
@@ -710,27 +677,17 @@ Test exactly-evaluated float operations, at every precision
         (V|5| == bv2f[F64](V|6|))
   
   Statistics:
-  • Z3 check-sat calls: 21
-  • branch_on: branches 0.87% of calls (13 of 1486)
+  • Z3 check-sat calls: 27
+  • branch_on: branches 0.72% of calls (16 of 2207)
   • Execution time: <time>
-  
-  • Give up reasons: 
-    - {"desc":"Intrinsic fma not found, or not called with the right arguments; got:\nTypes: f64\nConsts: \nArgs: 2f, 3f,\n1f","tip":null,"issue":null}
-    - {"desc":"Intrinsic copysign not found, or not called with the right arguments; got:\nTypes: f32\nConsts: \nArgs: 3f,\n-2f","tip":null,"issue":null}
-    - {"desc":"Intrinsic maximum_number_nsz not found, or not called with the right arguments; got:\nTypes: f16\nConsts: \nArgs: 1f,\n2f","tip":null,"issue":null}
-    - {"desc":"Intrinsic copysign not found, or not called with the right arguments; got:\nTypes: f32\nConsts: \nArgs: 1f,\n-0f","tip":null,"issue":null}
-    - {"desc":"Intrinsic ceil not found, or not called with the right arguments; got:\nTypes: f16\nConsts: \nArgs: 1.5f","tip":null,"issue":null}
-    - {"desc":"Intrinsic sqrt not found, or not called with the right arguments; got:\nTypes: f16\nConsts: \nArgs: 4f","tip":null,"issue":null}
-    - {"desc":"Intrinsic sqrt not found, or not called with the right arguments; got:\nTypes: f32\nConsts: \nArgs: V|4|","tip":null,"issue":null}
-  • Steps: 296
-  • Function calls: 129
-  • Load accesses: 426 (100% through store)
-  • Allocations: 37
-  • SAT checks: 41 (0 unknowns)
+  • Steps: 567
+  • Function calls: 257
+  • Load accesses: 807 (100% through store)
+  • Allocations: 50
+  • SAT checks: 49 (0 unknowns)
   • SAT solving time: <time> (<%>)
-  • Branches: 27 (0 unexplored)
+  • Branches: 30 (0 unexplored)
   
-  [2]
 
 Test approximation of complex float operations -- warn (default)
   $ soteria-rust exec approx_float.rs

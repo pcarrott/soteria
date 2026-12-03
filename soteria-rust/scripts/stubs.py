@@ -769,6 +769,10 @@ def generate_interface(intrinsics: dict[str, FunDecl]) -> tuple[str, str, str]:
         if "Intrinsic" not in fun["body"]:
             continue
         ocaml_name = name_short(fun["item_meta"]["name"])
+        # An intrinsic may be declared in several modules, e.g. [type_name] in
+        # [core::intrinsics] and [core::intrinsics::reflection]
+        if any(info["ocaml_name"] == ocaml_name for info in intrinsics_info):
+            continue
         info = fun_decl_to_item_info(fun, ocaml_name)
         if info["ocaml_name"] == "catch_unwind":
             info["meta_args"].append(("fun_exec", "fun_exec", ("fun_exec", None)))

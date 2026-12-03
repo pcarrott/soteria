@@ -12,8 +12,8 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
   let[@inline] eval_fun name fun_exec (generics : Charon.Types.generic_args)
       args =
     match (name, generics.types, generics.const_generics, args) with
-    | "abort", [], [], [] ->
-        let+ () = abort () in
+    | "abort_immediate", [], [], [] ->
+        let+ () = abort_immediate () in
         Typed.Adt.unit
     | "add_with_overflow", [ t ], [], [ x; y ] -> add_with_overflow ~t ~x ~y
     | "aggregate_raw_ptr", [ p; d; m ], [], [ data; meta ] ->
@@ -112,18 +112,10 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
         let catch_fn = Typed.cast_ptr_f catch_fn in
         let+ ret = catch_unwind ~fun_exec ~t_data ~try_fn ~data ~catch_fn in
         Typed.BitVec.of_bool ret
-    | "ceilf128", [], [], [ x ] ->
-        let x = Typed.cast_f F128 x in
-        ceilf128 ~x
-    | "ceilf16", [], [], [ x ] ->
-        let x = Typed.cast_f F16 x in
-        ceilf16 ~x
-    | "ceilf32", [], [], [ x ] ->
-        let x = Typed.cast_f F32 x in
-        ceilf32 ~x
-    | "ceilf64", [], [], [ x ] ->
-        let x = Typed.cast_f F64 x in
-        ceilf64 ~x
+    | "ceil", [ t ], [], [ x ] -> ceil ~t ~x
+    | "codeview_annotation", [ t ], [], [] ->
+        let+ () = codeview_annotation ~t in
+        Typed.Adt.unit
     | "cold_path", [], [], [] ->
         let+ () = cold_path () in
         Typed.Adt.unit
@@ -164,22 +156,7 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
         let count = Typed.cast_i Usize count in
         let+ () = copy_nonoverlapping ~t ~src ~dst ~count in
         Typed.Adt.unit
-    | "copysignf128", [], [], [ x; y ] ->
-        let x = Typed.cast_f F128 x in
-        let y = Typed.cast_f F128 y in
-        copysignf128 ~x ~y
-    | "copysignf16", [], [], [ x; y ] ->
-        let x = Typed.cast_f F16 x in
-        let y = Typed.cast_f F16 y in
-        copysignf16 ~x ~y
-    | "copysignf32", [], [], [ x; y ] ->
-        let x = Typed.cast_f F32 x in
-        let y = Typed.cast_f F32 y in
-        copysignf32 ~x ~y
-    | "copysignf64", [], [], [ x; y ] ->
-        let x = Typed.cast_f F64 x in
-        let y = Typed.cast_f F64 y in
-        copysignf64 ~x ~y
+    | "copysign", [ t ], [], [ x; y ] -> copysign ~t ~x ~y
     | "cos", [ t ], [], [ x ] -> cos ~t ~x
     | "ctlz", [ t ], [], [ x ] -> ctlz ~t ~x
     | "ctlz_nonzero", [ t ], [], [ x ] -> ctlz_nonzero ~t ~x
@@ -210,60 +187,11 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
         field_representing_type_offset ~frt_type_id
     | "float_to_int_unchecked", [ float; int ], [], [ value ] ->
         float_to_int_unchecked ~float ~int ~value
-    | "floorf128", [], [], [ x ] ->
-        let x = Typed.cast_f F128 x in
-        floorf128 ~x
-    | "floorf16", [], [], [ x ] ->
-        let x = Typed.cast_f F16 x in
-        floorf16 ~x
-    | "floorf32", [], [], [ x ] ->
-        let x = Typed.cast_f F32 x in
-        floorf32 ~x
-    | "floorf64", [], [], [ x ] ->
-        let x = Typed.cast_f F64 x in
-        floorf64 ~x
-    | "fmaf128", [], [], [ a; b; c ] ->
-        let a = Typed.cast_f F128 a in
-        let b = Typed.cast_f F128 b in
-        let c = Typed.cast_f F128 c in
-        fmaf128 ~a ~b ~c
-    | "fmaf16", [], [], [ a; b; c ] ->
-        let a = Typed.cast_f F16 a in
-        let b = Typed.cast_f F16 b in
-        let c = Typed.cast_f F16 c in
-        fmaf16 ~a ~b ~c
-    | "fmaf32", [], [], [ a; b; c ] ->
-        let a = Typed.cast_f F32 a in
-        let b = Typed.cast_f F32 b in
-        let c = Typed.cast_f F32 c in
-        fmaf32 ~a ~b ~c
-    | "fmaf64", [], [], [ a; b; c ] ->
-        let a = Typed.cast_f F64 a in
-        let b = Typed.cast_f F64 b in
-        let c = Typed.cast_f F64 c in
-        fmaf64 ~a ~b ~c
+    | "floor", [ t ], [], [ x ] -> floor ~t ~x
+    | "fma", [ t ], [], [ a; b; c ] -> fma ~t ~a ~b ~c
     | "fmul_algebraic", [ t ], [], [ a; b ] -> fmul_algebraic ~t ~a ~b
     | "fmul_fast", [ t ], [], [ a; b ] -> fmul_fast ~t ~a ~b
-    | "fmuladdf128", [], [], [ a; b; c ] ->
-        let a = Typed.cast_f F128 a in
-        let b = Typed.cast_f F128 b in
-        let c = Typed.cast_f F128 c in
-        fmuladdf128 ~a ~b ~c
-    | "fmuladdf16", [], [], [ a; b; c ] ->
-        let a = Typed.cast_f F16 a in
-        let b = Typed.cast_f F16 b in
-        let c = Typed.cast_f F16 c in
-        fmuladdf16 ~a ~b ~c
-    | "fmuladdf32", [], [], [ a; b; c ] ->
-        let a = Typed.cast_f F32 a in
-        let b = Typed.cast_f F32 b in
-        let c = Typed.cast_f F32 c in
-        fmuladdf32 ~a ~b ~c
-    | "fmuladdf64", [], [], [ a; b; c ] ->
-        let a = Typed.cast_f F64 a in
-        let b = Typed.cast_f F64 b in
-        let c = Typed.cast_f F64 c in
-        fmuladdf64 ~a ~b ~c
+    | "fmuladd", [ t ], [], [ a; b; c ] -> fmuladd ~t ~a ~b ~c
     | "forget", [ t ], [], [ arg ] ->
         let+ () = forget ~t ~arg in
         Typed.Adt.unit
@@ -271,6 +199,7 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
     | "frem_fast", [ t ], [], [ a; b ] -> frem_fast ~t ~a ~b
     | "fsub_algebraic", [ t ], [], [ a; b ] -> fsub_algebraic ~t ~a ~b
     | "fsub_fast", [ t ], [], [ a; b ] -> fsub_fast ~t ~a ~b
+    | "ilogb", [ t ], [], [ x ] -> ilogb ~t ~x
     | "integer_max", [ t ], [], [ a; b ] -> integer_max ~t ~a ~b
     | "integer_min", [ t ], [], [ a; b ] -> integer_min ~t ~a ~b
     | "is_val_statically_known", [ t ], [], [ arg ] ->
@@ -279,77 +208,13 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
     | "log", [ t ], [], [ x ] -> log ~t ~x
     | "log10", [ t ], [], [ x ] -> log10 ~t ~x
     | "log2", [ t ], [], [ x ] -> log2 ~t ~x
-    | "maximum_number_nsz_f128", [], [], [ x; y ] ->
-        let x = Typed.cast_f F128 x in
-        let y = Typed.cast_f F128 y in
-        maximum_number_nsz_f128 ~x ~y
-    | "maximum_number_nsz_f16", [], [], [ x; y ] ->
-        let x = Typed.cast_f F16 x in
-        let y = Typed.cast_f F16 y in
-        maximum_number_nsz_f16 ~x ~y
-    | "maximum_number_nsz_f32", [], [], [ x; y ] ->
-        let x = Typed.cast_f F32 x in
-        let y = Typed.cast_f F32 y in
-        maximum_number_nsz_f32 ~x ~y
-    | "maximum_number_nsz_f64", [], [], [ x; y ] ->
-        let x = Typed.cast_f F64 x in
-        let y = Typed.cast_f F64 y in
-        maximum_number_nsz_f64 ~x ~y
-    | "maximumf128", [], [], [ x; y ] ->
-        let x = Typed.cast_f F128 x in
-        let y = Typed.cast_f F128 y in
-        maximumf128 ~x ~y
-    | "maximumf16", [], [], [ x; y ] ->
-        let x = Typed.cast_f F16 x in
-        let y = Typed.cast_f F16 y in
-        maximumf16 ~x ~y
-    | "maximumf32", [], [], [ x; y ] ->
-        let x = Typed.cast_f F32 x in
-        let y = Typed.cast_f F32 y in
-        maximumf32 ~x ~y
-    | "maximumf64", [], [], [ x; y ] ->
-        let x = Typed.cast_f F64 x in
-        let y = Typed.cast_f F64 y in
-        maximumf64 ~x ~y
-    | "minimum_number_nsz_f128", [], [], [ x; y ] ->
-        let x = Typed.cast_f F128 x in
-        let y = Typed.cast_f F128 y in
-        minimum_number_nsz_f128 ~x ~y
-    | "minimum_number_nsz_f16", [], [], [ x; y ] ->
-        let x = Typed.cast_f F16 x in
-        let y = Typed.cast_f F16 y in
-        minimum_number_nsz_f16 ~x ~y
-    | "minimum_number_nsz_f32", [], [], [ x; y ] ->
-        let x = Typed.cast_f F32 x in
-        let y = Typed.cast_f F32 y in
-        minimum_number_nsz_f32 ~x ~y
-    | "minimum_number_nsz_f64", [], [], [ x; y ] ->
-        let x = Typed.cast_f F64 x in
-        let y = Typed.cast_f F64 y in
-        minimum_number_nsz_f64 ~x ~y
-    | "minimumf128", [], [], [ x; y ] ->
-        let x = Typed.cast_f F128 x in
-        let y = Typed.cast_f F128 y in
-        minimumf128 ~x ~y
-    | "minimumf16", [], [], [ x; y ] ->
-        let x = Typed.cast_f F16 x in
-        let y = Typed.cast_f F16 y in
-        minimumf16 ~x ~y
-    | "minimumf32", [], [], [ x; y ] ->
-        let x = Typed.cast_f F32 x in
-        let y = Typed.cast_f F32 y in
-        minimumf32 ~x ~y
-    | "minimumf64", [], [], [ x; y ] ->
-        let x = Typed.cast_f F64 x in
-        let y = Typed.cast_f F64 y in
-        minimumf64 ~x ~y
+    | "maximum", [ t ], [], [ x; y ] -> maximum ~t ~x ~y
+    | "maximum_number_nsz", [ t ], [], [ x; y ] -> maximum_number_nsz ~t ~x ~y
+    | "minimum", [ t ], [], [ x; y ] -> minimum ~t ~x ~y
+    | "minimum_number_nsz", [ t ], [], [ x; y ] -> minimum_number_nsz ~t ~x ~y
     | "mul_with_overflow", [ t ], [], [ x; y ] -> mul_with_overflow ~t ~x ~y
     | "needs_drop", [ t ], [], [] ->
         let+ ret = needs_drop ~t in
-        Typed.BitVec.of_bool ret
-    | "non_exhaustive", [], [], [ id ] ->
-        let id = Typed.cast_tuple id in
-        let+ ret = non_exhaustive ~id in
         Typed.BitVec.of_bool ret
     | "nontemporal_store", [ t ], [], [ ptr; val_ ] ->
         let ptr = Typed.cast_ptr_f ptr in
@@ -375,38 +240,10 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
     | "overflow_checks", [], [], [] ->
         let+ ret = overflow_checks () in
         Typed.BitVec.of_bool ret
-    | "powf128", [], [], [ a; x ] ->
-        let a = Typed.cast_f F128 a in
-        let x = Typed.cast_f F128 x in
-        powf128 ~a ~x
-    | "powf16", [], [], [ a; x ] ->
-        let a = Typed.cast_f F16 a in
-        let x = Typed.cast_f F16 x in
-        powf16 ~a ~x
-    | "powf32", [], [], [ a; x ] ->
-        let a = Typed.cast_f F32 a in
-        let x = Typed.cast_f F32 x in
-        powf32 ~a ~x
-    | "powf64", [], [], [ a; x ] ->
-        let a = Typed.cast_f F64 a in
-        let x = Typed.cast_f F64 x in
-        powf64 ~a ~x
-    | "powif128", [], [], [ a; x ] ->
-        let a = Typed.cast_f F128 a in
+    | "powf", [ t ], [], [ a; x ] -> powf ~t ~a ~x
+    | "powi", [ t ], [], [ a; x ] ->
         let x = Typed.cast_i U32 x in
-        powif128 ~a ~x
-    | "powif16", [], [], [ a; x ] ->
-        let a = Typed.cast_f F16 a in
-        let x = Typed.cast_i U32 x in
-        powif16 ~a ~x
-    | "powif32", [], [], [ a; x ] ->
-        let a = Typed.cast_f F32 a in
-        let x = Typed.cast_i U32 x in
-        powif32 ~a ~x
-    | "powif64", [], [], [ a; x ] ->
-        let a = Typed.cast_f F64 a in
-        let x = Typed.cast_i U32 x in
-        powif64 ~a ~x
+        powi ~t ~a ~x
     | "prefetch_read_data", [ t ], [ locality ], [ data ] ->
         let data = Typed.cast_ptr_f data in
         let+ () = prefetch_read_data ~t ~locality ~data in
@@ -450,6 +287,9 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
     | "read_via_copy", [ t ], [], [ ptr ] ->
         let ptr = Typed.cast_ptr_f ptr in
         read_via_copy ~t ~ptr
+    | "resumable_breakpoint", [], [], [] ->
+        let+ () = resumable_breakpoint () in
+        Typed.Adt.unit
     | "return_address", [], [], [] -> return_address ()
     | "rotate_left", [ t ], [], [ x; shift ] ->
         let shift = Typed.cast_i U32 shift in
@@ -457,33 +297,14 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
     | "rotate_right", [ t ], [], [ x; shift ] ->
         let shift = Typed.cast_i U32 shift in
         rotate_right ~t ~x ~shift
-    | "round_ties_even_f128", [], [], [ x ] ->
-        let x = Typed.cast_f F128 x in
-        round_ties_even_f128 ~x
-    | "round_ties_even_f16", [], [], [ x ] ->
-        let x = Typed.cast_f F16 x in
-        round_ties_even_f16 ~x
-    | "round_ties_even_f32", [], [], [ x ] ->
-        let x = Typed.cast_f F32 x in
-        round_ties_even_f32 ~x
-    | "round_ties_even_f64", [], [], [ x ] ->
-        let x = Typed.cast_f F64 x in
-        round_ties_even_f64 ~x
-    | "roundf128", [], [], [ x ] ->
-        let x = Typed.cast_f F128 x in
-        roundf128 ~x
-    | "roundf16", [], [], [ x ] ->
-        let x = Typed.cast_f F16 x in
-        roundf16 ~x
-    | "roundf32", [], [], [ x ] ->
-        let x = Typed.cast_f F32 x in
-        roundf32 ~x
-    | "roundf64", [], [], [ x ] ->
-        let x = Typed.cast_f F64 x in
-        roundf64 ~x
+    | "round", [ t ], [], [ x ] -> round ~t ~x
+    | "round_ties_even", [ t ], [], [ x ] -> round_ties_even ~t ~x
     | "rustc_peek", [ t ], [], [ arg ] -> rustc_peek ~t ~arg
     | "saturating_add", [ t ], [], [ a; b ] -> saturating_add ~t ~a ~b
     | "saturating_sub", [ t ], [], [ a; b ] -> saturating_sub ~t ~a ~b
+    | "scalbn", [ t ], [], [ x; exp ] ->
+        let exp = Typed.cast_i U32 exp in
+        scalbn ~t ~x ~exp
     | "select_unpredictable", [ t ], [], [ b; true_val; false_val ] ->
         let b = Typed.BitVec.to_bool (Typed.cast_lit TBool b) in
         select_unpredictable ~t ~b ~true_val ~false_val
@@ -597,9 +418,6 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
     | "simd_xor", [ t ], [], [ x; y ] -> simd_xor ~t ~x ~y
     | "sin", [ t ], [], [ x ] -> sin ~t ~x
     | "size_of", [ t ], [], [] -> size_of ~t
-    | "size_of_type_id", [], [], [ id ] ->
-        let id = Typed.cast_tuple id in
-        size_of_type_id ~id
     | "size_of_val", [ t ], [], [ ptr ] ->
         let ptr = Typed.cast_ptr_f ptr in
         size_of_val ~t ~ptr
@@ -607,18 +425,7 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
       ->
         let index = Typed.cast_i Usize index in
         slice_get_unchecked ~itemptr ~sliceptr ~t ~slice_ptr ~index
-    | "sqrtf128", [], [], [ x ] ->
-        let x = Typed.cast_f F128 x in
-        sqrtf128 ~x
-    | "sqrtf16", [], [], [ x ] ->
-        let x = Typed.cast_f F16 x in
-        sqrtf16 ~x
-    | "sqrtf32", [], [], [ x ] ->
-        let x = Typed.cast_f F32 x in
-        sqrtf32 ~x
-    | "sqrtf64", [], [], [ x ] ->
-        let x = Typed.cast_f F64 x in
-        sqrtf64 ~x
+    | "sqrt", [ t ], [], [ x ] -> sqrt ~t ~x
     | "sub_with_overflow", [ t ], [], [ x; y ] -> sub_with_overflow ~t ~x ~y
     | "sve_tuple_create2", [ svec; svectup ], [], [ x0; x1 ] ->
         sve_tuple_create2 ~svec ~svectup ~x0 ~x1
@@ -635,21 +442,17 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
     | "transmute", [ t_src; dst ], [], [ src ] -> transmute ~t_src ~dst ~src
     | "transmute_unchecked", [ t_src; dst ], [], [ src ] ->
         transmute_unchecked ~t_src ~dst ~src
-    | "truncf128", [], [], [ x ] ->
-        let x = Typed.cast_f F128 x in
-        truncf128 ~x
-    | "truncf16", [], [], [ x ] ->
-        let x = Typed.cast_f F16 x in
-        truncf16 ~x
-    | "truncf32", [], [], [ x ] ->
-        let x = Typed.cast_f F32 x in
-        truncf32 ~x
-    | "truncf64", [], [], [ x ] ->
-        let x = Typed.cast_f F64 x in
-        truncf64 ~x
+    | "trunc", [ t ], [], [ x ] -> trunc ~t ~x
+    | "type_id", [ t ], [], [] -> type_id ~t
     | "type_id_array_len", [], [], [ id ] ->
         let id = Typed.cast_tuple id in
         type_id_array_len ~id
+    | "type_id_docs", [], [], [ type_id ] ->
+        let type_id = Typed.cast_tuple type_id in
+        type_id_docs ~type_id
+    | "type_id_dyn_trait", [], [], [ type_id ] ->
+        let type_id = Typed.cast_tuple type_id in
+        type_id_dyn_trait ~type_id
     | "type_id_element_ty", [], [], [ id ] ->
         let id = Typed.cast_tuple id in
         type_id_element_ty ~id
@@ -680,6 +483,10 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
         let id = Typed.cast_tuple id in
         let+ ret = type_id_is_signed ~id in
         Typed.BitVec.of_bool ret
+    | "type_id_non_exhaustive", [], [], [ id ] ->
+        let id = Typed.cast_tuple id in
+        let+ ret = type_id_non_exhaustive ~id in
+        Typed.BitVec.of_bool ret
     | "type_id_points_mutably", [], [], [ id ] ->
         let id = Typed.cast_tuple id in
         let+ ret = type_id_points_mutably ~id in
@@ -687,6 +494,32 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
     | "type_id_points_to", [], [], [ id ] ->
         let id = Typed.cast_tuple id in
         type_id_points_to ~id
+    | "type_id_reflected_attrs", [], [], [ type_id ] ->
+        let type_id = Typed.cast_tuple type_id in
+        type_id_reflected_attrs ~type_id
+    | "type_id_size_of", [], [], [ id ] ->
+        let id = Typed.cast_tuple id in
+        type_id_size_of ~id
+    | "type_id_type_of", [], [], [ id ] ->
+        let id = Typed.cast_tuple id in
+        type_id_type_of ~id
+    | "type_id_variant_docs", [], [], [ base; variant_index ] ->
+        let base = Typed.cast_tuple base in
+        let variant_index = Typed.cast_i Usize variant_index in
+        type_id_variant_docs ~base ~variant_index
+    | "type_id_variant_name", [], [], [ base; variant_index ] ->
+        let base = Typed.cast_tuple base in
+        let variant_index = Typed.cast_i Usize variant_index in
+        type_id_variant_name ~base ~variant_index
+    | "type_id_variant_non_exhaustive", [], [], [ base; variant ] ->
+        let base = Typed.cast_tuple base in
+        let variant = Typed.cast_i Usize variant in
+        let+ ret = type_id_variant_non_exhaustive ~base ~variant in
+        Typed.BitVec.of_bool ret
+    | "type_id_variant_reflected_attrs", [], [], [ base; variant_index ] ->
+        let base = Typed.cast_tuple base in
+        let variant_index = Typed.cast_i Usize variant_index in
+        type_id_variant_reflected_attrs ~base ~variant_index
     | "type_id_variants", [], [], [ id ] ->
         let id = Typed.cast_tuple id in
         type_id_variants ~id
@@ -695,9 +528,6 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
         let trait = Typed.cast_tuple trait in
         type_id_vtable ~id ~trait
     | "type_name", [ t ], [], [] -> type_name ~t
-    | "type_of", [], [], [ id ] ->
-        let id = Typed.cast_tuple id in
-        type_of ~id
     | "typed_swap_nonoverlapping", [ t ], [], [ x; y ] ->
         let x = Typed.cast_ptr_f x in
         let y = Typed.cast_ptr_f y in
@@ -740,15 +570,6 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
         let+ () = va_end ~ap in
         Typed.Adt.unit
     | "variant_count", [ t ], [], [] -> variant_count ~t
-    | "variant_name", [], [], [ base; variant_index ] ->
-        let base = Typed.cast_tuple base in
-        let variant_index = Typed.cast_i Usize variant_index in
-        variant_name ~base ~variant_index
-    | "variant_non_exhaustive", [], [], [ base; variant ] ->
-        let base = Typed.cast_tuple base in
-        let variant = Typed.cast_i Usize variant in
-        let+ ret = variant_non_exhaustive ~base ~variant in
-        Typed.BitVec.of_bool ret
     | "volatile_copy_memory", [ t ], [], [ dst; src; count ] ->
         let dst = Typed.cast_ptr_f dst in
         let src = Typed.cast_ptr_f src in
