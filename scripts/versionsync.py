@@ -34,6 +34,7 @@ FILES_TO_SCAN = [
     ".github/workflows/test-packages.yml",
     ".github/workflows/benchmarks.yml",
     "soteria-rust.opam.template",
+    "ruxt.opam.template",
     "dune-project",
     ".ocamlformat",
     "Makefile",
