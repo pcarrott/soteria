@@ -56,13 +56,6 @@ Test some bi-abduction with references.
   Compiling... done in <time>
   
   error: found issues in <time>
-  bug: Misaligned pointer; expected 0x0000000000000008, received ((V|1| == 0x0000000000000000) ? 0x0000000000000008 : 0x0000000000000001) with offset 0x0000000000000000 in panic_helper::slice_index_order_fail
-      --> $TESTCASE_ROOT/panic_helper.rs:10:4
-    9 |  fn slice_index_order_fail() -> ! {
-      |  ------------------------------- 1: Entry point
-   10 |      unreachable!("slice index order fail")
-      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Requires well-aligned pointer
-  
   error: Panic in panic_helper::real_manifest
       --> $RUSTLIB/library/core/src/panicking.rs:242:4
   242 |      panic_fmt(format_args!("internal error: entered unreachable code: {}", *x));
@@ -155,15 +148,7 @@ Test that leaks are propery detected.
   $ soteria-rust auto global_no_leak.rs
   Compiling... done in <time>
   
-  error: found issues in <time>
-  bug: Misaligned pointer; expected 0x0000000000000008, received ((0x0000000000000000 == V|2|) ? 0x0000000000000008 : 0x0000000000000001) with offset 0x0000000000000000 in global_no_leak::test
-      --> $TESTCASE_ROOT/global_no_leak.rs:5:13
-    4 |  fn test() {
-      |  -------- 1: Entry point
-    5 |      let _ = *FOO;
-      |              ^^^ Memory load
-  
-  [1]
+  note: No bugs found
 
 An `extern "C"` `static mut`.
   $ soteria-rust auto extern-static-mut.rs 2>&1 | sed -E "s/'rustc' \([0-9]+\)/'rustc' (PID)/"

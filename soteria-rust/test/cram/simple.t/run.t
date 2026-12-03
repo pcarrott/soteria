@@ -96,20 +96,9 @@ Test that we properly handle the niche optimisation
   $ soteria-rust exec niche_optim.rs --ignore-leaks
   Compiling... done in <time>
   => Running niche_optim::main...
-  error: niche_optim::main: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Misaligned pointer; expected 0x0000000000000004, received 0x0000000000000001 with offset 0x0000000000000004 in niche_optim::main
-      --> $TESTCASE_ROOT/niche_optim.rs:29:19
-   29 |      MyOption::Some(&TUPLE.1)
-      |                    ^^^^^^^^ Requires well-aligned pointer
-      .  
-   32 |  fn main() {
-      |  -------- 1: Entry point
-      .  
-   38 |      assert!(some_2().is_some());
-      |             -------- 2: Call trace
-  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
+  note: niche_optim::main: done in <time>, ran 1 branch
+  PC 1: empty
   
-  [1]
 Test function calls on function pointers
   $ soteria-rust exec fn_ptr.rs
   Compiling... done in <time>
@@ -377,77 +366,56 @@ Test thread local statics; the two warnings due to opaque functions are to be ex
   $ soteria-rust exec thread_local.rs --target aarch64-apple-darwin
   Compiling... done in <time>
   => Running thread_local::pub_static_cell...
-  error: thread_local::pub_static_cell: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in thread_local::pub_static_cell
-      --> $TESTCASE_ROOT/thread_local.rs:12:15
-    7 |  fn pub_static_cell() {
-      |  ------------------- 1: Entry point
-      .  
-   12 |      assert_eq!(FOO.get(), 1);
-      |                ^^^ Requires well-aligned pointer
-  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
+  note: thread_local::pub_static_cell: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
   => Running thread_local::static_ref_cell...
-  error: thread_local::static_ref_cell: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in thread_local::static_ref_cell
-      --> $TESTCASE_ROOT/thread_local.rs:20:4
-   16 |  fn static_ref_cell() {
-      |  ------------------- 1: Entry point
-      .  
-   20 |      BAR.with_borrow(|v| assert_eq!(v[1], 2.0));
-      |     ^^^ Requires well-aligned pointer
-  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
+  note: thread_local::static_ref_cell: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
+       (V|2| ++ 0x0)) /\ ((V|2| ++ 0x0) <u 0x7fffffffffffffbf) /\
+        (0x0000000000000010 <=u (V|2| ++ 0x0)) /\ distinct((V|1| ++ 0b00),
+       (V|2| ++ 0x0), (V|3| ++ 0b000)) /\
+        ((V|3| ++ 0b000) <u 0x7fffffffffffffd7) /\
+        (0x0000000000000008 <=u (V|3| ++ 0b000)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
+        (0x000000000000001 <=u V|2|) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|3|)
   
   => Running thread_local::pub_static_from_const_expr...
-  error: thread_local::pub_static_from_const_expr: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in thread_local::pub_static_from_const_expr
-      --> $TESTCASE_ROOT/thread_local.rs:29:4
-   24 |  fn pub_static_from_const_expr() {
-      |  ------------------------------ 1: Entry point
-      .  
-   29 |      FOO_CONST.with_borrow(|v| assert_eq!(v.len(), 0));
-      |     ^^^^^^^^^ Requires well-aligned pointer
-  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
+  note: thread_local::pub_static_from_const_expr: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0x0) <u 0x7fffffffffffffbf) /\
+        (0x0000000000000010 <=u (V|1| ++ 0x0)) /\ distinct((V|1| ++ 0x0),
+       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7fffffffffffffd7) /\
+        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\
+        (0x000000000000001 <=u V|1|) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|2|)
   
-  [1]
 
 This test must be run separtely on linux and macos as it yields different error messages.
   $ soteria-rust exec thread_local.rs --target x86_64-unknown-linux-gnu
   Compiling... done in <time>
   => Running thread_local::pub_static_cell...
-  error: thread_local::pub_static_cell: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in thread_local::pub_static_cell
-      --> $TESTCASE_ROOT/thread_local.rs:12:15
-    7 |  fn pub_static_cell() {
-      |  ------------------- 1: Entry point
-      .  
-   12 |      assert_eq!(FOO.get(), 1);
-      |                ^^^ Requires well-aligned pointer
-  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
+  note: thread_local::pub_static_cell: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|)
   
   => Running thread_local::static_ref_cell...
-  error: thread_local::static_ref_cell: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in thread_local::static_ref_cell
-      --> $TESTCASE_ROOT/thread_local.rs:20:4
-   16 |  fn static_ref_cell() {
-      |  ------------------- 1: Entry point
-      .  
-   20 |      BAR.with_borrow(|v| assert_eq!(v[1], 2.0));
-      |     ^^^ Requires well-aligned pointer
-  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
+  warning: thread_local::static_ref_cell (<time>): an unsupported feature was reached
+  Extern symbol constant: __cxa_thread_atexit_impl
+  
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
   => Running thread_local::pub_static_from_const_expr...
-  error: thread_local::pub_static_from_const_expr: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in thread_local::pub_static_from_const_expr
-      --> $TESTCASE_ROOT/thread_local.rs:29:4
-   24 |  fn pub_static_from_const_expr() {
-      |  ------------------------------ 1: Entry point
-      .  
-   29 |      FOO_CONST.with_borrow(|v| assert_eq!(v.len(), 0));
-      |     ^^^^^^^^^ Requires well-aligned pointer
-  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
+  warning: thread_local::pub_static_from_const_expr (<time>): an unsupported feature was reached
+  Extern symbol constant: __cxa_thread_atexit_impl
   
-  [1]
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 
 Test cloning ZSTs works; in particular, this generates a function with an empty body that just returns, so if we don't handle the ZST case we get an uninit access.
   $ soteria-rust exec clone_zst.rs
@@ -719,16 +687,9 @@ Test enum constructors as functions; this broke with a rust toolchain update
   $ soteria-rust exec enum_constructor.rs
   Compiling... done in <time>
   => Running enum_constructor::main...
-  error: enum_constructor::main: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Misaligned pointer; expected 0x0000000000000004, received 0x0000000000000001 with offset 0x0000000000000000 in enum_constructor::main
-      --> $TESTCASE_ROOT/enum_constructor.rs:2:4
-    1 |  fn main() {
-      |  -------- 1: Entry point
-    2 |      assert_eq!(Some(42).map(Some), Some(Some(42)));
-      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Requires well-aligned pointer
-  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
+  note: enum_constructor::main: done in <time>, ran 1 branch
+  PC 1: empty
   
-  [1]
 Print the callgraph
   $ soteria-rust exec callgraph.rs --dump-callgraph callgraph.dot && cat callgraph.dot
   Compiling... done in <time>
@@ -892,13 +853,19 @@ Ensure we implement the caller_location intrinsic correctly; this used to cause 
   Compiling... done in <time>
   => Running unreachable::main...
   error: unreachable::main: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in unreachable::main
+  error: Panic in unreachable::main
+      --> $RUSTLIB/library/core/src/panicking.rs:242:4
+  242 |      panic_fmt(format_args!("internal error: entered unreachable code: {}", *x));
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |     |
+      |     Triggering operation
+      |     3: Call trace
       --> $TESTCASE_ROOT/unreachable.rs:2:4
     1 |  fn main() {
       |  -------- 1: Entry point
     2 |      unreachable!("This should not be a null pointer deref!");
-      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Requires well-aligned pointer
-  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7fffffffffffffee)
+      |     -------------------------------------------------------- 2: Call trace
+  PC 1: empty
   
   [1]
 
@@ -1141,29 +1108,13 @@ key, so the only branch is its equality with the concrete entry.
   $ soteria-rust exec hashmap.rs --target aarch64-apple-darwin
   Compiling... done in <time>
   => Running hashmap::main...
-  error: hashmap::main: found issues in <time>, errors in 1 branch (out of 1)
-  bug: Misaligned pointer; expected 0x0000000000000008, received 0x0000000000000001 with offset 0x0000000000000000 in hashmap::main
-       --> $RUSTLIB/library/std/src/collections/hash/map.rs:1495:29
-   270 |          Default::default()
-       |         ------------------ 3: Call trace
-       .  
-  1495 |          HashMap::with_hasher(Default::default())
-       |                              ------------------ 4: Call trace
-       --> $RUSTLIB/library/std/src/hash/random.rs:71:8
-    71 |          KEYS.with(|keys| {
-       |         ^^^^ Requires well-aligned pointer
-       .  
-   150 |          RandomState::new()
-       |         ------------------ 5: Call trace
-       --> $TESTCASE_ROOT/hashmap.rs:7:35
-     5 |  fn main() {
-       |  -------- 1: Entry point
-     6 |      // concrete keys: insert (with overwrite), get (hit and miss), len
-     7 |      let mut m: HashMap<i32, i32> = HashMap::new();
-       |                                    -------------- 2: Call trace
-  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff6)
+  warning: std::sys::random::hashmap_random_keys was stubbed to constant random keys, to avoid path explosion. This is an under-approximation, some paths may be missed.
+  warning: hashmap::main (<time>): an unsupported feature was reached
+  Unsupported constant place
   
-  [1]
+  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  
+  [2]
 Test destructors run when reached through `ptr::drop_in_place`.
   $ soteria-rust exec drop_in_place.rs
   Compiling... done in <time>
@@ -1174,6 +1125,14 @@ Test destructors run when reached through `ptr::drop_in_place`.
   Please open an issue with the above information (and ideally a reproducer) at https://github.com/soteria-tools/soteria/issues
   
   [2]
+Test that a constant is allocated with the alignment of its value
+  $ soteria-rust exec const_ref_align.rs
+  Compiling... done in <time>
+  => Running const_ref_align::main...
+  note: const_ref_align::main: done in <time>, ran 1 branch
+  PC 1: empty
+  
+
 Test that pointer offsets stay within the allocation, unless they wrap
   $ soteria-rust exec ptr_offset.rs
   Compiling... done in <time>
