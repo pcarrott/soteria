@@ -11,6 +11,7 @@
   "System": [
     {
       "pattern": "std::sys::random::hashmap_random_keys",
+      "aliases": ["std::sys::random::linux::hashmap_random_keys"],
       "extra_args": ["sig"]
     },
     {

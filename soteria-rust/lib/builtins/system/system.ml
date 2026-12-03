@@ -16,6 +16,8 @@ let fn_pats : (string * fn) list =
   [
     ("std::env::var::inner", StdEnvVarInner);
     ("std::sys::random::hashmap_random_keys", StdSysRandomHashmapRandomKeys);
+    ( "std::sys::random::linux::hashmap_random_keys",
+      StdSysRandomHashmapRandomKeys );
     ("std::sys::time::unix::Instant::now", StdSysTimeUnixInstantNow);
     ( "std::thread::functions::available_parallelism",
       StdThreadFunctionsAvailableParallelism );
