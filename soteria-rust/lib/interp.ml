@@ -807,26 +807,34 @@ module Make (StateImpl : State.S) = struct
         in
         let@ () = with_alloc_kind ~kind in
         let* ty = Poly.subst_ty decl.ty in
-        let span = decl.item_meta.span.data in
-        let* ptr =
-          match decl.align.chosen with
-          (* The allocation may be more aligned than its type, e.g. for a
-             constant [&str] given as raw bytes *)
-          | Some (SizeExprConstant { kind = CInteger align; _ }) ->
-              let* layout = Layout.layout_of ty in
-              State.alloc_untyped ~span ~zeroed:false ~size:layout.size
-                ~align:(BV.usizenz (z_of_scalar align))
-                ()
-          | _ -> State.alloc_ty ~span ty
-        in
-        let* () = State.store_global glob ptr in
-        (* And only after we compute it; this enables recursive globals *)
-        let* v = resolve_constant decl.value in
-        let+ () = State.store ptr ty v in
-        [%l.info
-          "Initialized global %a at %a to %a" Crate.pp_name decl.item_meta.name
-            Typed.ppa ptr Typed.ppa v];
-        Typed.((ptr : T.sptr_f t :> [> T.sptr_f ] t))
+        if Layout.is_dst ty then
+          (* An unsized constant, e.g. a [str], evaluates to a pointer to its
+             contents, with their metadata: that is the global's place *)
+          let* v = resolve_constant decl.value in
+          let ptr = Typed.cast_ptr_f v in
+          let+ () = State.store_global glob ptr in
+          Typed.((ptr : T.sptr_f t :> [> T.sptr_f ] t))
+        else
+          let span = decl.item_meta.span.data in
+          let* ptr =
+            match decl.align.chosen with
+            (* The allocation may be more aligned than its type, e.g. for a
+               constant [&str] given as raw bytes *)
+            | Some (SizeExprConstant { kind = CInteger align; _ }) ->
+                let* layout = Layout.layout_of ty in
+                State.alloc_untyped ~span ~zeroed:false ~size:layout.size
+                  ~align:(BV.usizenz (z_of_scalar align))
+                  ()
+            | _ -> State.alloc_ty ~span ty
+          in
+          let* () = State.store_global glob ptr in
+          (* And only after we compute it; this enables recursive globals *)
+          let* v = resolve_constant decl.value in
+          let+ () = State.store ptr ty v in
+          [%l.info
+            "Initialized global %a at %a to %a" Crate.pp_name
+              decl.item_meta.name Typed.ppa ptr Typed.ppa v];
+          Typed.((ptr : T.sptr_f t :> [> T.sptr_f ] t))
 
   and eval_operand (op : Expressions.operand) =
     match op with

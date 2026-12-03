@@ -34,10 +34,20 @@ Try creating a generic vec
   $ soteria-rust exec vec.rs --frontend charon --poly
   Compiling... done in <time>
   => Running vec::with_capacity_wrong...
-  warning: vec::with_capacity_wrong (<time>): an unexpected exception was raised
-  Failure("ptr_meta_as: expected len but got unit")
-  
-  Please open an issue with the above information (and ideally a reproducer) at https://github.com/soteria-tools/soteria/issues
+  error: vec::with_capacity_wrong: found issues in <time>, errors in 1 branch (out of 2)
+  error: Panic: assertion failed: my_vec.capacity() == 10 in vec::with_capacity_wrong
+      --> vec.rs:6:4
+    3 |    #[soteria::test]
+    4 | /  fn with_capacity_wrong<T>() {
+    5 | |      let my_vec: Vec<T> = Vec::with_capacity(10);
+    6 | |      assert!(my_vec.capacity() == 10);
+      | |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      | |     |
+      | |     Triggering operation
+      | |     2: Call trace
+      | \---------------------------------------' 1: Entry point
+    7 |    }
+  PC 1: (0x0000000000000000 == V|1|) /\ (0x0000000000000000 == V|1|)
   
   => Running vec::with_capacity...
   note: vec::with_capacity: done in <time>, ran 2 branches
@@ -46,7 +56,7 @@ Try creating a generic vec
         (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x00000000000003ff) /\
         (0x0000000000000001 <=u V|2|)
   
-  [2]
+  [1]
 
 Try generics when moving them between argumen ts
   $ soteria-rust exec moving_generics.rs --frontend charon --poly
