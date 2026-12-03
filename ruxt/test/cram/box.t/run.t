@@ -42,23 +42,34 @@ A box with unsized contents is not supported
 A value that holds a box of a trait object is forgotten rather than dropped
   $ ruxt dyn_field.rs
   Compiling... done in <time>
-  ruxt: internal error, uncaught exception:
-        Failure("Unexpected bound variable")
-        
-  [125]
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::new();
+      crate::set(&mut v2);
+  }
+  [1]
 
 A value that holds a trait object only behind a reference is still dropped
   $ ruxt dyn_ref.rs
   Compiling... done in <time>
-  ruxt: internal error, uncaught exception:
-        Failure("Unexpected bound variable")
-        
-  [125]
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v13 = crate::new();
+      let v1 = crate::g(&mut v13);
+      std::mem::drop(v1);
+      std::mem::drop(v13);
+  }
+  [1]
 
 A trait object may bind regions of its own
   $ ruxt dyn_bound_region.rs
   Compiling... done in <time>
-  ruxt: internal error, uncaught exception:
-        Failure("Unexpected bound variable")
-        
-  [125]
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::new();
+      crate::set(&mut v2);
+  }
+  [1]

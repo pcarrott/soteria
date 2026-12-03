@@ -57,8 +57,8 @@ dev-repo: "git+https://github.com/soteria-tools/soteria.git"
 x-maintenance-intent: ["(latest)"]
 # Versions managed by scripts/versionsync.py - edit scripts/versions.json to change
 pin-depends: [
-  # [versionsync: CHARON_REPO=pcarrott/charon] [versionsync: CHARON_COMMIT_HASH=a521dfa6b88a5ff5b131ce1eb351e425a605becd]
-  ["name_matcher_parser.~dev" "git+https://github.com/pcarrott/charon#a521dfa6b88a5ff5b131ce1eb351e425a605becd"]
-  # [versionsync: CHARON_REPO=pcarrott/charon] [versionsync: CHARON_COMMIT_HASH=a521dfa6b88a5ff5b131ce1eb351e425a605becd]
-  ["charon.~dev" "git+https://github.com/pcarrott/charon#a521dfa6b88a5ff5b131ce1eb351e425a605becd"]
+  # [versionsync: CHARON_REPO=pcarrott/charon] [versionsync: CHARON_COMMIT_HASH=f348fe2fd58de0de1406695e03177d28b2fb33c1]
+  ["name_matcher_parser.~dev" "git+https://github.com/pcarrott/charon#f348fe2fd58de0de1406695e03177d28b2fb33c1"]
+  # [versionsync: CHARON_REPO=pcarrott/charon] [versionsync: CHARON_COMMIT_HASH=f348fe2fd58de0de1406695e03177d28b2fb33c1]
+  ["charon.~dev" "git+https://github.com/pcarrott/charon#f348fe2fd58de0de1406695e03177d28b2fb33c1"]
 ]

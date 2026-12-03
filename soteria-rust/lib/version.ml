@@ -2,9 +2,9 @@
    edit the version string by hand. *)
 
 (*
- * [versionsync: CHARON_COMMIT_HASH=a521dfa6b88a5ff5b131ce1eb351e425a605becd]
+ * [versionsync: CHARON_COMMIT_HASH=f348fe2fd58de0de1406695e03177d28b2fb33c1]
  *)
-let charon_commit = "a521dfa6b88a5ff5b131ce1eb351e425a605becd"
+let charon_commit = "f348fe2fd58de0de1406695e03177d28b2fb33c1"
 
 (*
  * [versionsync: OBOL_COMMIT_HASH=81581f9e44d0b8d2219ed302304251bab55fd07a]
