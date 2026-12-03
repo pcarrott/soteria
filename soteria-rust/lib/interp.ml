@@ -350,12 +350,23 @@ module Make (StateImpl : State.S) = struct
                    ~help:(fun () -> "happened when resolving a constant")
                    meta
         in
+        let rec resolve_global_place (place : Types.global_place) =
+          match place.global_place_kind with
+          | GlobalPlaceGlobal (ProvGlobal glob) ->
+              let+ ptr = resolve_global glob in
+              Typed.Ptr.ptr_of ptr
+          | GlobalPlaceProjection (base, CProjIndex idx) ->
+              let* ptr = resolve_global_place base in
+              Sptr.offset ~check_signed:true ~ty:place.global_place_ty
+                (BV.usize (z_of_scalar idx))
+                ptr
+          | _ -> not_impl "unsupported constant place"
+        in
         match expr.global_place_kind with
-        | GlobalPlaceGlobal (ProvGlobal glob) ->
-            let+ ptr = resolve_global glob in
-            Typed.Ptr.mk_ptr_f_opt (Typed.Ptr.ptr_of ptr) meta
-        | GlobalPlaceGlobal (ProvFunction _ | ProvTypeId _)
-        | GlobalPlaceProjection _ ->
+        | GlobalPlaceGlobal (ProvGlobal _) | GlobalPlaceProjection _ ->
+            let+ ptr = resolve_global_place expr in
+            Typed.Ptr.mk_ptr_f_opt ptr meta
+        | GlobalPlaceGlobal (ProvFunction _ | ProvTypeId _) ->
             not_impl "unsupported constant place"
         | GlobalPlaceValue expr ->
             let* v = resolve_constant expr in

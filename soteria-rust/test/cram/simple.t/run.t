@@ -1125,7 +1125,7 @@ key, so the only branch is its equality with the concrete entry.
   => Running hashmap::main...
   warning: std::sys::random::hashmap_random_keys was stubbed to constant random keys, to avoid path explosion. This is an under-approximation, some paths may be missed.
   warning: hashmap::main (<time>): an unsupported feature was reached
-  Unsupported constant place
+  Repeat constant
   
   If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
   
