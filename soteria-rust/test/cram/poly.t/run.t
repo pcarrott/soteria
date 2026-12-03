@@ -185,12 +185,9 @@ A promoted constant pointing to a local of its initialiser
   $ soteria-rust exec promoted_ref.rs --frontend charon --poly
   Compiling... done in <time>
   => Running promoted_ref::main...
-  warning: promoted_ref::main (<time>): an unsupported feature was reached
-  Offset place projection
+  note: promoted_ref::main: done in <time>, ran 1 branch
+  PC 1: empty
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
 
 Trait methods called with generics that differ from those of their impl or trait
   $ soteria-rust exec trait_swapped_generics.rs --frontend charon --poly

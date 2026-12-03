@@ -997,12 +997,56 @@ Test we can use ptr::metadata to get the metadata of a trait object; this used t
   $ soteria-rust exec btreeset_small.rs --stats stats.json && check_stat stats.json soteria-rust.decayed_pointers 0
   Compiling... done in <time>
   => Running btreeset_small::test_treeset_is_ordered...
-  warning: btreeset_small::test_treeset_is_ordered (<time>): an unsupported feature was reached
-  Offset place projection
+  note: btreeset_small::test_treeset_is_ordered: done in <time>, ran 3 branches
+  PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ (V|3| <u V|2|) /\
+        distinct((V|1| ++ 0b00), (V|4| ++ 0b000)) /\
+        ((V|4| ++ 0b000) <u 0x7fffffffffffffc7) /\
+        (0x0000000000000008 <=u (V|4| ++ 0b000)) /\ distinct((V|1| ++ 0b00),
+       (V|4| ++ 0b000), (V|5| ++ 0b00)) /\
+        ((V|5| ++ 0b00) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000004 <=u (V|5| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
+       (V|4| ++ 0b000), (V|5| ++ 0b00), (V|6| ++ 0b00)) /\
+        ((V|6| ++ 0b00) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000004 <=u (V|6| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|5|) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|6|)
+  PC 2: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ (V|2| <=u V|3|) /\
+        distinct((V|1| ++ 0b00), (V|4| ++ 0b000)) /\
+        ((V|4| ++ 0b000) <u 0x7fffffffffffffc7) /\
+        (0x0000000000000008 <=u (V|4| ++ 0b000)) /\ (V|2| != V|3|) /\
+        distinct((V|1| ++ 0b00), (V|4| ++ 0b000), (V|5| ++ 0b00)) /\
+        ((V|5| ++ 0b00) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000004 <=u (V|5| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
+       (V|4| ++ 0b000), (V|5| ++ 0b00), (V|6| ++ 0b00)) /\
+        ((V|6| ++ 0b00) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000004 <=u (V|6| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|5|) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|6|)
+  PC 3: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ (V|2| <=u V|3|) /\
+        distinct((V|1| ++ 0b00), (V|4| ++ 0b000)) /\
+        ((V|4| ++ 0b000) <u 0x7fffffffffffffc7) /\
+        (0x0000000000000008 <=u (V|4| ++ 0b000)) /\ distinct((V|1| ++ 0b00),
+       (V|4| ++ 0b000), (V|5| ++ 0b00)) /\
+        ((V|5| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|5| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
+       (V|4| ++ 0b000), (V|5| ++ 0b00), (V|6| ++ 0b00)) /\
+        ((V|6| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|6| ++ 0b00)) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|5|) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|6|) /\
+        (V|2| == V|3|)
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
+  check_stat: expected '0', got '9' for soteria-rust.decayed_pointers
+  [1]
 
 Pointers are compared by their addresses. Two pointer with equal addresses
 but different provenance should be decayed, compared, and checked to be equal
@@ -1024,10 +1068,10 @@ Test calls to FnOnce trait objects.
   $ soteria-rust exec box_fnonce.rs
   Compiling... done in <time>
   => Running box_fnonce::main...
-  warning: box_fnonce::main (<time>): an unsupported feature was reached
-  Offset place projection
+  warning: box_fnonce::main (<time>): an unexpected exception was raised
+  Invalid_argument("List.combine")
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  Please open an issue with the above information (and ideally a reproducer) at https://github.com/soteria-tools/soteria/issues
   
   [2]
 Test the atomic read-modify-write intrinsics (fetch_and/or/xor/nand/sub/min/max), on both integers and pointers.
@@ -1058,12 +1102,32 @@ Test a field access through a pointer derived from ptr.sub with a symbolic index
   $ soteria-rust exec ptr_sub_field.rs
   Compiling... done in <time>
   => Running ptr_sub_field::main...
-  warning: ptr_sub_field::main (<time>): an unsupported feature was reached
-  Offset place projection
+  note: ptr_sub_field::main: done in <time>, ran 4 branches
+  PC 1: !((0x0000000000000000 -s_ovf (0x0000000000000001 +cku (V|1| & 0x0000000000000003)))) /\
+        (0x0000000000000002 <=u ((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009)) /\
+        (0x0000000000000004 <=u ((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009)) /\
+        (0x0000000000000006 <=u ((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009)) /\
+        (((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009) <u 0x0000000000000008) /\
+        (0x0000000000000000 == (V|1| & 0x0000000000000003))
+  PC 2: !((0x0000000000000000 -s_ovf (0x0000000000000001 +cku (V|1| & 0x0000000000000003)))) /\
+        (0x0000000000000000 != (V|1| & 0x0000000000000003)) /\
+        (((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009) <u 0x0000000000000002) /\
+        (0x0000000000000003 <=u (V|1| & 0x0000000000000003)) /\
+        (0b11 == extract[0-1](V|1|))
+  PC 3: !((0x0000000000000000 -s_ovf (0x0000000000000001 +cku (V|1| & 0x0000000000000003)))) /\
+        (0x0000000000000000 != (V|1| & 0x0000000000000003)) /\
+        (0x0000000000000002 <=u ((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009)) /\
+        (((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009) <u 0x0000000000000004) /\
+        (0x0000000000000002 <=u (V|1| & 0x0000000000000003)) /\
+        (extract[0-1](V|1|) == 0b10)
+  PC 4: !((0x0000000000000000 -s_ovf (0x0000000000000001 +cku (V|1| & 0x0000000000000003)))) /\
+        (0x0000000000000000 != (V|1| & 0x0000000000000003)) /\
+        (0x0000000000000002 <=u ((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009)) /\
+        (0x0000000000000004 <=u ((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009)) /\
+        (((0xfffffffffffffffe *cks (0x0000000000000001 +cku (V|1| & 0x0000000000000003))) +cks 0x0000000000000009) <u 0x0000000000000006) /\
+        (0x0000000000000001 <=u (V|1| & 0x0000000000000003)) /\
+        (0b01 == extract[0-1](V|1|))
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
 Test the SIMD intrinsics used by hashbrown's NEON control group.
   $ soteria-rust exec simd.rs --target aarch64-apple-darwin
   Compiling... done in <time>
@@ -1110,6 +1174,33 @@ Test destructors run when reached through `ptr::drop_in_place`.
   Please open an issue with the above information (and ideally a reproducer) at https://github.com/soteria-tools/soteria/issues
   
   [2]
+Test that pointer offsets stay within the allocation, unless they wrap
+  $ soteria-rust exec ptr_offset.rs
+  Compiling... done in <time>
+  => Running ptr_offset::add_in_bounds...
+  note: ptr_offset::add_in_bounds: done in <time>, ran 1 branch
+  PC 1: empty
+  
+  => Running ptr_offset::add_out_of_bounds...
+  error: ptr_offset::add_out_of_bounds: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Dangling pointer in ptr_offset::add_out_of_bounds
+      --> $RUSTLIB/library/core/src/ptr/const_ptr.rs:879:17
+  879 |          unsafe { intrinsics::offset(self, count) }
+      |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Pointer offset
+      --> $TESTCASE_ROOT/ptr_offset.rs:17:21
+   14 |  fn add_out_of_bounds() {
+      |  --------------------- 1: Entry point
+      .  
+   17 |      let _ = unsafe { p.add(4) };
+      |                      -------- 2: Call trace
+  PC 1: empty
+  
+  => Running ptr_offset::wrapping_add_out_of_bounds...
+  note: ptr_offset::wrapping_add_out_of_bounds: done in <time>, ran 1 branch
+  PC 1: empty
+  
+  [1]
+
 Test that a place must be aligned for the type of the pointer it was created
 from, rather than for the type of the field being accessed.
   $ soteria-rust exec place_align.rs
@@ -1130,18 +1221,22 @@ from, rather than for the type of the field being accessed.
   PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffff9)
   
   => Running place_align::access_field_of_misaligned_struct...
-  warning: place_align::access_field_of_misaligned_struct (<time>): an unsupported feature was reached
-  Offset place projection
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  error: place_align::access_field_of_misaligned_struct: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Misaligned pointer; expected 0x0000000000000004, received 0x0000000000000008 with offset 0x0000000000000001 in place_align::access_field_of_misaligned_struct
+      --> $TESTCASE_ROOT/place_align.rs:39:21
+   36 |  fn access_field_of_misaligned_struct() {
+      |  ------------------------------------- 1: Entry point
+      .  
+   39 |      let _ = unsafe { (*p).fill };
+      |                      ^^^^^^^^^ Requires well-aligned pointer
+  PC 1: ((V|1| ++ 0b000) <u 0x7fffffffffffffdf) /\
+        (0x0000000000000008 <=u (V|1| ++ 0b000))
   
   => Running place_align::addr_of_field_of_misaligned_struct...
-  warning: place_align::addr_of_field_of_misaligned_struct (<time>): an unsupported feature was reached
-  Offset place projection
+  note: place_align::addr_of_field_of_misaligned_struct: done in <time>, ran 1 branch
+  PC 1: empty
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
+  [1]
 
 Test unsizing a Box with a non-ZST allocator
   $ soteria-rust exec unsize_custom_alloc.rs
@@ -1171,10 +1266,9 @@ Test that `align_offset` is answered from the allocation's alignment
   $ soteria-rust exec align_offset.rs
   Compiling... done in <time>
   => Running align_offset::offset_within_the_allocation_alignment...
-  warning: align_offset::offset_within_the_allocation_alignment (<time>): an unsupported feature was reached
-  Offset place projection
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: align_offset::offset_within_the_allocation_alignment: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0b00) <u 0x7fffffffffffffef) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00))
   
   => Running align_offset::offset_beyond_the_allocation_alignment...
   warning: std::ptr::align_offset was stubbed to avoid path explosion. This is an under-approximation, some paths may be missed.
@@ -1183,10 +1277,9 @@ Test that `align_offset` is answered from the allocation's alignment
         (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ (0b0 == extract[0-0](V|1|))
   
   => Running align_offset::offset_asked_twice_for_one_allocation...
-  warning: align_offset::offset_asked_twice_for_one_allocation (<time>): an unsupported feature was reached
-  Offset place projection
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: align_offset::offset_asked_twice_for_one_allocation: done in <time>, ran 1 branch
+  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7fffffffffffffbe) /\
+        (0b000 == extract[0-2](V|1|))
   
   => Running align_offset::offset_for_a_known_address...
   note: align_offset::offset_for_a_known_address: done in <time>, ran 1 branch
@@ -1197,10 +1290,8 @@ Test that `align_offset` is answered from the allocation's alignment
   PC 1: empty
   
   => Running align_offset::offset_that_cannot_be_given...
-  warning: align_offset::offset_that_cannot_be_given (<time>): an unsupported feature was reached
-  Offset place projection
-  
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
+  note: align_offset::offset_that_cannot_be_given: done in <time>, ran 1 branch
+  PC 1: empty
   
   => Running align_offset::alignment_is_not_a_power_of_two...
   error: align_offset::alignment_is_not_a_power_of_two: found issues in <time>, errors in 1 branch (out of 1)
@@ -1219,4 +1310,4 @@ Test that `align_offset` is answered from the allocation's alignment
        |             -------------------------------------------------- 2: Call trace
   PC 1: empty
   
-  [2]
+  [1]

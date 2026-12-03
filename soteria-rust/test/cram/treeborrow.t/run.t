@@ -34,12 +34,9 @@ Raw pointers can access outside the parent's range, with offsets
   $ soteria-rust exec offsets.rs
   Compiling... done in <time>
   => Running offsets::main...
-  warning: offsets::main (<time>): an unsupported feature was reached
-  Offset place projection
+  note: offsets::main: done in <time>, ran 1 branch
+  PC 1: empty
   
-  If you think Soteria should handle this, please consider opening an issue at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
 
 Can have two mutable protected refs to the same allocation, if they don't overlap
   $ soteria-rust exec two-mut-protected.rs

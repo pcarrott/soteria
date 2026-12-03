@@ -525,7 +525,26 @@ module Make (StateImpl : State.S) = struct
             (if from_end then "(from end)" else "")
             Typed.ppa ptr' Typed.ppa slice_len];
         (Typed.Ptr.mk_ptr_f ptr' slice_len, root)
-    | PlaceProjection (_, Offset _) -> not_impl "Offset place projection"
+    | PlaceProjection (base, Offset (bytes, in_bounds, ty, _)) ->
+        let* ptr, _ = resolve_place_rooted base in
+        let check_signed =
+          if in_bounds then
+            Some
+              (Layout.is_signed
+                 (TypesUtils.ty_as_scalar (type_of_operand bytes)))
+          else None
+        in
+        let* bytes = eval_operand bytes in
+        let+ ptr' =
+          Sptr.offset ?check_signed (Typed.cast_i Usize bytes)
+            (Typed.Ptr.ptr_of ptr)
+        in
+        [%l.debug
+          "Projected %a, offset %a, to pointer %a" Typed.ppa ptr Typed.ppa bytes
+            Sptr.pp ptr'];
+        let ptr' = Typed.Ptr.of_ptr_t ptr' in
+        (* like a dereference, the offset place must be aligned for its type *)
+        (ptr', Some (ptr', ty))
 
   (* The length of an array or slice being indexed; used to bound-check. *)
   and len_of_indexable ~ptr ~pointee =

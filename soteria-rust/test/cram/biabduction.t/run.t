@@ -180,15 +180,15 @@ This is a false positive
   Compiling... done in <time>
   
   Statistics:
-  • branch_on: branches 0% of calls (0 of 6)
+  • Z3 check-sat calls: 5
+  • branch_on: branches 24.14% of calls (7 of 29)
   • Execution time: <time>
-  
-  • Give up reasons: 
-    - {"desc":"Offset place projection","tip":null,"issue":null}
-  • Steps: 2
+  • Steps: 3
   • Function calls: 2
-  • Load accesses: 5 (100% through store)
-  • Branches: 1 (0 unexplored)
+  • Load accesses: 10 (90% through store)
+  • SAT checks: 17 (0 unknowns)
+  • SAT solving time: <time> (<%>)
+  • Branches: 6 (2 unexplored)
   
   note: No bugs found
 
