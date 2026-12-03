@@ -195,7 +195,13 @@ let get_trait_decl (trait_ref : Types.trait_decl_ref) =
 let dyn_vtable_ref (dyn_pred : Types.dyn_predicate) =
   match dyn_pred.binder.binder_params.trait_clauses with
   | principal :: _markers ->
-      (get_trait_decl principal.trait.binder_value).vtable
+      let trait_ref = principal.trait.binder_value in
+      let trait = get_trait_decl_raw trait_ref.id in
+      (* Only a monomorphised trait has no type parameter, not even [Self], but
+         the principal clause still gives it the type behind the [dyn]: there is
+         nothing to substitute in its vtable *)
+      if List.is_empty trait.generics.types then trait.vtable
+      else (get_trait_decl trait_ref).vtable
   | [] -> None
 
 (** The index of [field] in the vtable struct [vt_ref]. *)

@@ -86,12 +86,11 @@ Test unwinding, and catching that unwind; we need to ignore leaks as this uses a
   $ soteria-rust exec unwind.rs --ignore-leaks
   Compiling... done in <time>
   => Running unwind::main...
-  warning: unwind::main (<time>): an unexpected exception was raised
-  Invalid_argument("List.combine")
+  note: unwind::main: done in <time>, ran 2 branches
+  PC 1: (0x01 == V|1|) /\ (0x0000000000000001 <=u V|2|) /\
+        (V|2| <=u 0x7ffffffffffffffd) /\ (0x01 == V|1|)
+  PC 2: (0x00 == V|1|) /\ (0x00 == V|1|)
   
-  Please open an issue with the above information (and ideally a reproducer) at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
 Test that we properly handle the niche optimisation
   $ soteria-rust exec niche_optim.rs --ignore-leaks
   Compiling... done in <time>
@@ -1035,12 +1034,18 @@ Test calls to FnOnce trait objects.
   $ soteria-rust exec box_fnonce.rs
   Compiling... done in <time>
   => Running box_fnonce::main...
-  warning: box_fnonce::main (<time>): an unexpected exception was raised
-  Invalid_argument("List.combine")
+  note: box_fnonce::main: done in <time>, ran 1 branch
+  PC 1: ((V|1| ++ 0b000) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
+       (V|2| ++ 0b00)) /\ ((V|2| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|2| ++ 0b00)) /\ distinct((V|1| ++ 0b000),
+       (V|2| ++ 0b00), (V|3| ++ 0b00)) /\
+        ((V|3| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|3| ++ 0b00)) /\
+        (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|2|) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|3|)
   
-  Please open an issue with the above information (and ideally a reproducer) at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
 Test the atomic read-modify-write intrinsics (fetch_and/or/xor/nand/sub/min/max), on both integers and pointers.
   $ soteria-rust exec atomics.rs
   Compiling... done in <time>
@@ -1119,12 +1124,9 @@ Test destructors run when reached through `ptr::drop_in_place`.
   $ soteria-rust exec drop_in_place.rs
   Compiling... done in <time>
   => Running drop_in_place::main...
-  warning: drop_in_place::main (<time>): an unexpected exception was raised
-  Invalid_argument("List.combine")
+  note: drop_in_place::main: done in <time>, ran 1 branch
+  PC 1: empty
   
-  Please open an issue with the above information (and ideally a reproducer) at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
 Test that a constant is allocated with the alignment of its value
   $ soteria-rust exec const_ref_align.rs
   Compiling... done in <time>
@@ -1205,22 +1207,21 @@ Test unsizing a Box with a non-ZST allocator
   PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffffb)
   
   => Running unsize_custom_alloc::upcast_with_a_pointer_allocator...
-  warning: unsize_custom_alloc::upcast_with_a_pointer_allocator (<time>): an unexpected exception was raised
-  Invalid_argument("List.combine")
+  note: unsize_custom_alloc::upcast_with_a_pointer_allocator: done in <time>, ran 1 branch
+  PC 1: empty
   
-  Please open an issue with the above information (and ideally a reproducer) at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
 Test TypeId equality and downcasting a `dyn Any`
   $ soteria-rust exec type_id.rs
   Compiling... done in <time>
   => Running type_id::main...
-  warning: type_id::main (<time>): an unexpected exception was raised
-  Invalid_argument("List.combine")
+  note: type_id::main: done in <time>, ran 1 branch
+  PC 1: distinct(V|1-2|) /\ (V|1| != V|2|) /\
+        ((V|3| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|3| ++ 0b00)) /\ distinct(V|1|, V|2|,
+       V|4|) /\ (V|1| != V|4|) /\ distinct(V|1|, V|2|, V|4|, V|5|) /\
+        distinct(V|1|, V|2|, V|4|, V|5|, V|6|) /\ (V|5| != V|6|) /\
+        (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|3|)
   
-  Please open an issue with the above information (and ideally a reproducer) at https://github.com/soteria-tools/soteria/issues
-  
-  [2]
 Test that `align_offset` is answered from the allocation's alignment
   $ soteria-rust exec align_offset.rs
   Compiling... done in <time>
