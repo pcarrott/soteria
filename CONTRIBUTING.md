@@ -140,12 +140,12 @@ To use Soteria Rust, you need a frontend to translate Rust code to an intermedia
 
 **Manual installation:**
 1. **Clone Charon at the correct commit:**
-   <!-- [versionsync: CHARON_REPO=pcarrott/charon] [versionsync: CHARON_COMMIT_HASH=f348fe2fd58de0de1406695e03177d28b2fb33c1] -->
+   <!-- [versionsync: CHARON_REPO=pcarrott/charon] [versionsync: CHARON_COMMIT_HASH=1f8451aedf5e8cc385ab323b51a33b7b4bd9feab] -->
    ```sh
    cd ..
    git clone https://github.com/pcarrott/charon.git
    cd charon
-   git checkout f348fe2fd58de0de1406695e03177d28b2fb33c1
+   git checkout 1f8451aedf5e8cc385ab323b51a33b7b4bd9feab
    ```
    > **Note:** The required commit hash can always be found in [`scripts/versions.json`](scripts/versions.json) under `CHARON_COMMIT_HASH`.
 
