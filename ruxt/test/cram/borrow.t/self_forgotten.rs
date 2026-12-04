@@ -1,13 +1,12 @@
 // The output borrows from the value behind the argument, which borrows from
 // itself, and its drop cannot be run: it is forgotten within the block, before
 // the value is dropped.
-use std::cell::Cell;
 pub struct S<'a> {
     r: Option<&'a u32>,
     b: Box<u32>,
 }
 pub struct K<'a> {
-    c: Cell<*mut u32>,
+    v: Vec<u32>,
     r: &'a u32,
 }
 pub struct Flag {
@@ -25,7 +24,7 @@ pub fn flag() -> Flag {
 pub fn get<'a>(x: &'a mut S<'a>, f: &mut Flag) -> K<'a> {
     f.set = true;
     K {
-        c: Cell::new(std::ptr::null_mut()),
+        v: Vec::new(),
         r: &*x.b,
     }
 }

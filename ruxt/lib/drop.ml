@@ -51,7 +51,6 @@ let adt_lang_item (adt : Types.type_decl_ref) =
 let is_manually_drop adt =
   adt_lang_item adt = Some Types.RustcLangItemManuallyDrop
 
-let is_non_null adt = adt_lang_item adt = Some Types.RustcLangItemNonNull
 let is_unsized ty = not ([%matches? Layout.NoneKind] (Layout.dst_kind ty))
 
 let adt_field_tys (adt : Types.type_decl_ref) =
@@ -62,48 +61,42 @@ let adt_field_tys (adt : Types.type_decl_ref) =
       List.concat_map (fun (v : Types.variant) -> tys v.fields) variants
   | _ -> []
 
-(* Whether dropping a value of type [ty] does anything. A type of another crate
-   may own its pointers through a [Drop] impl that was not translated, which is
-   [Unknown]; the same pointer in a type of this crate does not own anything. *)
+(* Whether dropping a value of type [ty] does anything. A type with a [Drop]
+   impl that was not translated, and that has no glue to run it, is [Unknown];
+   the drop of a type without a [Drop] impl is that of its fields. *)
 let max_depth = 64
 
-let rec needs_drop ?(seen = []) ?(foreign = false) drops (ty : Types.ty) =
+let rec needs_drop ?(seen = []) drops (ty : Types.ty) =
   let aux = needs_drop ~seen:(ty :: seen) in
-  let all ~foreign tys =
-    List.fold_left (fun acc ty -> join_drop acc (aux ~foreign drops ty)) No tys
+  let all tys =
+    List.fold_left (fun acc ty -> join_drop acc (aux drops ty)) No tys
   in
   if List.compare_length_with seen max_depth > 0 then Unknown
   else if List.exists (Types.equal_ty ty) seen then No
   else
     match ty with
-    | TAdt { builtin = Some TTuple; generics = { types; _ }; _ } ->
-        all ~foreign types
+    | TAdt { builtin = Some TTuple; generics = { types; _ }; _ } -> all types
     | TAdt { id; builtin = Some TBox; _ }
       when Types.TypeDeclId.TreeMap.mem id drops.glues ->
         Yes
     | TAdt { builtin = Some TBox; generics = { types; _ }; _ } ->
         let pointee = List.hd types in
         if is_unsized pointee then Unknown
-        else join_drop Yes (aux ~foreign drops pointee)
+        else join_drop Yes (aux drops pointee)
     | TAdt { builtin = Some _; _ } -> No
     | TAdt adt when is_manually_drop adt -> No
-    | TAdt adt when is_non_null adt -> if foreign then Unknown else No
-    | TAdt adt ->
-        let decl = Crate.get_adt_raw adt.id in
-        let foreign =
-          if decl.item_meta.is_local then false
-          else foreign || not (Crate.is_enum adt)
-        in
-        let fields = all ~foreign (adt_field_tys adt) in
-        if Types.TypeDeclId.TreeMap.mem adt.id drops.impls then Yes
-        else if
+    | TAdt adt -> (
+        let glue = Types.TypeDeclId.TreeMap.mem adt.id drops.glues in
+        if (Crate.get_adt_raw adt.id).has_drop_impl then
+          if glue || Types.TypeDeclId.TreeMap.mem adt.id drops.impls then Yes
+          else Unknown
+        else
+          match all (adt_field_tys adt) with
           (* The glue of a type is generic: it may do nothing for this instance,
              but it does settle what we could not see. *)
-          fields = Unknown && Types.TypeDeclId.TreeMap.mem adt.id drops.glues
-        then Yes
-        else fields
-    | TArray (ty, _, _) -> aux ~foreign drops ty
-    | TRawPtr _ -> if foreign then Unknown else No
+          | Unknown when glue -> Yes
+          | fields -> fields)
+    | TArray (ty, _, _) -> aux drops ty
     | TTraitType _ | TDynTrait _ | TSlice _ -> Unknown
     (* A value of a type variable is opaque, and owned until dropped *)
     | TVar (Free _) -> Yes

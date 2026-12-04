@@ -79,6 +79,17 @@ A leak is still found next to a type of another crate
   }
   [1]
 
+Values of types of another crate without a Drop impl are dropped from their
+structure, even when they hold raw pointers
+  $ ruxt raw_in_std.rs
+  Compiling... done in <time>
+  Found memory leak, witnessed by:
+  #[test]
+  fn witness() {
+      crate::new(0i32);
+  }
+  [1]
+
 The contents of a box are dropped before the box is freed
   $ ruxt box_contents.rs
   Compiling... done in <time>
@@ -105,7 +116,7 @@ drop cannot be run
   fn witness() {
       let mut v2 = crate::new();
       let v5 = crate::f(&mut v2);
-      let v4 = crate::null();
+      let v4 = crate::empty();
       let v3 = std::mem::replace(v5, v4);
       std::mem::forget(v3);
       crate::set(&mut v2);
