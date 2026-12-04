@@ -1360,3 +1360,25 @@ Test that `align_offset` is answered from the allocation's alignment
   PC 1: empty
   
   [1]
+
+Result::unwrap on an Err panics; core::result::unwrap_failed is generic over the error type
+  $ soteria-rust exec result_unwrap.rs
+  Compiling... done in <time>
+  => Running result_unwrap::main...
+  error: result_unwrap::main: found issues in <time>, errors in 1 branch (out of 1)
+  error: Panic in result_unwrap::main
+       --> $RUSTLIB/library/core/src/result.rs:1232:22
+  1232 |              Err(e) => unwrap_failed("called `Result::unwrap()` on an `Err` value", e),
+       |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |                       |
+       |                       Triggering operation
+       |                       3: Call trace
+       --> $TESTCASE_ROOT/result_unwrap.rs:3:4
+     1 |  fn main() {
+       |  -------- 1: Entry point
+     2 |      let r: Result<i32, i32> = Err(1);
+     3 |      r.unwrap();
+       |     ---------- 2: Call trace
+  PC 1: empty
+  
+  [1]

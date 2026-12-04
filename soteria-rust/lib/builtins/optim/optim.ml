@@ -270,10 +270,9 @@ module M (StateM : State.StateM.S) = struct
         let p = Typed.cast_ptr_f p in
         let a = Typed.cast_i Usize a in
         align_offset ~t ~p ~a
-    | CoreResultUnwrapFailed, [], [], [ msg; error ] ->
+    | CoreResultUnwrapFailed, [ t ], [], [ msg; error ] ->
         let msg = Typed.cast_ptr_f msg in
-        let error = Typed.cast_ptr_f error in
-        let+ () = result_unwrap_failed ~msg ~error in
+        let+ () = result_unwrap_failed ~t ~msg ~error in
         Typed.Adt.unit
     | StdIoStdioEprint, [], [], [ args ] ->
         let+ () = _eprint ~args in

@@ -145,7 +145,7 @@ module M (StateM : State.StateM.S) = struct
          conserved over arithmetic operations, the result of `is_sign_negative` on
          a NaN might produce an unexpected or non-portable result. See the [specification
          of NaN bit patterns](f32#nan-bit-patterns) for more info. Use `self.signum() == -1.0`
-         if you need fully portable behavior (will return `false` for all NaNs).
+         if you need fully portable behavior (evaluates to `false` for all NaNs).
 
          ```
          #![feature(f128)]
@@ -169,7 +169,7 @@ module M (StateM : State.StateM.S) = struct
          conserved over arithmetic operations, the result of `is_sign_positive` on
          a NaN might produce an unexpected or non-portable result. See the [specification
          of NaN bit patterns](f32#nan-bit-patterns) for more info. Use `self.signum() == 1.0`
-         if you need fully portable behavior (will return `false` for all NaNs).
+         if you need fully portable behavior (evaluates to `false` for all NaNs).
 
          ```
          #![feature(f128)]
@@ -312,7 +312,7 @@ module M (StateM : State.StateM.S) = struct
          conserved over arithmetic operations, the result of `is_sign_negative` on
          a NaN might produce an unexpected or non-portable result. See the [specification
          of NaN bit patterns](f32#nan-bit-patterns) for more info. Use `self.signum() == -1.0`
-         if you need fully portable behavior (will return `false` for all NaNs).
+         if you need fully portable behavior (evaluates to `false` for all NaNs).
 
          ```
          #![feature(f16)]
@@ -338,7 +338,7 @@ module M (StateM : State.StateM.S) = struct
          conserved over arithmetic operations, the result of `is_sign_positive` on
          a NaN might produce an unexpected or non-portable result. See the [specification
          of NaN bit patterns](f32#nan-bit-patterns) for more info. Use `self.signum() == 1.0`
-         if you need fully portable behavior (will return `false` for all NaNs).
+         if you need fully portable behavior (evaluates to `false` for all NaNs).
 
          ```
          #![feature(f16)]
@@ -467,7 +467,7 @@ module M (StateM : State.StateM.S) = struct
          conserved over arithmetic operations, the result of `is_sign_negative` on
          a NaN might produce an unexpected or non-portable result. See the [specification
          of NaN bit patterns](f32#nan-bit-patterns) for more info. Use `self.signum() == -1.0`
-         if you need fully portable behavior (will return `false` for all NaNs).
+         if you need fully portable behavior (evaluates to `false` for all NaNs).
 
          ```
          let f = 7.0f32;
@@ -489,7 +489,7 @@ module M (StateM : State.StateM.S) = struct
          conserved over arithmetic operations, the result of `is_sign_positive` on
          a NaN might produce an unexpected or non-portable result. See the [specification
          of NaN bit patterns](f32#nan-bit-patterns) for more info. Use `self.signum() == 1.0`
-         if you need fully portable behavior (will return `false` for all NaNs).
+         if you need fully portable behavior (evaluates to `false` for all NaNs).
 
          ```
          let f = 7.0_f32;
@@ -610,7 +610,7 @@ module M (StateM : State.StateM.S) = struct
          conserved over arithmetic operations, the result of `is_sign_negative` on
          a NaN might produce an unexpected or non-portable result. See the [specification
          of NaN bit patterns](f32#nan-bit-patterns) for more info. Use `self.signum() == -1.0`
-         if you need fully portable behavior (will return `false` for all NaNs).
+         if you need fully portable behavior (evaluates to `false` for all NaNs).
 
          ```
          let f = 7.0_f64;
@@ -632,7 +632,7 @@ module M (StateM : State.StateM.S) = struct
          conserved over arithmetic operations, the result of `is_sign_positive` on
          a NaN might produce an unexpected or non-portable result. See the [specification
          of NaN bit patterns](f32#nan-bit-patterns) for more info. Use `self.signum() == 1.0`
-         if you need fully portable behavior (will return `false` for all NaNs).
+         if you need fully portable behavior (evaluates to `false` for all NaNs).
 
          ```
          let f = 7.0_f64;
@@ -782,6 +782,9 @@ module M (StateM : State.StateM.S) = struct
       args:Typed.([< T.any ] t) -> Typed.([> T.sbool ] t) ret
 
     val result_unwrap_failed :
-      msg:Typed.([< T.sptr_f ] t) -> error:Typed.([< T.sptr_f ] t) -> unit ret
+      t:Types.ty ->
+      msg:Typed.([< T.sptr_f ] t) ->
+      error:Typed.([< T.any ] t) ->
+      unit ret
   end
 end

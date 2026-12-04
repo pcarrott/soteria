@@ -14,6 +14,6 @@ module M (StateM : State.StateM.S) = struct
   type fun_exec = Fun_kind.t -> Typed.(T.any t) list -> Typed.(T.any t) ret
 
   module type S = sig
-    val cleanup : payload:Typed.([< T.sptr_f ] t) -> Typed.([> T.tuple ] t) ret
+    val cleanup : payload:Typed.([< T.sptr_f ] t) -> Typed.([> T.any ] t) ret
   end
 end

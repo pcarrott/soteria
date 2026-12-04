@@ -272,7 +272,7 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
   (* ---- panics ---- *)
 
   let option_unwrap_failed () = do_panic ()
-  let result_unwrap_failed ~msg:_ ~error:_ = do_panic ()
+  let result_unwrap_failed ~t:_ ~msg:_ ~error:_ = do_panic ()
 
   let assert_failed_inner ~kind:_ ~left:_ ~right:_ ~args:_ =
     error (`FailedAssert None)
