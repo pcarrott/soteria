@@ -6,8 +6,8 @@ on:
 env:
   # [versionsync: OBOL_REPO=pcarrott/obol]
   OBOL_REPO: pcarrott/obol
-  # [versionsync: OBOL_COMMIT_HASH=44d114538d1c91d927493c450990faae2c5563ed]
-  OBOL_COMMIT_HASH: 44d114538d1c91d927493c450990faae2c5563ed
+  # [versionsync: OBOL_COMMIT_HASH=91fe09d40c2bcb441a2a9da33b9b7f3f0eba46e1]
+  OBOL_COMMIT_HASH: 91fe09d40c2bcb441a2a9da33b9b7f3f0eba46e1
 
 jobs:
   test-soteria-c-package:

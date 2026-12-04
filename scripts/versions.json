@@ -2,9 +2,9 @@
   "_comment": "Central version configuration for Soteria. Run `scripts/versionsync.py check` to verify versions are in sync, or `scripts/versionsync.py update` to update versions everywhere.",
   "SOTERIA_VERSION": "0.2.3",
   "CHARON_REPO": "pcarrott/charon",
-  "CHARON_COMMIT_HASH": "98d0c759657dc76681b10d4c0d7dad2615fafdbc",
+  "CHARON_COMMIT_HASH": "a048470573c7e6a4f7adefa4cae2e739e18cdf05",
   "OBOL_REPO": "pcarrott/obol",
-  "OBOL_COMMIT_HASH": "44d114538d1c91d927493c450990faae2c5563ed",
+  "OBOL_COMMIT_HASH": "91fe09d40c2bcb441a2a9da33b9b7f3f0eba46e1",
   "OCAMLFORMAT_VERSION": "0.29.0",
   "OCAML_VERSION": "5.5.0",
   "DUNE_VERSION": "3.23.1"
