@@ -304,13 +304,9 @@ module Charon = struct
           pp_adt env ~turbofish:true fmt adt
       | ImplElemTy { binder_value = ty; _ } ->
           Format.fprintf fmt "<%a>" (pp_ty env) ty
-      | ImplElemTrait (impl_id, _, _) -> (
-          let crate = env.fmt_env.crate in
-          let { id; generics } : Types.trait_decl_ref =
-            (UllbcAst.TraitImplId.Map.find impl_id crate.trait_impls).impl_trait
-          in
+      | ImplElemTrait (_, { binder_value = { id; generics }; _ }, _) -> (
           let { item_meta; _ } : UllbcAst.trait_decl =
-            Types.TraitDeclId.Map.find id crate.trait_decls
+            Types.TraitDeclId.Map.find id env.fmt_env.crate.trait_decls
           in
           match generics.types with
           | self :: types ->
