@@ -45,13 +45,13 @@ let join_drop x y =
   | Yes, _ | _, Yes -> Yes
   | No, No -> No
 
-let adt_name (adt : Types.type_decl_ref) =
-  Fmt.to_to_string Crate.pp_name (Crate.get_adt_raw adt.id).item_meta.name
+let adt_lang_item (adt : Types.type_decl_ref) =
+  (Crate.get_adt_raw adt.id).item_meta.lang_item
 
 let is_manually_drop adt =
-  adt_name adt = "core::mem::manually_drop::ManuallyDrop"
+  adt_lang_item adt = Some Types.RustcLangItemManuallyDrop
 
-let is_non_null adt = adt_name adt = "core::ptr::non_null::NonNull"
+let is_non_null adt = adt_lang_item adt = Some Types.RustcLangItemNonNull
 let is_unsized ty = not ([%matches? Layout.NoneKind] (Layout.dst_kind ty))
 
 let adt_field_tys (adt : Types.type_decl_ref) =
