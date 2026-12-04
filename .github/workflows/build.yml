@@ -17,12 +17,12 @@ env:
   OCAML_VERSION: 5.5.0
   # [versionsync: OBOL_REPO=pcarrott/obol]
   OBOL_REPO: pcarrott/obol
-  # [versionsync: OBOL_COMMIT_HASH=81581f9e44d0b8d2219ed302304251bab55fd07a]
-  OBOL_COMMIT_HASH: 81581f9e44d0b8d2219ed302304251bab55fd07a
+  # [versionsync: OBOL_COMMIT_HASH=44d114538d1c91d927493c450990faae2c5563ed]
+  OBOL_COMMIT_HASH: 44d114538d1c91d927493c450990faae2c5563ed
   # [versionsync: CHARON_REPO=pcarrott/charon]
   CHARON_REPO: pcarrott/charon
-  # [versionsync: CHARON_COMMIT_HASH=1f8451aedf5e8cc385ab323b51a33b7b4bd9feab]
-  CHARON_COMMIT_HASH: 1f8451aedf5e8cc385ab323b51a33b7b4bd9feab
+  # [versionsync: CHARON_COMMIT_HASH=98d0c759657dc76681b10d4c0d7dad2615fafdbc]
+  CHARON_COMMIT_HASH: 98d0c759657dc76681b10d4c0d7dad2615fafdbc
 
 jobs:
   build:

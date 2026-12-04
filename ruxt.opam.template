@@ -1,7 +1,7 @@
 # Versions managed by scripts/versionsync.py - edit scripts/versions.json to change
 pin-depends: [
-  # [versionsync: CHARON_REPO=pcarrott/charon] [versionsync: CHARON_COMMIT_HASH=1f8451aedf5e8cc385ab323b51a33b7b4bd9feab]
-  ["name_matcher_parser.~dev" "git+https://github.com/pcarrott/charon#1f8451aedf5e8cc385ab323b51a33b7b4bd9feab"]
-  # [versionsync: CHARON_REPO=pcarrott/charon] [versionsync: CHARON_COMMIT_HASH=1f8451aedf5e8cc385ab323b51a33b7b4bd9feab]
-  ["charon.~dev" "git+https://github.com/pcarrott/charon#1f8451aedf5e8cc385ab323b51a33b7b4bd9feab"]
+  # [versionsync: CHARON_REPO=pcarrott/charon] [versionsync: CHARON_COMMIT_HASH=98d0c759657dc76681b10d4c0d7dad2615fafdbc]
+  ["name_matcher_parser.~dev" "git+https://github.com/pcarrott/charon#98d0c759657dc76681b10d4c0d7dad2615fafdbc"]
+  # [versionsync: CHARON_REPO=pcarrott/charon] [versionsync: CHARON_COMMIT_HASH=98d0c759657dc76681b10d4c0d7dad2615fafdbc]
+  ["charon.~dev" "git+https://github.com/pcarrott/charon#98d0c759657dc76681b10d4c0d7dad2615fafdbc"]
 ]
