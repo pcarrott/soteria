@@ -2,11 +2,11 @@
    edit the version string by hand. *)
 
 (*
- * [versionsync: CHARON_COMMIT_HASH=a048470573c7e6a4f7adefa4cae2e739e18cdf05]
+ * [versionsync: CHARON_COMMIT_HASH=ce724642d9e9ec2e2014201500c4035ec45c20e2]
  *)
-let charon_commit = "a048470573c7e6a4f7adefa4cae2e739e18cdf05"
+let charon_commit = "ce724642d9e9ec2e2014201500c4035ec45c20e2"
 
 (*
- * [versionsync: OBOL_COMMIT_HASH=91fe09d40c2bcb441a2a9da33b9b7f3f0eba46e1]
+ * [versionsync: OBOL_COMMIT_HASH=ebc533121e827d2aebb2ebc25f8eea087ac9bb63]
  *)
-let obol_commit = "91fe09d40c2bcb441a2a9da33b9b7f3f0eba46e1"
+let obol_commit = "ebc533121e827d2aebb2ebc25f8eea087ac9bb63"
