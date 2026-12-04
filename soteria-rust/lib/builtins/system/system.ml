@@ -8,16 +8,16 @@ open Svalue
 
 type fn =
   | StdEnvVarInner
-  | StdSysRandomHashmapRandomKeys
+  | StdSysRandomLinuxHashmapRandomKeys
   | StdSysTimeUnixInstantNow
   | StdThreadFunctionsAvailableParallelism
 
 let fn_pats : (string * fn) list =
   [
     ("std::env::var::inner", StdEnvVarInner);
-    ("std::sys::random::hashmap_random_keys", StdSysRandomHashmapRandomKeys);
     ( "std::sys::random::linux::hashmap_random_keys",
-      StdSysRandomHashmapRandomKeys );
+      StdSysRandomLinuxHashmapRandomKeys );
+    ("std::sys::random::hashmap_random_keys", StdSysRandomLinuxHashmapRandomKeys);
     ("std::sys::time::unix::Instant::now", StdSysTimeUnixInstantNow);
     ( "std::thread::functions::available_parallelism",
       StdThreadFunctionsAvailableParallelism );
@@ -42,7 +42,7 @@ module M (StateM : State.StateM.S) = struct
     | StdEnvVarInner, [], [], [ key ] ->
         let key = Typed.cast_ptr_f key in
         inner ~fun_sig:_fun_sig ~key
-    | StdSysRandomHashmapRandomKeys, [], [], [] ->
+    | StdSysRandomLinuxHashmapRandomKeys, [], [], [] ->
         hashmap_random_keys ~fun_sig:_fun_sig
     | StdSysTimeUnixInstantNow, [], [], [] -> now ()
     | StdThreadFunctionsAvailableParallelism, [], [], [] ->
