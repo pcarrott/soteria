@@ -105,7 +105,7 @@ drop cannot be run
   fn witness() {
       let mut v2 = crate::new();
       let v5 = crate::f(&mut v2);
-      let v4 = crate::none();
+      let v4 = crate::null();
       let v3 = std::mem::replace(v5, v4);
       std::mem::forget(v3);
       crate::set(&mut v2);

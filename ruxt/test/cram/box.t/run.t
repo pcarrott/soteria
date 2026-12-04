@@ -39,13 +39,28 @@ A box with unsized contents is not supported
   Compiling... done in <time>
   No type unsoundness found!
 
-A value that holds a box of a trait object is forgotten rather than dropped
+A value that holds a box of a trait object is analysed
   $ ruxt dyn_field.rs
   Compiling... done in <time>
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
       let mut v2 = crate::new();
+      crate::set(&mut v2);
+  }
+  [1]
+
+A value that holds a box of a trait object is dropped by its glue
+  $ ruxt dyn_drop.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::new();
+      let v5 = crate::f(&mut v2);
+      let v4 = crate::none();
+      let v3 = std::mem::replace(v5, v4);
+      std::mem::drop(v3);
       crate::set(&mut v2);
   }
   [1]

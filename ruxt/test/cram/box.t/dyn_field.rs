@@ -1,5 +1,4 @@
-// A trait object cannot be dropped, so values that hold one are forgotten
-// rather than dropped: the call to [set] is still analysed.
+// A value that holds a box of a trait object: the call to [set] is analysed.
 pub struct S<'a> {
     f: Option<Box<dyn Fn() + 'a>>,
     p: *mut u32,
