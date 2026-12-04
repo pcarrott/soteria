@@ -294,18 +294,22 @@ module Charon = struct
       | TBool -> "bool"
       | TChar -> "char"
 
-    let pp_path (env : env) ~(is_local : bool) (fmt : Format.formatter)
-        (name : Types.name) : unit =
+    (* An item of another crate is named by its visible path, through public
+       re-exports, as the path of its definition may go through private
+       modules *)
+    let pp_path (env : env) (fmt : Format.formatter)
+        ({ name; is_local; visible_path; _ } : Types.item_meta) : unit =
       let pp_elem fmt : Types.path_elem -> unit = function
         | PeIdent (ident, _) -> pp_string fmt ident
         | elem -> PrintFmt.pp_path_elem env.fmt_env fmt elem
       in
-      match name with
-      | PeIdent _ :: name when is_local && env.in_crate ->
+      match (name, visible_path) with
+      | PeIdent _ :: name, _ when is_local && env.in_crate ->
           Format.fprintf fmt "crate::%a"
             (PrintFmt.pp_sep_list "::" pp_elem)
             name
-      | name -> PrintFmt.pp_sep_list "::" pp_elem fmt name
+      | _, Some path when not is_local -> pp_string fmt path
+      | name, _ -> PrintFmt.pp_sep_list "::" pp_elem fmt name
 
     let rec pp_ty (env : env) (fmt : Format.formatter) (ty : Types.ty) : unit =
       match ty with
@@ -332,12 +336,12 @@ module Charon = struct
 
     and pp_adt (env : env) ~(turbofish : bool) (fmt : Format.formatter)
         ({ id; generics; builtin } : Types.type_decl_ref) : unit =
-      let { item_meta = { name; is_local; _ }; _ } : Types.type_decl =
+      let { item_meta; _ } : Types.type_decl =
         Types.TypeDeclId.Map.find id env.fmt_env.crate.type_decls
       in
       (match builtin with
       | Some TBox -> pp_string fmt "Box"
-      | _ -> pp_path env ~is_local fmt name);
+      | _ -> pp_path env fmt item_meta);
       pp_generics env ~turbofish fmt generics
 
     and pp_generics (env : env) ~(turbofish : bool) (fmt : Format.formatter)
@@ -368,26 +372,26 @@ module Charon = struct
           let { id; generics } : Types.trait_decl_ref =
             (UllbcAst.TraitImplId.Map.find impl_id crate.trait_impls).impl_trait
           in
-          let { item_meta = { name; is_local; _ }; _ } : UllbcAst.trait_decl =
+          let { item_meta; _ } : UllbcAst.trait_decl =
             Types.TraitDeclId.Map.find id crate.trait_decls
           in
           match generics.types with
           | self :: types ->
-              Format.fprintf fmt "<%a as %a%a>" (pp_ty env) self
-                (pp_path env ~is_local) name
+              Format.fprintf fmt "<%a as %a%a>" (pp_ty env) self (pp_path env)
+                item_meta
                 (pp_generics env ~turbofish:false)
                 { generics with types }
           | [] ->
               failwith
                 ("Trait impl has no self type: "
                 ^ PrintFmt.pp_to_string (fun fmt ->
-                    PrintFmt.pp_name env.fmt_env fmt name)))
+                    PrintFmt.pp_name env.fmt_env fmt item_meta.name)))
 
     let pp_fun (env : env) (fmt : Format.formatter)
-        ({ item_meta = { name; is_local; _ }; _ } : UllbcAst.fun_decl) : unit =
-      match List.rev name with
+        ({ item_meta; _ } : UllbcAst.fun_decl) : unit =
+      match List.rev item_meta.name with
       | PeIdent (method_, _) :: PeImpl impl :: _ ->
           Format.fprintf fmt "%a::%s" (pp_impl env) impl method_
-      | _ -> pp_path env ~is_local fmt name
+      | _ -> pp_path env fmt item_meta
   end
 end
