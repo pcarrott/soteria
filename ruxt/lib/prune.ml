@@ -214,26 +214,15 @@ module Make (State : State) = struct
           Var_hashset.mem candidates x && not (Var_hashset.mem blocked x)
       | None -> false
 
-  (* The path condition atoms that mention a reachable variable, where
-     [distinct] atoms and disequalities are projected away from the droppable
-     location variables, minus the [distinct] atoms that the single distinct
-     assertion over [locs] subsumes. *)
-  let relevant_pcs ~reachable ~spatial ~locs pcs =
-    (* Ignore assertions with unreachable variables *)
-    let pcs =
-      ListLabels.filter pcs ~f:(fun v ->
-          Iter.exists (fun (var, _) -> Var_hashset.mem reachable var)
-          @@ Typed.Svalue.iter_vars v)
-    in
-    let droppable = droppable_locs ~reachable ~pcs ~spatial in
+  (* [pcs] with the droppable location variables projected away from its
+     [distinct] atoms and disequalities *)
+  let project_droppable droppable pcs =
     ListLabels.filter_map pcs ~f:(fun v ->
         match Typed.Svalue.kind v with
         | Nop (Distinct, l) -> (
             let l' = List.filter (Fun.negate droppable) l in
             match l' with
             | [] | [ _ ] -> None
-            (* Replace all distincts with a single distinct assertion *)
-            | _ when List.for_all (fun sv -> List.mem sv locs) l' -> None
             | _ when List.compare_lengths l l' = 0 -> Some v
             | _ -> Some (Typed.Svalue.Bool.distinct l'))
         | Unop (Not, e) -> (
@@ -241,6 +230,36 @@ module Make (State : State) = struct
             | Binop (Eq, l, r) when droppable l || droppable r -> None
             | _ -> Some v)
         | _ -> Some v)
+
+  (* The variables that share a connected component of [pcs] with [reachable],
+     where two atoms are connected when they share a variable *)
+  let relevant_vars ~reachable pcs =
+    let graph = Var_graph.with_node_capacity 0 in
+    ListLabels.iter pcs ~f:(fun v ->
+        let vars = Typed.Svalue.iter_vars v in
+        match Iter.head vars with
+        | Some (x, _) ->
+            vars (fun (y, _) -> Var_graph.add_double_edge graph x y)
+        | None -> ());
+    Var_graph.reachable_from graph reachable
+
+  (* The projection of [pcs] on the reachable variables: the droppable location
+     variables are projected away first, then the atoms of the connected
+     components without a reachable variable are dropped, which is exact as
+     [pcs] is satisfiable. The [distinct] atoms that the single distinct
+     assertion over [locs] subsumes are dropped too. *)
+  let relevant_pcs ~reachable ~spatial ~locs pcs =
+    let droppable = droppable_locs ~reachable ~pcs ~spatial in
+    let pcs = project_droppable droppable pcs in
+    let relevant = relevant_vars ~reachable pcs in
+    ListLabels.filter pcs ~f:(fun v ->
+        Iter.exists
+          (fun (var, _) -> Var_hashset.mem relevant var)
+          (Typed.Svalue.iter_vars v)
+        &&
+        match Typed.Svalue.kind v with
+        | Nop (Distinct, l) -> not (List.for_all (fun sv -> List.mem sv locs) l)
+        | _ -> true)
 
   (* The pure part of the summary: the relevant path condition atoms, preceded
      by a single assertion stating that all locations are distinct. *)

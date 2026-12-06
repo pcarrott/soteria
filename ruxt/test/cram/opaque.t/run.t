@@ -116,3 +116,6 @@ Test RUXt with opaque summaries of type variables
       std::mem::drop(v1);
   }
   [1]
+  $ ruxt chain.rs
+  Compiling... done in <time>
+  No type unsoundness found!
