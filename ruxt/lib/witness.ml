@@ -164,6 +164,7 @@ and map_values_stmt t f = function
   | Write (var, value, old) -> Write (f var, map_values t f value, f old)
   | Split (kind, var, vars) -> Split (kind, f var, List.map f vars)
 
+let iter_values w f = ignore (map_values Fun.id (fun v -> Fun.const v (f v)) w)
 let to_syn : t -> syn = map_values Fun.id Value.to_syn
 let subst : (Value.syn -> Value.t) -> syn -> t = map_values Fun.id
 let rename_tvars f : syn -> syn = map_values (Types.map_ty f) Fun.id

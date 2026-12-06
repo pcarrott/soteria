@@ -231,9 +231,9 @@ module Make (State : State) = struct
             | _ -> Some v)
         | _ -> Some v)
 
-  (* The variables that share a connected component of [pcs] with [reachable],
-     where two atoms are connected when they share a variable *)
-  let relevant_vars ~reachable pcs =
+  (* The variables that share a connected component of [pcs] with [seeds], where
+     two atoms are connected when they share a variable *)
+  let relevant_vars ~seeds pcs =
     let graph = Var_graph.with_node_capacity 0 in
     ListLabels.iter pcs ~f:(fun v ->
         let vars = Typed.Svalue.iter_vars v in
@@ -241,17 +241,21 @@ module Make (State : State) = struct
         | Some (x, _) ->
             vars (fun (y, _) -> Var_graph.add_double_edge graph x y)
         | None -> ());
-    Var_graph.reachable_from graph reachable
+    Var_graph.reachable_from graph seeds
 
-  (* The projection of [pcs] on the reachable variables: the droppable location
-     variables are projected away first, then the atoms of the connected
-     components without a reachable variable are dropped, which is exact as
-     [pcs] is satisfiable. The [distinct] atoms that the single distinct
-     assertion over [locs] subsumes are dropped too. *)
-  let relevant_pcs ~reachable ~spatial ~locs pcs =
+  (* The projection of [pcs] on the reachable variables and those of the values
+     of the witness [witness], which are instantiated from a model of [pcs]: the
+     droppable location variables are projected away first, then the atoms of
+     the connected components without such a variable are dropped, which is
+     exact as [pcs] is satisfiable. The [distinct] atoms that the single
+     distinct assertion over [locs] subsumes are dropped too. *)
+  let relevant_pcs ~reachable ~witness ~spatial ~locs pcs =
     let droppable = droppable_locs ~reachable ~pcs ~spatial in
     let pcs = project_droppable droppable pcs in
-    let relevant = relevant_vars ~reachable pcs in
+    let seeds = Var_hashset.copy reachable in
+    Var_hashset.add_iter seeds
+      Iter.(Witness.iter_values witness >>= Typed.Svalue.iter_vars |> map fst);
+    let relevant = relevant_vars ~seeds pcs in
     ListLabels.filter pcs ~f:(fun v ->
         Iter.exists
           (fun (var, _) -> Var_hashset.mem relevant var)
@@ -263,20 +267,22 @@ module Make (State : State) = struct
 
   (* The pure part of the summary: the relevant path condition atoms, preceded
      by a single assertion stating that all locations are distinct. *)
-  let pure_of_pcs ~reachable ~spatial pcs =
+  let pure_of_pcs ~reachable ~witness ~spatial pcs =
     let locs = locs_of_spatial spatial in
-    let filtered = relevant_pcs ~reachable ~spatial ~locs pcs in
+    let filtered = relevant_pcs ~reachable ~witness ~spatial ~locs pcs in
     let distinct = Typed.Svalue.Bool.distinct locs in
     match Typed.Svalue.Bool.to_bool distinct with
     | Some true -> filtered
     | _ -> distinct :: filtered
 
   (* Prunes the post state [spatial] and the path condition [pcs] of a summary
-     whose value is [ret], keeping only what is reachable from [ret]; if
-     [check_leaks], fails if this drops a leaked value. *)
+     whose value is [ret], keeping only what is reachable from [ret], and the
+     constraints on the values of its witness [witness]; if [check_leaks], fails
+     if this drops a leaked value. *)
   let prune ~(check_leaks : bool) ~(sized : Types.type_var_id list)
       ~(ret : Typed.Expr.t) ~(forgotten : Typed.Expr.t list)
-      ~(pcs : Typed.Expr.t list) (spatial : State.syn list) :
+      ~(witness : Witness.syn) ~(pcs : Typed.Expr.t list)
+      (spatial : State.syn list) :
       (State.syn list * Typed.Expr.t list, [> `MemoryLeak ]) result =
     let open Result.Syntax in
     let from_graph = reachable_vars @@ var_graph ~spatial ~pcs in
@@ -288,6 +294,6 @@ module Make (State : State) = struct
     in
     let leaks = { sized; reachable; forgotten } in
     let+ spatial = reachable_blocks_or_leaks ~check_leaks leaks spatial in
-    let pure = pure_of_pcs ~reachable ~spatial pcs in
+    let pure = pure_of_pcs ~reachable ~witness ~spatial pcs in
     (spatial, pure)
 end

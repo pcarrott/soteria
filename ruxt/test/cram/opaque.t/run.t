@@ -119,3 +119,12 @@ Test RUXt with opaque summaries of type variables
   $ ruxt chain.rs
   Compiling... done in <time>
   No type unsoundness found!
+  $ ruxt witness_arg.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v4 = crate::mk(4u32, 8u32);
+      crate::check(&v4);
+  }
+  [1]

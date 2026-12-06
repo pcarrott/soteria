@@ -78,9 +78,10 @@ let make (ret : Value.t) (witness : Witness.t) (st : State.SM.st)
   let ret = Value.to_syn ret in
   let spatial = State.to_syn @@ State.of_opt st in
   let forgotten = List.map Value.to_syn forgotten in
+  let witness = Witness.to_syn witness in
   let check_leaks = not (Config.get ()).ignore_leaks in
   let* spatial, pure =
-    Prune.prune ~check_leaks ~sized ~ret ~forgotten ~pcs spatial
+    Prune.prune ~check_leaks ~sized ~ret ~forgotten ~witness ~pcs spatial
   in
   let+ () =
     (* Owned values of a type variable that [ty] does not mention are leaked, as
@@ -90,7 +91,6 @@ let make (ret : Value.t) (witness : Witness.t) (st : State.SM.st)
     else Result.ok ()
   in
   let asrt = Logic.Asrt.make ~spatial ~pure in
-  let witness = Witness.to_syn witness in
   { ret; asrt; witness }
 
 let produce (summ : t) (st : State.SM.st) :
