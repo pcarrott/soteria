@@ -259,7 +259,11 @@ let rec layout_of (ty : Types.ty) : (t, 'e, 'f) SM.Result.t =
       | _ :: _ :: _, _ -> L.failwith "multiple layouts for the same ADT"
       | _, Struct fields -> compute_arbitrary_layout ty (field_tys fields)
       | _, Union fields -> compute_union_layout ty (field_tys fields)
-      | _, Enum variants -> compute_enum_layout ty variants
+      | _, Enum variants -> (
+          let** niche = npo_layout ty variants in
+          match niche with
+          | Some layout -> ok layout
+          | None -> compute_enum_layout ty variants)
       | _, (Opaque | TDeclError _ | Alias _) -> not_impl_layout "unexpected" ty)
   (* Arrays *)
   | TArray (subty, size, _) ->
@@ -448,6 +452,140 @@ and compute_arbitrary_layout ?fst_size ?fst_align ty members =
   in
   Fmt.kstr layout_warning "Computed an arbitrary layout:@.%a" pp layout ty;
   layout
+
+(** The type of the tag of an Option-like enum (see [npo_layout]) whose
+    non-trivial field has type [ty], when [ty] is known to be non-null (the
+    "null pointer optimization", as in rustc's [ty_is_known_nonnull]): [ty] is a
+    reference, a function pointer, a [Box], a pattern type that excludes zero
+    (as within [NonNull] and [NonZero]), or a [repr(transparent)] struct around
+    one of these other than [UnsafeCell] and [UnsafePinned], which hide their
+    niche. *)
+and npo_tag (ty : Types.ty) : Types.scalar_type option =
+  let excludes_zero : Types.type_pattern -> bool =
+    let rec aux : Types.type_pattern -> bool = function
+      | NotNull -> true
+      | Range (lo, hi) ->
+          Z.gt (z_of_constant_expr lo) Z.zero
+          || Z.lt (z_of_constant_expr hi) Z.zero
+      | OrPattern pats -> List.for_all aux pats
+    in
+    aux
+  in
+  let is_zst : Types.ty -> bool = function
+    | TAdt { builtin = Some TTuple; generics = { types = []; _ }; _ } -> true
+    | TAdt adt -> adt_is_lang_item RustcLangItemPhantomData adt
+    | _ -> false
+  in
+  match ty with
+  | TRef _ | TFnPtr _ -> Some (lit_of_int_ty (Signed Isize))
+  | TAdt adt when adt_is_box adt -> Some (lit_of_int_ty (Signed Isize))
+  | TPattern (TScalar (TInteger _ as lit), pat) when excludes_zero pat ->
+      Some lit
+  | TPattern ((TRawPtr _ | TRef _), pat) when excludes_zero pat ->
+      Some (lit_of_int_ty (Signed Isize))
+  | TTraitType (tref, assoc_ty_id, args) ->
+      npo_tag (resolve_trait_ty tref assoc_ty_id args)
+  | TAdt adt
+    when adt_is_unsafe_cell adt
+         || adt_is_lang_item RustcLangItemUnsafePinned adt ->
+      None
+  | TAdt ({ id; builtin = None; _ } as adt) -> (
+      let transparent =
+        List.exists
+          (fun (_, (l : Types.layout)) -> l.repr.transparent)
+          (Crate.get_adt_raw id).layout
+      in
+      match (Crate.get_adt adt).kind with
+      | Struct fields when transparent -> (
+          match
+            List.filter
+              (fun (f : Types.field) -> not (is_zst f.field_ty))
+              fields
+          with
+          | [ field ] -> npo_tag field.field_ty
+          | _ -> None)
+      | _ -> None)
+  | _ -> None
+
+(** The layout of an Option-like enum, which rustc guarantees to be that of the
+    type [I] of its non-trivial field, with the other variant represented as
+    zero. The enum has two variants: one holds a single field of a type [I] for
+    which [npo_tag] gives a tag, and the other holds no field, or a single field
+    whose type is a 1-ZST without fields. This mirrors [repr_nullable_ptr] in
+    rustc's [improper_ctypes] lint, and covers the "Representation" guarantees
+    of [core::option] and [core::result]. Enums with [repr(C)] or an integer
+    [repr] are not niche-optimised. *)
+and npo_layout ty (variants : Types.variant list) =
+  let default_repr =
+    match ty with
+    | Types.TAdt { id; _ } ->
+        List.for_all
+          (fun (_, (l : Types.layout)) ->
+            l.repr.repr_algo = Rust && Option.is_none l.repr.explicit_discr_type)
+          (Crate.get_adt_raw id).layout
+    | _ -> false
+  in
+  let is_trivial (ty : Types.ty) =
+    let no_fields =
+      match ty with
+      | TAdt { builtin = Some TTuple; generics = { types = []; _ }; _ } -> true
+      | TAdt ({ builtin = None; _ } as adt) -> (
+          match (Crate.get_adt adt).kind with
+          | Struct [] | Enum [] -> true
+          | _ -> false)
+      | _ -> false
+    in
+    if not no_fields then ok false
+    else
+      let++ l = layout_of ty in
+      Typed.BV.sure_is_zero l.size
+      && Option.equal Z.equal (Typed.BV.to_z l.align) (Some Z.one)
+  in
+  (* The variant that holds [I], with [I] and its tag, and the other variant *)
+  let holding inner (field : Types.field) other =
+    Option.map
+      (fun tag_ty -> (inner, field.field_ty, tag_ty, other))
+      (npo_tag field.field_ty)
+  in
+  let** npo =
+    match variants with
+    | _ when not default_repr -> ok None
+    | [ { fields = []; _ }; { fields = [ f ]; _ } ] -> ok (holding 1 f 0)
+    | [ { fields = [ f ]; _ }; { fields = []; _ } ] -> ok (holding 0 f 1)
+    | [ { fields = [ f0 ]; _ }; { fields = [ f1 ]; _ } ] ->
+        let** f0_trivial = is_trivial f0.field_ty in
+        if f0_trivial then ok (holding 1 f1 0)
+        else
+          let++ f1_trivial = is_trivial f1.field_ty in
+          if f1_trivial then holding 0 f0 1 else None
+    | _ -> ok None
+  in
+  match npo with
+  | None -> ok None
+  | Some (inner, inner_ty, tag_ty, other) ->
+      let++ inner_layout = layout_of inner_ty in
+      let zero = BV.usizei 0 in
+      let other_fields =
+        Array.of_list
+          (List.map (fun _ -> zero) (List.nth variants other).Types.fields)
+      in
+      let tag = BV.mki_lit tag_ty 0 in
+      let discriminator : Fields_shape.discriminator =
+        Branch
+          {
+            offset = zero;
+            tag_ty;
+            children = [ (tag, tag, Known (Types.VariantId.of_int other)) ];
+            fallback = Known (Types.VariantId.of_int inner);
+          }
+      in
+      let variants = Array.make 2 (None, Fields_shape.Primitive) in
+      variants.(inner) <- (None, Arbitrary [| zero |]);
+      variants.(other) <- (Some (zero, tag), Arbitrary other_fields);
+      Some
+        (mk ~size:inner_layout.size ~align:inner_layout.align
+           ~fields:(Enum (discriminator, variants))
+           ())
 
 and compute_enum_layout ty (variants : Types.variant list) =
   match variants with
