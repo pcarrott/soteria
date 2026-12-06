@@ -88,3 +88,55 @@ A trait object may bind regions of its own
       crate::set(&mut v2);
   }
   [1]
+
+A cycle of boxes whose drop changes nothing is dropped until the stack overflows
+  $ ruxt cycle.rs
+  Compiling... done in <time>
+  No type unsoundness found!
+
+The Drop impls of a cycle of boxes run again until the stack overflows
+  $ ruxt cycle_drop.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v6 = crate::new();
+      crate::cycle(&mut v6);
+      std::mem::drop(v6);
+  }
+  [1]
+
+  $ ruxt cycle_lap3.rs --ignore-leaks
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v8 = crate::new();
+      crate::cycle(&mut v8);
+      std::mem::drop(v8);
+  }
+  [1]
+
+Freeing a box changes the state, so a cycle that does is dropped again
+  $ ruxt cycle_free.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v6 = crate::new();
+      crate::cycle(&mut v6);
+      std::mem::drop(v6);
+  }
+  [1]
+
+A Drop impl is run with proofs of its clauses taken from its type
+  $ ruxt vec_drop.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v4 = crate::new();
+      crate::alias(&mut v4);
+      std::mem::drop(v4);
+  }
+  [1]

@@ -189,7 +189,7 @@ let exec_drop_in_place drops ty ~var ptr =
     | Drop.Unknown ->
         failwith "Expected the drop of a value dropped in place to be known"
   in
-  let** () = Drops.drop_place ~boxes:[] drops ty ptr in
+  let** () = Drops.drop_place drops ty ptr in
   StateM.free ptr
 
 (* [exec_forget_in_place ~var ty ptr] forgets the value named [var] in the

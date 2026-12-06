@@ -162,6 +162,92 @@ let get tys =
 let needs_drop drops ty =
   Option.value ~default:Unknown (Ty_map.find_opt ty drops.needs_drop)
 
+(* The generic arguments of the [Drop] impl [fun_decl] of the ADT [ty]: the
+   types that the parameters of the impl stand for in [ty], and for each clause
+   of the impl, the trait ref of [ty] that proves the same predicate. [None]
+   when the impl has const parameters, or a clause that [ty] does not prove.
+   Within the binder of a clause, the parameters of the impl are bound at level
+   1. *)
+let impl_generics (fun_decl : UllbcAst.fun_decl) (ty : Types.ty) =
+  let ( let* ) x f = match x with Some x -> f x | None -> None in
+  let ( let+ ) x f = Option.map f x in
+  let* impl_ref =
+    match fun_decl.src with
+    | TraitImplFun (impl_ref, _, _, _) -> Some impl_ref
+    | _ -> None
+  in
+  let impl = Crate.get_trait_impl_raw impl_ref.id in
+  let params = impl.generics in
+  let* self, ty_refs =
+    match (impl.impl_trait.generics.types, ty) with
+    | [ self ], TAdt { generics; _ } when params.const_generics = [] ->
+        Some (self, generics.trait_refs)
+    | _ -> None
+  in
+  let* binds = Types.match_ty self ty in
+  let* types =
+    List.fold_right
+      (fun (param : Types.type_param) acc ->
+        let* acc = acc in
+        let+ ty = List.assoc_opt (Types.Bound (0, param.index)) binds in
+        ty :: acc)
+      params.types (Some [])
+  in
+  let args : Types.generic_args =
+    {
+      TypesUtils.empty_generic_args with
+      regions = List.map (fun _ -> Types.RErased) params.regions;
+      types;
+    }
+  in
+  let subst =
+    Substitute.make_subst_from_generics
+      { params with trait_clauses = [] }
+      args Self
+  in
+  let same (p : Types.trait_decl_ref) (q : Types.trait_decl_ref) =
+    p.id = q.id
+    && List.equal Types.equal_ty
+         (List.map Substitute.erase_regions p.generics.types)
+         (List.map Substitute.erase_regions q.generics.types)
+  in
+  let+ trait_refs =
+    List.fold_right
+      (fun (clause : Types.trait_param) acc ->
+        let* acc = acc in
+        let clause =
+          Substitute.st_substitute_visitor#visit_region_binder
+            Substitute.st_substitute_visitor#visit_trait_decl_ref subst
+            clause.trait
+        in
+        let+ proof =
+          List.find_opt
+            (fun (r : Types.poly_trait_ref) ->
+              same clause.binder_value r.binder_value.trait_decl_ref)
+            ty_refs
+        in
+        proof :: acc)
+      params.trait_clauses (Some [])
+  in
+  { args with trait_refs }
+
+(* Whether the drop of [ty] can be run from its structure, rather than by its
+   glue. The boxes it drops then go through [drop_box], which ends cycles of
+   boxes; the glue runs in the interpreter, which does not. *)
+let structural drops (ty : Types.ty) =
+  let known tys = List.for_all (fun ty -> needs_drop drops ty <> Unknown) tys in
+  match ty with
+  | TAdt { builtin = Some TBox; generics = { types; _ }; _ } ->
+      known [ List.hd types ]
+  | TAdt ({ id; builtin = None; _ } as adt) ->
+      (if (Crate.get_adt_raw id).has_drop_impl then
+         match Types.TypeDeclId.TreeMap.find_opt id drops.impls with
+         | Some { fun_decl; _ } -> Option.is_some (impl_generics fun_decl ty)
+         | None -> false
+       else true)
+      && known (adt_field_tys adt)
+  | _ -> true
+
 (** {2 Running drops} *)
 
 module Make (M : sig
@@ -194,13 +280,14 @@ struct
   let ( let++^ ) x f = M.Result.map f (M.lift_state x)
 
   (* Executes [<ty as Destruct>::drop_glue(ptr)] like a drop desugared by
-     Charon, where [drop_glue] is the drop glue of the ADT [ty]: its impl is
-     instantiated with the generics of [ty], which carry the [Destruct] impls of
-     the type parameters. *)
-  let exec_drop_glue (drop_glue : UllbcAst.fun_decl) (ty : Types.ty) ptr =
+     Charon, where [drop_glue] is the drop glue of the ADT [ty], or the method
+     of its [Drop] impl: its impl is instantiated with [generics]. The impl of a
+     drop glue has the generics of [ty], which carry the [Destruct] impls of the
+     type parameters. *)
+  let exec_drop_glue (drop_glue : UllbcAst.fun_decl) ~generics (ty : Types.ty)
+      ptr =
     match (drop_glue.src, ty) with
-    | ( TraitImplFun (impl_ref, trait_decl_ref, method_id, _),
-        TAdt { generics; _ } ) ->
+    | TraitImplFun (impl_ref, trait_decl_ref, method_id, _), TAdt _ ->
         let trait_decl_ref =
           {
             trait_decl_ref with
@@ -232,42 +319,55 @@ struct
 
   (* Drops the value at [ptr] in place, like [std::ptr::drop_in_place]: its
      [Drop] impl runs first, then its fields are dropped in place, so the value
-     keeps its address and its allocation is alive while it is dropped. [boxes]
-     holds the boxes whose contents are being dropped. *)
-  let rec drop_place ~boxes drops (ty : Types.ty) ptr =
+     keeps its address and its allocation is alive while it is dropped.
+
+     [effects] counts the steps of the drop so far that may change the state:
+     running a [Drop] impl or a glue, dropping an opaque value, and freeing a
+     box; the count after the drop is returned. [boxes] holds the boxes whose
+     contents are being dropped, with the count when their drop started. *)
+  let rec drop_place ~boxes ~effects drops (ty : Types.ty) ptr =
     match needs_drop drops ty with
-    | No -> M.Result.ok ()
+    | No -> M.Result.ok effects
     | Unknown ->
         let**^ v = State.load (Summary.Value.as_ptr ptr) ty in
         let+ () = M.forget v in
-        Compo_res.ok ()
+        Compo_res.ok effects
     | Yes -> (
         match ty with
-        | TAdt { id; _ } when Types.TypeDeclId.TreeMap.mem id drops.glues ->
+        | TAdt { id; generics; _ }
+          when Types.TypeDeclId.TreeMap.mem id drops.glues
+               && not (structural drops ty) ->
             let++ _ =
               exec_drop_glue
                 (Types.TypeDeclId.TreeMap.find id drops.glues)
-                ty ptr
+                ~generics ty ptr
             in
-            ()
+            effects + 1
         | TAdt { builtin = Some TBox; generics = { types; _ }; _ } ->
             let**^ v = State.load (Summary.Value.as_ptr ptr) ty in
             let box_ptr, _, _ = Value_codec.unwrap_box (Typed.cast v) in
-            drop_box ~boxes drops (List.hd types) (Summary.Value.of_ptr box_ptr)
-        | TAdt { id; _ } when Types.TypeDeclId.TreeMap.mem id drops.impls ->
+            drop_box ~boxes ~effects drops (List.hd types)
+              (Summary.Value.of_ptr box_ptr)
+        | TAdt { id; _ } when Types.TypeDeclId.TreeMap.mem id drops.impls -> (
             let { fun_decl; _ } =
               Types.TypeDeclId.TreeMap.find id drops.impls
             in
-            let** _ = exec_drop_glue fun_decl ty ptr in
-            drop_fields ~boxes drops ty ptr
+            match impl_generics fun_decl ty with
+            | Some generics ->
+                let** _ = exec_drop_glue fun_decl ~generics ty ptr in
+                drop_fields ~boxes ~effects:(effects + 1) drops ty ptr
+            (* Forgetting the value would not match the witness, whose drop runs
+               the impl *)
+            | None -> M.vanish ())
         | TVar (Free id) ->
             let**^ v = State.load (Summary.Value.as_ptr ptr) ty in
-            M.lift_state @@ State.drop_opaque id v
-        | _ -> drop_fields ~boxes drops ty ptr)
+            let++^ () = State.drop_opaque id v in
+            effects + 1
+        | _ -> drop_fields ~boxes ~effects drops ty ptr)
 
   (* Drops the fields of the value at [ptr] in place, those of its current
      variant for an enum *)
-  and drop_fields ~boxes drops ty ptr =
+  and drop_fields ~boxes ~effects drops ty ptr =
     let ptr_f = Summary.Value.as_ptr ptr in
     let** layout = layout_of ty in
     let** variant =
@@ -282,20 +382,23 @@ struct
     in
     match layout.fields with
     (* The type is uninhabited *)
-    | Primitive -> M.Result.ok ()
+    | Primitive -> M.Result.ok effects
     | _ ->
         Value_codec.iter_fields ?variant layout ty
         |> Iter.to_list
-        |> M.Result.fold_list ~init:() ~f:(fun () (field_ty, ofs) ->
+        |> M.Result.fold_list ~init:effects ~f:(fun effects (field_ty, ofs) ->
             let**^ field_ptr = State.Sptr.offset ofs (Typed.Ptr.ptr_of ptr_f) in
-            drop_place ~boxes drops field_ty
+            drop_place ~boxes ~effects drops field_ty
               (Summary.Value.of_ptr (Typed.Ptr.of_ptr_t field_ptr)))
 
   (* Drops the contents of a box in place, then frees it. A box whose contents
      are already being dropped is part of a cycle of boxes, whose drop recurses
      until the stack overflows: the program aborts, which is not undefined
-     behaviour. *)
-  and drop_box ~boxes drops ty ptr =
+     behaviour. When nothing changed the state since the box was last entered,
+     the drop repeats itself from there on, and the path vanishes; otherwise the
+     cycle is dropped again, as its [Drop] impls may cause undefined behaviour
+     when they run again. *)
+  and drop_box ~boxes ~effects drops ty ptr =
     (* Pointers to the same address may differ in their borrow tags *)
     let same_address p q =
       let p = Typed.Ptr.ptr_of (Summary.Value.as_ptr p) in
@@ -305,14 +408,23 @@ struct
         ==@ Typed.Ptr.loc q
         &&@ (Typed.Ptr.ofs p ==@ Typed.Ptr.ofs q))
     in
-    let in_cycle =
+    let repeats =
       List.fold_left
-        (fun acc box -> Typed.Infix.(acc ||@ same_address box ptr))
+        (fun acc (box, since) ->
+          if since = effects then Typed.Infix.(acc ||@ same_address box ptr)
+          else acc)
         Typed.v_false boxes
     in
-    M.branch_on in_cycle ~then_:M.vanish ~else_:(fun () ->
-        let** () = drop_place ~boxes:(ptr :: boxes) drops ty ptr in
-        M.free ptr)
+    M.branch_on repeats ~then_:M.vanish ~else_:(fun () ->
+        let** effects =
+          drop_place ~boxes:((ptr, effects) :: boxes) ~effects drops ty ptr
+        in
+        let++ () = M.free ptr in
+        effects + 1)
+
+  let drop_place drops ty ptr =
+    let++ _ = drop_place ~boxes:[] ~effects:0 drops ty ptr in
+    ()
 
   (* Drops a value like [std::mem::drop]: the value is moved to a fresh place,
      where it is dropped *)
@@ -324,6 +436,6 @@ struct
         M.Result.ok ()
     | Yes ->
         let** ptr = M.box ty v in
-        let** () = drop_place ~boxes:[] drops ty ptr in
+        let** () = drop_place drops ty ptr in
         M.free ptr
 end

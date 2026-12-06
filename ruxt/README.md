@@ -68,13 +68,33 @@ during a pass are only used from the next pass on.
    Everything else is dropped, running `Drop` impls.
 4. Any path that does not terminate successfully is a type unsoundness.
 
-**Drops** (`drop.ml`). Charon only translates the drop glue of the types that
-the crate itself drops. For other types, RUXt runs the drop from their structure,
-in place like `std::ptr::drop_in_place`: their `Drop` impl if any, then their
-fields, where a `Box` drops its contents before freeing its block, and a raw
-pointer owns nothing. A type of another crate that holds
-a pointer, like `Vec`, may own it through a `Drop` impl that was not translated: it
-is forgotten instead, and the blocks reachable from it are not reported as leaks.
+**Drops** (`drop.ml`). RUXt runs a drop from the structure of the type, in place
+like `std::ptr::drop_in_place`: its `Drop` impl if any, then its fields, where a
+`Box` drops its contents before freeing its block, and a raw pointer owns
+nothing. A `Drop` impl is run with the proofs of its clauses that the type
+carries; when the type does not carry them and has no glue, the path ends, as
+the witness would run the impl. Charon only translates the drop glue of the
+types that the crate itself drops: the glue is only run when the drop cannot be
+run from the structure, as the drops it makes run in the interpreter. A type of
+another crate that holds a pointer, like `Vec`, may own it through a `Drop` impl
+that was not translated: it is forgotten instead, and the blocks reachable from
+it are not reported as leaks.
+
+A box whose contents are already being dropped is part of a cycle of boxes, whose
+drop recurses until the stack overflows, which is not undefined behaviour. When
+nothing that changes the state (a `Drop` impl or glue, the drop of an opaque
+value, a free) ran since the box was last entered, the drop repeats itself, and
+the path ends; otherwise the cycle is dropped again, until it goes wrong or the
+step fuel runs out.
+
+Known gaps: a cycle that goes through a drop run in the interpreter, like the
+elements of a `Vec` or a glue, recurses until the step fuel runs out; values of
+types of other crates whose `Drop` impl was not translated, like an `Rc` that is
+not held by a type with a `Drop` impl, are forgotten, so their leaks are not
+reported; a value whose drop is not known within a value that is dropped, like a
+field of an associated type, is forgotten though the witness drops it, which no
+test reaches yet; and aliasing (Tree Borrows) is not checked, including the
+protectors of the drop glue.
 
 **Type variables** (`summary.ml`, `charon_ext/`). A function argument whose type
 is a type variable `T` gets an opaque summary, which owns a value of `T`.
