@@ -5,8 +5,10 @@ the sizes that the path needs
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
+      extern crate alloc;
       #[allow(dead_code)]
-      struct T0;
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] alloc::boxed::Box<u8>);
       let v3 = crate::new::<T0>(3usize);
       crate::write::<T0>(&v3);
   }
@@ -18,9 +20,21 @@ the sizes that the path needs
   #[test]
   fn witness() {
       #[allow(dead_code)]
-      struct T0(#[allow(dead_code)] [u8; 8]);
+      struct T0(#[allow(dead_code)] [u8; 4]);
       let v2 = crate::new::<T0>();
       crate::write::<T0>(&v2);
+  }
+  [1]
+
+  $ ruxt tvar_padded.rs
+  Compiling... done in <time>
+  Found memory leak, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] alloc::boxed::Box<u8>, #[allow(dead_code)] [u8; 4]);
+      crate::leak::<T0>(T0(alloc::boxed::Box::new(0), [0; 4]));
   }
   [1]
 

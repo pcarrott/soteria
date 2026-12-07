@@ -254,6 +254,10 @@ end
 type program = {
   witness : (Value.syn * Value.syn) expr;
   sizes : (Types.TypeVarId.id * Z.t) list;
+  boxed : (Types.TypeVarId.id * Z.t) list;
+      (** The type variables at least of the size of a box, which hold one, so
+          that the witness shows the bugs of dropping their values twice, or
+          never, with the bytes that pad it to their size *)
   fun_names : ((Types.FunDeclId.id * Types.type_var_id list) * string) list;
 }
 
@@ -309,8 +313,9 @@ let rec ty_vars ?(in_calls = true) = function
 let program ?(sized = []) ~pcs ~layouts (w : t) : program =
   let w = to_syn w in
   let ids = List.sort_uniq Types.TypeVarId.compare_id (ty_vars w) in
-  (* Type variables are zero-sized, or else of size one, when [pcs] allows it;
-     those of [sized] are of size one, or else not zero-sized *)
+  (* Type variables are of the size of a box, which owns memory, or else larger,
+     when [pcs] allows it. Otherwise, they are zero-sized, or else of size one;
+     those of [sized] are of size one, or else not zero-sized. *)
   let pcs =
     let open Typed.Infix in
     let open Typed.Syntax in
@@ -323,10 +328,12 @@ let program ?(sized = []) ~pcs ~layouts (w : t) : program =
               Option.map (fun _ -> pcs) (Rustsymex.MonoSymex.model ~pcs)
             in
             let zero = size ==@ Usize.(0s) and one = size ==@ Usize.(1s) in
+            let box_size = Typed.BitVec.usizeinz (Crate.pointer_size ()) in
+            let boxed = size ==@ box_size and padded = box_size <=@ size in
             let prefs =
               if List.exists (Types.TypeVarId.equal_id id) sized then
-                [ one; Typed.not zero ]
-              else [ zero; one ]
+                [ boxed; padded; one; Typed.not zero ]
+              else [ boxed; padded; zero; one ]
             in
             Option.value ~default:pcs (List.find_map with_ prefs))
   in
@@ -353,16 +360,23 @@ let program ?(sized = []) ~pcs ~layouts (w : t) : program =
     Typed.Expr.of_value
     @@ fst (Typed.Expr.Subst.apply ~missing_var Typed.Expr.Subst.empty v)
   in
-  (* A type variable without a layout has an unconstrained size *)
+  (* A type variable without a layout has an unconstrained size, so it is of the
+     size of a box *)
   let size id =
     match List.assoc_opt id layouts with
     | Some size ->
         Option.get (Sv.BitVec.to_z (concrete (Typed.Expr.of_value size)))
-    | None -> Z.zero
+    | None -> Z.of_int (Crate.pointer_size ())
   in
   {
     witness = map_values Fun.id (fun v -> (v, concrete v)) w;
     sizes = List.map (fun id -> (id, size id)) ids;
+    boxed =
+      List.filter_map
+        (fun id ->
+          let padding = Z.sub (size id) (Z.of_int (Crate.pointer_size ())) in
+          if Z.geq padding Z.zero then Some (id, padding) else None)
+        ids;
     fun_names = fun_names w;
   }
 
@@ -587,9 +601,10 @@ let pp_syn ft (w : syn) =
     w
 
 (** Prints the program [p] as a test running the statements of its witness *)
-let pp_program ft ({ witness; sizes; fun_names } : program) =
+let pp_program ft ({ witness; sizes; boxed; fun_names } : program) =
   let module Sv = Typed.Svalue in
   let size id = List.assoc id sizes in
+  let padding id = List.assoc_opt id boxed in
   let pp_fun ft ((fun_decl : UllbcAst.fun_decl), ty_args) =
     Fmt.string ft (List.assoc (fun_decl.def_id, ty_args) fun_names)
   in
@@ -603,10 +618,17 @@ let pp_program ft ({ witness; sizes; fun_names } : program) =
     in
     let bits () = to_z (Sv.BitVec.to_z c) in
     match ty with
-    | TVar (Free id) ->
+    | TVar (Free id) -> (
         let n = size id in
-        if Z.gt n Z.zero then Fmt.pf ft "%a([0; %a])" pp_ty_var id Z.pp_print n
-        else pp_ty_var ft id
+        match padding id with
+        | Some p when Z.gt p Z.zero ->
+            Fmt.pf ft "%a(alloc::boxed::Box::new(0), [0; %a])" pp_ty_var id
+              Z.pp_print p
+        | Some _ -> Fmt.pf ft "%a(alloc::boxed::Box::new(0))" pp_ty_var id
+        | None ->
+            if Z.gt n Z.zero then
+              Fmt.pf ft "%a([0; %a])" pp_ty_var id Z.pp_print n
+            else pp_ty_var ft id)
     | TScalar TBool -> Fmt.bool ft (not (Z.equal (bits ()) Z.zero))
     | TScalar TChar -> Fmt.pf ft "'\\u{%s}'" (Z.format "%x" (bits ()))
     | TScalar (TInteger (Signed ty)) ->
@@ -631,13 +653,32 @@ let pp_program ft ({ witness; sizes; fun_names } : program) =
   let pp_struct ft (id, n) =
     if not (List.exists (Types.TypeVarId.equal_id id) constructed) then
       Fmt.pf ft "@,#[allow(dead_code)]";
-    if Z.gt n Z.zero then
-      Fmt.pf ft "@,struct %a(#[allow(dead_code)] [u8; %a]);" pp_ty_var id
-        Z.pp_print n
-    else Fmt.pf ft "@,struct %a;" pp_ty_var id
+    (* It is packed, as the analysis assumes that type variables are aligned to
+       one byte *)
+    match padding id with
+    | Some p ->
+        let pp_padding ft p =
+          if Z.gt p Z.zero then
+            Fmt.pf ft ", #[allow(dead_code)] [u8; %a]" Z.pp_print p
+        in
+        Fmt.pf ft
+          "@,\
+           #[repr(packed)]@,\
+           struct %a(#[allow(dead_code)] alloc::boxed::Box<u8>%a);"
+          pp_ty_var id pp_padding p
+    | None ->
+        if Z.gt n Z.zero then
+          Fmt.pf ft "@,struct %a(#[allow(dead_code)] [u8; %a]);" pp_ty_var id
+            Z.pp_print n
+        else Fmt.pf ft "@,struct %a;" pp_ty_var id
+  in
+  (* A test in a [no_std] crate can still name [alloc] *)
+  let pp_alloc ft boxed =
+    if not (List.is_empty boxed) then Fmt.pf ft "@,extern crate alloc;"
   in
   let var = fst in
-  Fmt.pf buf_ft "@[<v>#[test]@,@[<v 4>fn witness() {%a%a@]@,}@]@?"
+  Fmt.pf buf_ft "@[<v>#[test]@,@[<v 4>fn witness() {%a%a%a@]@,}@]@?" pp_alloc
+    boxed
     (Fmt.list ~sep:Fmt.nop pp_struct)
     sizes
     (pp_stmts ~pp_fun ~var ~pp_value ~muts:(mut_vars ~var witness)
