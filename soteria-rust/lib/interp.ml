@@ -1119,6 +1119,13 @@ module Make (StateImpl : State.S) = struct
 
   (** Casts [v], of type [from_ty], according to the given cast kind. *)
   and eval_cast ~(from_ty : Types.ty) (kind : Types.cast_kind) v =
+    (* An integer of any type is cast to a pointer as a [usize] *)
+    let as_usize () =
+      let from_ty = TypesUtils.ty_as_scalar from_ty in
+      Typed.cast_i Usize
+      @@ Value_codec.cast_literal ~from_ty ~to_ty:(TInteger (Unsigned Usize))
+      @@ Typed.cast_lit from_ty v
+    in
     match kind with
     | CastPtrExposeProvenance to_ty ->
         let v = Typed.cast_ptr_f v in
@@ -1127,13 +1134,13 @@ module Make (StateImpl : State.S) = struct
         Value_codec.cast_literal ~from_ty:(TInteger (Unsigned Usize))
           ~to_ty:(TInteger to_ty) v'
     | CastPtrWithExposedProvenance (TPattern (TRawPtr _, NotNull)) ->
-        let v = Typed.cast_i Usize v in
+        let v = as_usize () in
         let* fptr = State.with_exposed v in
         if%sat Typed.Ptr.is_null @@ Typed.Ptr.ptr_of fptr then
           error (`UBTransmute "null pointer for !null pattern")
         else ok (Typed.as_any fptr)
     | CastPtrWithExposedProvenance _ ->
-        let v = Typed.cast_i Usize v in
+        let v = as_usize () in
         State.with_exposed v
     | CastRawPtr to_ty -> (
         match (from_ty, to_ty) with

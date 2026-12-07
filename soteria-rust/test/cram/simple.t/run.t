@@ -56,6 +56,13 @@ Test casting between integer types
   note: int_casting::main: done in <time>, ran 1 branch
   PC 1: empty
   
+Test casting integers of any type to pointers
+  $ soteria-rust exec int_ptr_casting.rs
+  Compiling... done in <time>
+  => Running int_ptr_casting::main...
+  note: int_ptr_casting::main: done in <time>, ran 1 branch
+  PC 1: empty
+  
 Test the checked arithmetic intrinsics
   $ soteria-rust exec checked_intrinsics.rs
   Compiling... done in <time>
