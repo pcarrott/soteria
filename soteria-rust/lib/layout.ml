@@ -126,17 +126,9 @@ let rec dst_kind : Types.ty -> meta_kind = function
 (** Resolves the associated type [assoc_ty_id] of the trait reference [tref], if
     the trait reference is resolved to an implementation. *)
 and resolve_trait_ty (tref : Types.trait_ref) assoc_ty_id args =
-  match tref.kind with
-  | TraitImpl timplref ->
-      let impl = Crate.get_trait_impl timplref in
-      let trait_assoc_ty = Types.AssocTypeId.Map.find assoc_ty_id impl.types in
-      let trait_assoc_ty =
-        Substitute.(
-          apply_args_to_binder args
-            st_substitute_visitor#visit_trait_assoc_ty_impl trait_assoc_ty)
-      in
-      trait_assoc_ty.value
-  | BuiltinOrAuto (BuiltinPointee, _, _, _) -> (
+  match (tref.kind, Crate.resolve_assoc_ty tref assoc_ty_id args) with
+  | _, Some ty -> ty
+  | BuiltinOrAuto (BuiltinPointee, _, _, _), None -> (
       let pointee = List.hd tref.trait_decl_ref.generics.types in
       match dst_kind pointee with
       | NoneKind -> TypesUtils.mk_unit_ty
@@ -145,7 +137,8 @@ and resolve_trait_ty (tref : Types.trait_ref) assoc_ty_id args =
           let adt = Crate.get_adt_lang_item RustcLangItemDynMetadata in
           let generics = TypesUtils.mk_generic_args_from_types [ pointee ] in
           TAdt { id = adt.def_id; generics; builtin = None })
-  | _ -> L.failwith "resolve_trait_ty: can't resolve %a" Crate.pp_trait_ref tref
+  | _, None ->
+      L.failwith "resolve_trait_ty: can't resolve %a" Crate.pp_trait_ref tref
 
 (** If this is a DST type with a slice tail, return the type of the slice's
     element. Errors otherwise. *)

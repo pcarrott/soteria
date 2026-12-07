@@ -96,24 +96,37 @@ module Poly = struct
       let+ res, st = x args' { st with subst } in
       (res, { st with subst = prev_subst })
 
-  let subst f x =
+  (* Substitutes [x] with [f], then resolves with [normalize] the trait
+     references and associated types that the substitution makes concrete *)
+  let subst f normalize x =
     if not (Config.get ()).polymorphic then return x
     else
       let* { subst; _ } = get_state () in
-      try return (f subst x)
+      try return (normalize () (f subst x))
       with Not_found ->
         give_up "Substitution failed -- wrong poly environment"
 
-  let subst_ty = subst ty_substitute
-  let subst_tys = subst (fun subst -> List.map (ty_substitute subst))
-  let subst_fn_sig = subst st_substitute_visitor#visit_fun_sig
-  let subst_tref = subst trait_ref_substitute
-  let subst_tyref = subst st_substitute_visitor#visit_type_decl_ref
-  let subst_constant_expr = subst st_substitute_visitor#visit_constant_expr
-  let subst_generic_args = subst generic_args_substitute
+  let norm = Crate.normalize_visitor
+  let subst_ty = subst ty_substitute norm#visit_ty
 
-  let fill_params params =
-    subst generic_args_substitute @@ bound_identity_args params
+  let subst_tys =
+    subst
+      (fun subst -> List.map (ty_substitute subst))
+      (fun () -> List.map (norm#visit_ty ()))
+
+  let subst_fn_sig =
+    subst st_substitute_visitor#visit_fun_sig norm#visit_fun_sig
+
+  let subst_tref = subst trait_ref_substitute norm#visit_trait_ref
+
+  let subst_tyref =
+    subst st_substitute_visitor#visit_type_decl_ref norm#visit_type_decl_ref
+
+  let subst_constant_expr =
+    subst st_substitute_visitor#visit_constant_expr norm#visit_constant_expr
+
+  let subst_generic_args = subst generic_args_substitute norm#visit_generic_args
+  let fill_params params = subst_generic_args @@ bound_identity_args params
 end
 
 let match_on (elements : 'a list) ~(constr : 'a -> Svalue.Typed.(T.sbool t)) :

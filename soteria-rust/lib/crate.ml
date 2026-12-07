@@ -174,6 +174,86 @@ let get_trait_impl (timplref : Types.trait_impl_ref) =
   let subst = subst_at_binder_zero subst in
   st_substitute_visitor#visit_trait_impl subst impl
 
+(* Resolves the clauses of trait impls, [ParentClause] and [ItemClause], to the
+   proofs the impls give for them, like Charon's [normalize_trait_refs] pass;
+   clauses may refer to themselves, so we give up after [steps]. *)
+let rec normalize_tref ?(steps = 100) (tref : Types.trait_ref) : Types.trait_ref
+    =
+  let instantiate (proof : Types.poly_trait_ref) (args : Types.region_args) =
+    let open Substitute in
+    let r_sb_subst =
+      make_region_subst_from_vars proof.binder_regions args.regions
+    in
+    trait_ref_substitute
+      (subst_remove_binder_zero { error_sb_subst with r_sb_subst })
+      proof.binder_value
+  in
+  let impl_of parent =
+    match (normalize_tref ~steps:(steps - 1) parent).kind with
+    | TraitImpl impl_ref -> Some (get_trait_impl impl_ref)
+    | _ -> None
+  in
+  let nth_proof proofs clause args =
+    instantiate (List.nth proofs (Types.TraitClauseId.to_int clause)) args
+  in
+  let proof =
+    if steps <= 0 then None
+    else
+      match tref.kind with
+      | ParentClause (parent, clause, args) ->
+          impl_of parent
+          |> Option.map (fun (timpl : UllbcAst.trait_impl) ->
+              nth_proof timpl.implied_trait_refs clause args)
+      | ItemClause (parent, assoc, generics, clause, args) ->
+          impl_of parent
+          |> Option.bind (fun (timpl : UllbcAst.trait_impl) ->
+              Types.AssocTypeId.Map.find_opt assoc timpl.types)
+          |> Option.map (fun binder ->
+              let assoc_ty : Types.trait_assoc_ty_impl =
+                Substitute.(
+                  apply_args_to_binder generics
+                    st_substitute_visitor#visit_trait_assoc_ty_impl binder)
+              in
+              nth_proof assoc_ty.implied_trait_refs clause args)
+      | _ -> None
+  in
+  match proof with
+  | Some proof -> normalize_tref ~steps:(steps - 1) proof
+  | None -> tref
+
+(** The associated type [assoc] of the trait reference [tref], with the generic
+    arguments [args], if [tref] is resolved to an implementation *)
+let resolve_assoc_ty (tref : Types.trait_ref) assoc args : Types.ty option =
+  match (normalize_tref tref).kind with
+  | TraitImpl timplref ->
+      let impl = get_trait_impl timplref in
+      Types.AssocTypeId.Map.find_opt assoc impl.types
+      |> Option.map (fun binder ->
+          Substitute.(
+            apply_args_to_binder args
+              st_substitute_visitor#visit_trait_assoc_ty_impl binder)
+            .value)
+  | _ -> None
+
+(* Resolves the trait references and the associated types within a value, when
+   they are resolved to implementations; types built from substituted generic
+   arguments can only be resolved once they are substituted *)
+let normalize_visitor =
+  object (self)
+    inherit [_] LlbcAst.map_statement as super
+
+    method! visit_trait_ref (env : unit) tref =
+      super#visit_trait_ref env (normalize_tref tref)
+
+    method! visit_ty env ty =
+      match ty with
+      | TTraitType (tref, assoc, args) -> (
+          match resolve_assoc_ty tref assoc args with
+          | Some ty -> self#visit_ty env ty
+          | None -> super#visit_ty env ty)
+      | _ -> super#visit_ty env ty
+  end
+
 let get_trait_decl_raw id =
   let crate = get_crate () in
   match Types.TraitDeclId.Map.find_opt id crate.trait_decls with
