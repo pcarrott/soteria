@@ -108,7 +108,7 @@ module type S = sig
     env:'env ->
     state:st ->
     (unit -> ('a, 'env) t) ->
-    ('a * st, Error.with_trace * st, syn list) Compo_res.t Rustsymex.t
+    (('a, Error.with_trace, syn list) Compo_res.t * st) Rustsymex.t
 
   val lift_symex : 'a Rustsymex.t -> ('a, 'env) t
 
@@ -452,15 +452,10 @@ module Make (State : State_intf.S) :
     ESM.Result.bind2 f (fun ((err_ty, _) as err) ->
         if Error.is_unwindable err_ty then fe err else error_raw err)
 
-  (** Run the state monad, with the given initial state and environment; the
-      environment is discarded at the end of the execution. *)
   let run ~env ~state (f : unit -> ('a, 'env) t) =
     let open Rustsymex.Syntax in
     let+ (res, _env), state = f () env state in
-    match res with
-    | Ok v -> Ok (v, state)
-    | Error e -> Error (e, state)
-    | Missing f -> Missing f
+    (res, state)
 
   module Poly = struct
     let[@inline] push_generics ~params ~args

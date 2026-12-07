@@ -77,18 +77,13 @@ module StateM = struct
     v
 
   (* Runs an interpreter computation from the current state. The state of an
-     error holds the layouts of the type variables that its witness needs. *)
+     error or a missing resource holds the layouts of the type variables that
+     its witness needs. *)
   let lift_interp f =
     let* state = get_heap () in
-    let* res = lift (f ~state) in
-    match res with
-    | Compo_res.Ok (ret, state) ->
-        let+ () = set_heap state in
-        Compo_res.ok ret
-    | Error (err, state) ->
-        let+ () = set_heap state in
-        Compo_res.error err
-    | Missing fixes -> return (Compo_res.miss fixes)
+    let* res, state = lift (f ~state) in
+    let+ () = set_heap state in
+    res
 end
 
 open StateM.Syntax

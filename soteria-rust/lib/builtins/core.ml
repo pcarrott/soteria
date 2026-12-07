@@ -220,7 +220,7 @@ module M (StateM : State.StateM.S) = struct
   let zero_valid ~ty =
     (* FIXME: this creates an unnecessary allocation; see how we handle
        transmute. *)
-    let+^ res =
+    let+^ res, _ =
       let@ () = run ~env:() ~state:State.empty in
       let* { size; align; _ } = Layout.layout_of ty in
       let* ptr = State.alloc_untyped ~zeroed:true ~size ~align () in

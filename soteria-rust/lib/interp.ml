@@ -1564,6 +1564,10 @@ module Make (StateImpl : State.S) = struct
     exec_fun ~args fundef
 
   let exec_fun_as_whole_prog ~args ~state (fundef : UllbcAst.fun_decl) =
+    Rustsymex.map (fun (res, state) ->
+        Compo_res.map (fun v -> (v, state))
+        @@ Compo_res.map_error (fun e -> (e, state)) res)
+    @@
     let@ () = run ~env:() ~state in
     let* value = exec_fun ~args fundef in
     let value = Typed.Expr.of_value value in

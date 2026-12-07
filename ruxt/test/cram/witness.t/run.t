@@ -38,6 +38,18 @@ the sizes that the path needs
   }
   [1]
 
+  $ ruxt tvar_missing.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] alloc::boxed::Box<u8>, #[allow(dead_code)] [u8; 4]);
+      crate::double_drop::<T0>(T0(alloc::boxed::Box::new(0), [0; 4]));
+  }
+  [1]
+
 Witnesses only name `core`, which `no_std` crates have too
   $ ruxt no_std.rs
   Compiling... done in <time>

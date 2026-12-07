@@ -38,10 +38,10 @@ let generate_summaries_for (fundef : Charon.UllbcAst.fun_decl) =
         State.empty
     in
     let* args = match args with Ok args -> return args | _ -> vanish () in
-    let* result = Interp.exec_fun_compo ~args ~state fundef in
+    let* result, state = Interp.exec_fun_compo ~args ~state fundef in
     match result with
-    | Ok (ret, state) -> return (args, Ok ret, state)
-    | Error (err, state) -> return (args, Error err, state)
+    | Ok ret -> return (args, Ok ret, state)
+    | Error err -> return (args, Error err, state)
     | Missing _ -> vanish ()
   in
   let res =

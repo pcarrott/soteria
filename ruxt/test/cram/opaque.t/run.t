@@ -56,10 +56,8 @@ Test RUXt with opaque summaries of type variables
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
-      extern crate alloc;
-      #[repr(packed)]
-      struct T0(#[allow(dead_code)] alloc::boxed::Box<u8>);
-      crate::double_drop::<T0>(T0(alloc::boxed::Box::new(0)));
+      struct T0;
+      crate::double_drop::<T0>(T0);
   }
   [1]
   $ ruxt undropped.rs
