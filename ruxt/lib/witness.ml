@@ -103,7 +103,9 @@ type 'v expr =
   | Call of 'v call
 
 and 'v call = {
-  fun_name : string;  (** The path of the function, printed in Rust *)
+  callee : UllbcAst.fun_decl * Types.type_var_id list;
+      (** The function, with the type variables that instantiate its type
+          parameters, starting with those of its impl, if it is a method *)
   args : 'v arg list;
   ret : 'v;
   stmts : 'v stmt list;
@@ -144,30 +146,33 @@ let result = function
   | Value (_, v) | Build (_, v, _) -> v
   | Call { result; _ } -> result
 
-let rec map_values t f = function
-  | Value (ty, v) -> Value (t ty, f v)
+(* Maps the values of a witness with [f], and renames its type variables with
+   [r] *)
+let rec map_values r f = function
+  | Value (ty, v) -> Value (Types.map_ty r ty, f v)
   | Build (kind, v, values) ->
-      Build (kind, f v, List.map (map_values_arg t f) values)
-  | Call { fun_name; args; ret; stmts; result; scoped } ->
-      let args = List.map (map_values_arg t f) args in
-      let stmts = List.map (map_values_stmt t f) stmts in
+      Build (kind, f v, List.map (map_values_arg r f) values)
+  | Call { callee = fun_decl, ty_args; args; ret; stmts; result; scoped } ->
+      let callee = (fun_decl, List.map r ty_args) in
+      let args = List.map (map_values_arg r f) args in
+      let stmts = List.map (map_values_stmt r f) stmts in
       let scoped = List.map (fun (v, how) -> (f v, how)) scoped in
-      Call { fun_name; args; ret = f ret; stmts; result = f result; scoped }
+      Call { callee; args; ret = f ret; stmts; result = f result; scoped }
 
-and map_values_arg t f arg = { arg with value = map_values t f arg.value }
+and map_values_arg r f arg = { arg with value = map_values r f arg.value }
 
-and map_values_stmt t f = function
+and map_values_stmt r f = function
   | Drop var -> Drop (f var)
   | Keep (keep, var) -> Keep (f keep, f var)
   | Forget var -> Forget (f var)
   | Read (var, copy) -> Read (f var, Option.map f copy)
-  | Write (var, value, old) -> Write (f var, map_values t f value, f old)
+  | Write (var, value, old) -> Write (f var, map_values r f value, f old)
   | Split (kind, var, vars) -> Split (kind, f var, List.map f vars)
 
 let iter_values w f = ignore (map_values Fun.id (fun v -> Fun.const v (f v)) w)
 let to_syn : t -> syn = map_values Fun.id Value.to_syn
 let subst : (Value.syn -> Value.t) -> syn -> t = map_values Fun.id
-let rename_tvars f : syn -> syn = map_values (Types.map_ty f) Fun.id
+let rename_tvars f : syn -> syn = map_values f Fun.id
 
 (** {2 The witness monad}
 
@@ -211,16 +216,14 @@ module WM = struct
     | Some { ret; _ } -> return ret
     | None -> lift (fresh_name ())
 
-  let with_call fun_decl : unit t =
+  let with_call (fun_decl : UllbcAst.fun_decl) : unit t =
     let* ret = ret_var in
-    (* The witness is a test within the analysed crate, whose types are inferred
-       from its values *)
-    let env =
-      PrintRust.mk_env ~in_crate:true ~infer_ty_vars:true (Crate.as_fmt_env ())
+    let ty_args =
+      List.map (fun (p : Types.type_param) -> p.index) fun_decl.generics.types
     in
-    let fun_name = Fmt.str "@[<h>%a@]" (PrintRust.pp_fun env) fun_decl in
+    let callee = (fun_decl, ty_args) in
     set_state
-      (Some { fun_name; args = []; ret; stmts = []; result = ret; scoped = [] })
+      (Some { callee; args = []; ret; stmts = []; result = ret; scoped = [] })
 
   let add_arg arg : unit t = update (fun c -> { c with args = arg :: c.args })
 
@@ -245,23 +248,58 @@ end
 
 (** {2 Concrete programs} *)
 
-(** A witness whose values are paired with their instances in a model, and the
-    sizes of the type variables in that model *)
+(** A witness whose values are paired with their instances in a model, the sizes
+    of the type variables in that model, and the path of each function that it
+    calls, with its type arguments *)
 type program = {
   witness : (Value.syn * Value.syn) expr;
   sizes : (Types.TypeVarId.id * Z.t) list;
+  fun_names : ((Types.FunDeclId.id * Types.type_var_id list) * string) list;
 }
 
-(* The type variables of the opaque values of the witness [w] *)
-let rec ty_vars = function
+(* A type variable is instantiated by a local struct of this name, with the size
+   of its layout *)
+let pp_ty_var ft id = Fmt.pf ft "T%d" (Types.TypeVarId.to_int id)
+
+(* The calls of the witness [w] *)
+let rec calls = function
+  | Value _ -> []
+  | Build (_, _, values) -> List.concat_map (fun arg -> calls arg.value) values
+  | Call c ->
+      (c :: List.concat_map (fun arg -> calls arg.value) c.args)
+      @ List.concat_map
+          (function Write (_, value, _) -> calls value | _ -> [])
+          c.stmts
+
+(* Prints the path of the function [fun_decl] instantiated with the type
+   variables [ty_args]: the witness is a test within the analysed crate, which
+   instantiates them explicitly *)
+let pp_fun ft (fun_decl, ty_args) =
+  let env =
+    PrintRust.mk_env ~in_crate:true ~ty_var_name:(Fmt.str "%a" pp_ty_var)
+      (Crate.as_fmt_env ())
+  in
+  let types = List.map (fun id -> Types.TVar (Free id)) ty_args in
+  Fmt.pf ft "@[<h>%a@]" (PrintRust.pp_fun env ~types) fun_decl
+
+(* The path of each function that the witness [w] calls, with its type
+   arguments *)
+let fun_names w =
+  ListLabels.map (calls w) ~f:(fun { callee = (fun_decl, ty_args) as c; _ } ->
+      ((fun_decl.UllbcAst.def_id, ty_args), Fmt.str "%a" pp_fun c))
+
+(* The type variables of the opaque values of the witness [w], and, if
+   [in_calls], of the type arguments of its calls *)
+let rec ty_vars ?(in_calls = true) = function
   | Value (TVar (Free id), _) -> [ id ]
   | Value _ -> []
   | Build (_, _, values) ->
-      List.concat_map (fun arg -> ty_vars arg.value) values
-  | Call { args; stmts; _ } ->
-      List.concat_map (fun arg -> ty_vars arg.value) args
+      List.concat_map (fun arg -> ty_vars ~in_calls arg.value) values
+  | Call { callee = _, ty_args; args; stmts; _ } ->
+      (if in_calls then ty_args else [])
+      @ List.concat_map (fun arg -> ty_vars ~in_calls arg.value) args
       @ List.concat_map
-          (function Write (_, value, _) -> ty_vars value | _ -> [])
+          (function Write (_, value, _) -> ty_vars ~in_calls value | _ -> [])
           stmts
 
 (** Instantiates the witness [w] with a model of the path condition [pcs], and
@@ -318,6 +356,7 @@ let program ~pcs ~layouts (w : t) : program =
   {
     witness = map_values Fun.id (fun v -> (v, concrete v)) w;
     sizes = List.map (fun id -> (id, size id)) ids;
+    fun_names = fun_names w;
   }
 
 (** {2 Printing}
@@ -386,7 +425,7 @@ let pp_tuple pp ft = function
 
 (* Prints the statements running the witness [w], whose variables are given by
    [var]; [top] holds if nothing refers to the result of [w] *)
-let rec pp_stmts ~var ~pp_value ~muts ~used ~top ft w =
+let rec pp_stmts ~pp_fun ~var ~pp_value ~muts ~used ~top ft w =
   let module Sv = Typed.Svalue in
   let pp_var ft v = pp_var ft (var v) in
   let pp_let_in muts ft v =
@@ -399,11 +438,11 @@ let rec pp_stmts ~var ~pp_value ~muts ~used ~top ft w =
   | Value (ty, v) -> Fmt.pf ft "@,%a%a;" pp_let v pp_value (ty, v)
   | Build (_, v, _) ->
       let arg = { ref_kind = None; value = w } in
-      pp_arg_stmts ~var ~pp_value ~muts ~used ft arg;
+      pp_arg_stmts ~pp_fun ~var ~pp_value ~muts ~used ft arg;
       Fmt.pf ft "@,%a%a;" pp_let v
         (pp_arg ~manually_dropped:[] ~var ~pp_value)
         arg
-  | Call { fun_name; args; ret; stmts; result; scoped } ->
+  | Call { callee; args; ret; stmts; result; scoped } ->
       (* A place moved into the block is only borrowed mutably by the call
          there *)
       let rec remove_one v = function
@@ -421,7 +460,9 @@ let rec pp_stmts ~var ~pp_value ~muts ~used ~top ft w =
             else muts)
           muts args
       in
-      List.iter (pp_arg_stmts ~var ~pp_value ~muts:outer_muts ~used ft) args;
+      List.iter
+        (pp_arg_stmts ~pp_fun ~var ~pp_value ~muts:outer_muts ~used ft)
+        args;
       let is_bound =
         ((not top) && Sv.equal (var ret) (var result))
         || List.exists
@@ -436,11 +477,11 @@ let rec pp_stmts ~var ~pp_value ~muts ~used ~top ft w =
       let pp_call ~muts ~kept =
         Fmt.pf ft "@,";
         if is_bound then pp_let_in muts ft ret;
-        Fmt.pf ft "%s(%a);" fun_name
+        Fmt.pf ft "%a(%a);" pp_fun callee
           (Fmt.list ~sep:(Fmt.any ", ")
              (pp_arg ~manually_dropped ~var ~pp_value))
           args;
-        List.iter (pp_stmt ~var ~pp_value ~muts ~used ~kept ft) stmts
+        List.iter (pp_stmt ~pp_fun ~var ~pp_value ~muts ~used ~kept ft) stmts
       in
       if List.is_empty scoped then pp_call ~muts ~kept:false
       else
@@ -471,11 +512,12 @@ let rec pp_stmts ~var ~pp_value ~muts ~used ~top ft w =
 
 (* Prints the statements binding an argument, unless it is a primitive value
    passed directly *)
-and pp_arg_stmts ~var ~pp_value ~muts ~used ft = function
+and pp_arg_stmts ~pp_fun ~var ~pp_value ~muts ~used ft = function
   | { ref_kind = None; value = Value _ } -> ()
   | { ref_kind = None; value = Build (_, _, values) } ->
-      List.iter (pp_arg_stmts ~var ~pp_value ~muts ~used ft) values
-  | { value; _ } -> pp_stmts ~var ~pp_value ~muts ~used ~top:false ft value
+      List.iter (pp_arg_stmts ~pp_fun ~var ~pp_value ~muts ~used ft) values
+  | { value; _ } ->
+      pp_stmts ~pp_fun ~var ~pp_value ~muts ~used ~top:false ft value
 
 (* [manually_dropped] holds the places wrapped in [ManuallyDrop], which
    references point to through it *)
@@ -498,7 +540,7 @@ and pp_arg ~manually_dropped ~var ~pp_value ft { ref_kind; value } =
   | None, _ -> pp_var ft (var (result value))
 
 (* [kept] holds if the variables that keep values are already declared *)
-and pp_stmt ~var ~pp_value ~muts ~used ~kept ft stmt =
+and pp_stmt ~pp_fun ~var ~pp_value ~muts ~used ~kept ft stmt =
   let pp_var ft v = pp_var ft (var v) in
   (* A component that is not used is only dropped at the end of the witness *)
   let pp_bind ft v =
@@ -524,7 +566,7 @@ and pp_stmt ~var ~pp_value ~muts ~used ~kept ft stmt =
   | Read (v, None) -> Fmt.pf ft "@,std::hint::black_box(%a);" pp_var v
   | Write (v, value, old) ->
       let arg = { ref_kind = None; value } in
-      pp_arg_stmts ~var ~pp_value ~muts ~used ft arg;
+      pp_arg_stmts ~pp_fun ~var ~pp_value ~muts ~used ft arg;
       Fmt.pf ft "@,let %a = std::mem::replace(%a, %a);" pp_bind old pp_var v
         (pp_arg ~manually_dropped:[] ~var ~pp_value)
         arg
@@ -533,18 +575,17 @@ let pp_syn ft (w : syn) =
   let var = Fun.id in
   let pp_value ft (_, v) = Value.pp_syn ft v in
   Fmt.pf ft "@[<v>%a@]"
-    (pp_stmts ~var ~pp_value ~muts:(mut_vars ~var w) ~used:(used_vars ~var w)
-       ~top:true)
+    (pp_stmts ~pp_fun ~var ~pp_value ~muts:(mut_vars ~var w)
+       ~used:(used_vars ~var w) ~top:true)
     w
 
-(* A type variable is instantiated by a local struct of this name, with the size
-   of its layout *)
-let pp_ty_var ft id = Fmt.pf ft "T%d" (Types.TypeVarId.to_int id)
-
 (** Prints the program [p] as a test running the statements of its witness *)
-let pp_program ft ({ witness; sizes } : program) =
+let pp_program ft ({ witness; sizes; fun_names } : program) =
   let module Sv = Typed.Svalue in
   let size id = List.assoc id sizes in
+  let pp_fun ft ((fun_decl : UllbcAst.fun_decl), ty_args) =
+    Fmt.string ft (List.assoc (fun_decl.def_id, ty_args) fun_names)
+  in
   (* The primitive values of a witness are scalars or opaque values, and the
      model instantiates scalars with constants *)
   let pp_value ft ((ty : Types.ty), ((_, c) : Value.syn * Value.syn)) =
@@ -578,7 +619,11 @@ let pp_program ft ({ witness; sizes } : program) =
   let buf = Buffer.create 512 in
   let buf_ft = Format.formatter_of_buffer buf in
   Format.pp_set_geometry buf_ft ~max_indent:9998 ~margin:9999;
+  (* The structs of type variables without values are never constructed *)
+  let constructed = ty_vars ~in_calls:false witness in
   let pp_struct ft (id, n) =
+    if not (List.exists (Types.TypeVarId.equal_id id) constructed) then
+      Fmt.pf ft "@,#[allow(dead_code)]";
     if Z.gt n Z.zero then
       Fmt.pf ft "@,struct %a(#[allow(dead_code)] [u8; %a]);" pp_ty_var id
         Z.pp_print n
@@ -588,7 +633,7 @@ let pp_program ft ({ witness; sizes } : program) =
   Fmt.pf buf_ft "@[<v>#[test]@,@[<v 4>fn witness() {%a%a@]@,}@]@?"
     (Fmt.list ~sep:Fmt.nop pp_struct)
     sizes
-    (pp_stmts ~var ~pp_value ~muts:(mut_vars ~var witness)
+    (pp_stmts ~pp_fun ~var ~pp_value ~muts:(mut_vars ~var witness)
        ~used:(used_vars ~var witness) ~top:true)
     witness;
   Fmt.string ft (Buffer.contents buf)

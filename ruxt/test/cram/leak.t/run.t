@@ -120,7 +120,7 @@ Values of a type variable held by a forgotten value are forgotten with it
   #[test]
   fn witness() {
       struct T0;
-      let v1 = crate::Cell::<_>::new(T0, T0);
+      let v1 = crate::Cell::<T0>::new(T0, T0);
       std::mem::forget(v1);
   }
   [1]

@@ -6,8 +6,8 @@ Test RUXt with opaque summaries of type variables
   fn witness() {
       struct T0;
       struct T1;
-      let v6 = crate::pair(T1, T0);
-      crate::boom(v6);
+      let v6 = crate::pair::<T1, T0>(T1, T0);
+      crate::boom::<T0, T1>(v6);
   }
   [1]
   $ ruxt same_var.rs
@@ -19,8 +19,8 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       struct T0;
-      let v5 = crate::same(T0, T0);
-      crate::boom(v5);
+      let v5 = crate::same::<T0>(T0, T0);
+      crate::boom::<T0>(v5);
   }
   [1]
   $ ruxt heap.rs --pass-fuel 2
@@ -38,8 +38,8 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       struct T0;
-      let v4 = crate::new(T0);
-      let v1 = crate::read_after_free(v4);
+      let v4 = crate::new::<T0>(T0);
+      let v1 = crate::read_after_free::<T0>(v4);
       std::mem::drop(v1);
   }
   [1]
@@ -52,7 +52,7 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       struct T0;
-      crate::double_drop(T0);
+      crate::double_drop::<T0>(T0);
   }
   [1]
   $ ruxt undropped.rs
@@ -61,7 +61,7 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       struct T0;
-      crate::forget(T0);
+      crate::forget::<T0>(T0);
   }
   [1]
   $ ruxt dropped_once.rs
@@ -73,7 +73,7 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       struct T0;
-      crate::balanced(T0, T0);
+      crate::balanced::<T0>(T0, T0);
   }
   [1]
   $ ruxt freed.rs
@@ -82,7 +82,7 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       struct T0(#[allow(dead_code)] [u8; 1]);
-      let v1 = crate::new(T0([0; 1]), T0([0; 1]));
+      let v1 = crate::new::<T0>(T0([0; 1]), T0([0; 1]));
       std::mem::drop(v1);
   }
   [1]
@@ -92,7 +92,7 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       struct T0(#[allow(dead_code)] [u8; 1]);
-      let v1 = crate::new(T0([0; 1]), T0([0; 1]));
+      let v1 = crate::new::<T0>(T0([0; 1]), T0([0; 1]));
       std::mem::drop(v1);
   }
   [1]
@@ -102,7 +102,7 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       struct T0(#[allow(dead_code)] [u8; 1]);
-      let v1 = crate::new(T0([0; 1]), T0([0; 1]));
+      let v1 = crate::new::<T0>(T0([0; 1]), T0([0; 1]));
       std::mem::drop(v1);
   }
   [1]
@@ -112,7 +112,7 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       struct T0(#[allow(dead_code)] [u8; 1]);
-      let v1 = crate::new(T0([0; 1]), T0([0; 1]));
+      let v1 = crate::new::<T0>(T0([0; 1]), T0([0; 1]));
       std::mem::drop(v1);
   }
   [1]

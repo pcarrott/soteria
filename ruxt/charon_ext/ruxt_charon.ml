@@ -192,13 +192,13 @@ module Charon = struct
       in_crate : bool;
           (** Whether the items of the crate are referred to from within it,
               through [crate::], rather than through the crate's name *)
-      infer_ty_vars : bool;
-          (** Whether type variables are left to be inferred, as [_], rather
-              than printed by their names in [fmt_env] *)
+      ty_var_name : (Types.TypeVarId.id -> string) option;
+          (** The names of the free type variables, if they are not those in
+              [fmt_env] *)
     }
 
-    let mk_env ?(in_crate = false) ?(infer_ty_vars = false) fmt_env =
-      { fmt_env; in_crate; infer_ty_vars }
+    let mk_env ?(in_crate = false) ?ty_var_name fmt_env =
+      { fmt_env; in_crate; ty_var_name }
 
     let pp_string = Format.pp_print_string
 
@@ -267,7 +267,8 @@ module Charon = struct
             (PrintFmt.pp_constant_expr env.fmt_env)
             len
       | TSlice (ty, _) -> Format.fprintf fmt "[%a]" (pp_ty env) ty
-      | TVar _ when env.infer_ty_vars -> pp_string fmt "_"
+      | TVar (Free id) when Option.is_some env.ty_var_name ->
+          pp_string fmt (Option.get env.ty_var_name id)
       (* The remaining types are printed in Charon's syntax *)
       | _ -> PrintFmt.pp_ty env.fmt_env fmt ty
 
@@ -320,11 +321,48 @@ module Charon = struct
                 ^ PrintFmt.pp_to_string (fun fmt ->
                     PrintFmt.pp_name env.fmt_env fmt item_meta.name)))
 
-    let pp_fun (env : env) (fmt : Format.formatter)
+    (* Prints the function [fun_decl] instantiated with the type arguments
+       [types], which start with those of its impl, if it is a method *)
+    let pp_fun (env : env) ~(types : Types.ty list) (fmt : Format.formatter)
         ({ item_meta; _ } : UllbcAst.fun_decl) : unit =
-      match List.rev item_meta.name with
-      | PeIdent (method_, _) :: PeImpl impl :: _ ->
-          Format.fprintf fmt "%a::%s" (pp_impl env) impl method_
-      | _ -> pp_path env fmt item_meta
+      let subst (params : Types.generic_params) =
+        let ty_sb_subst id = List.nth types (Types.TypeVarId.to_int id) in
+        let subst =
+          Substitute.(
+            subst_at_binder_zero { empty_free_sb_subst with ty_sb_subst })
+        in
+        (subst, List.drop (List.length params.types) types)
+      in
+      let own_types =
+        match List.rev item_meta.name with
+        | PeIdent (method_, _) :: PeImpl impl :: _ ->
+            let impl, own_types =
+              match impl with
+              | Types.ImplElemTy ({ binder_params; binder_value } as b) ->
+                  let subst, own_types = subst binder_params in
+                  ( Types.ImplElemTy
+                      {
+                        b with
+                        binder_value =
+                          Substitute.ty_substitute subst binder_value;
+                      },
+                    own_types )
+              | Types.ImplElemTrait
+                  (id, ({ binder_params; binder_value } as b), x) ->
+                  let subst, own_types = subst binder_params in
+                  let binder_value =
+                    Substitute.trait_decl_ref_substitute subst binder_value
+                  in
+                  ( Types.ImplElemTrait (id, { b with binder_value }, x),
+                    own_types )
+            in
+            Format.fprintf fmt "%a::%s" (pp_impl env) impl method_;
+            own_types
+        | _ ->
+            pp_path env fmt item_meta;
+            types
+      in
+      pp_generics env ~turbofish:true fmt
+        (TypesUtils.mk_generic_args_from_types own_types)
   end
 end
