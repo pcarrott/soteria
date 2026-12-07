@@ -798,7 +798,7 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
         in
         ((), tree))
 
-  let alloc ?(zeroed = false) (size : Typed.([< T.nonzero ] t)) =
+  let alloc ?(zeroed = false) (size : Typed.([< T.sint ] t)) =
     let st = if zeroed then Zeros else Uninit in
     let+ tb_st = Borrows.State.init () in
     alloc (Leaf (st, Some tb_st)) (size :> Typed.(T.sint t))

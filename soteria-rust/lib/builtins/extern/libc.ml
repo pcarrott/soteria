@@ -18,8 +18,12 @@ module M (StateM : State.StateM.S) = struct
         if%sat code ==@ U32.(0s) then error `OkExit else error (`Exit code)
     | _ -> L.failwith "exit: invalid arguments"
 
-  (* [malloc]/[free] return memory aligned for any fundamental type; we model
-     them as always succeeding, like the Rust allocator shims in {!Alloc}. *)
+  (* [malloc]/[free] return memory aligned for any fundamental type. [malloc]
+     returns NULL for sizes larger than [isize::MAX], which no allocation may
+     have. UX: it may also return NULL for smaller sizes when out of memory, but
+     we model those as always succeeding, like the Rust allocator shims in
+     {!Alloc}. Unlike those, [malloc(0)] returns a unique pointer that must be
+     freed. *)
   let malloc args =
     let size =
       match args with
@@ -27,11 +31,12 @@ module M (StateM : State.StateM.S) = struct
       | _ -> failwith "malloc: invalid arguments"
     in
     let max_size = Typed.BitVec.usize (Layout.max_value_z (Signed Isize)) in
-    let* () = assert_ (size <=@ max_size) `InvalidAlloc in
-    (* UX: the alignment can be smaller (its min size is the first power of 2
-       greater than or equal to the requested size) *)
-    let align = Typed.BitVec.usizeinz (2 * Crate.pointer_size ()) in
-    State.alloc_untyped ~zeroed:false ~size ~align ()
+    if%sat size <=@ max_size then
+      (* UX: the alignment can be smaller (its min size is the first power of 2
+         greater than or equal to the requested size) *)
+      let align = Typed.BitVec.usizeinz (2 * Crate.pointer_size ()) in
+      State.alloc_untyped ~zero_sized_block:true ~zeroed:false ~size ~align ()
+    else ok (Typed.Ptr.null_f ())
 
   let free args =
     match args with

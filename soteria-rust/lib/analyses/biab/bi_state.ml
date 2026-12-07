@@ -25,8 +25,8 @@ let[@inline] store ?ignore_align ptr ty v = wrap (store ?ignore_align ptr ty v)
 let[@inline] zeros ptr size = wrap (zeros ptr size)
 let[@inline] alloc_ty ?span ty = wrap (alloc_ty ?span ty)
 
-let[@inline] alloc_untyped ?span ~zeroed ~size ~align =
-  wrap (alloc_untyped ?span ~zeroed ~size ~align)
+let[@inline] alloc_untyped ?span ~zero_sized_block ~zeroed ~size ~align =
+  wrap (alloc_untyped ?span ~zero_sized_block ~zeroed ~size ~align)
 
 let[@inline] copy_nonoverlapping ~src ~dst ~size =
   wrap (copy_nonoverlapping ~src ~dst ~size)

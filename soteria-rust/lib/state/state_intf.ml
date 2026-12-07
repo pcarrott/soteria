@@ -62,6 +62,7 @@ module type S = sig
 
   val alloc_untyped :
     ?span:Meta.span_data ->
+    zero_sized_block:bool ->
     zeroed:bool ->
     size:sint v ->
     align:nonzero v ->

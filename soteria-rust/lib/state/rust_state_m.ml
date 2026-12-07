@@ -224,6 +224,7 @@ module type S = sig
 
     val alloc_untyped :
       ?span:Meta.span_data ->
+      ?zero_sized_block:bool ->
       zeroed:bool ->
       size:sint v ->
       align:nonzero v ->
@@ -570,8 +571,9 @@ module Make (State : State_intf.S) :
     let[@inline] zeros ptr size = ESM.lift (zeros ptr size)
     let[@inline] alloc_ty ?span ty = ESM.lift (alloc_ty ?span ty)
 
-    let[@inline] alloc_untyped ?span ~zeroed ~size ~align () =
-      ESM.lift (alloc_untyped ?span ~zeroed ~size ~align)
+    let[@inline] alloc_untyped ?span ?(zero_sized_block = false) ~zeroed ~size
+        ~align () =
+      ESM.lift (alloc_untyped ?span ~zero_sized_block ~zeroed ~size ~align)
 
     let[@inline] copy_nonoverlapping ~src ~dst ~size =
       ESM.lift (copy_nonoverlapping ~src ~dst ~size)

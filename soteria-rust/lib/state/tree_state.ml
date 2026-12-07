@@ -49,7 +49,7 @@ module Make (Borrows : Tree_borrows.T) = struct
   module Meta = struct
     type t = {
       align : Typed.T.nonzero Typed.t;
-      size : Typed.T.nonzero Typed.t;
+      size : Typed.T.sint Typed.t;
       tb_root : Ptr_tag.t;
       kind : Alloc_kind.t;
       trace : Trace.t; [@printer Trace.pp_short]
@@ -792,16 +792,18 @@ module Make (Borrows : Tree_borrows.T) = struct
        in
        Tree_block.put_raw_tree ofs tree_to_write)
 
-  let alloc ?span ?zeroed size align =
+  let alloc ?span ?zeroed ?(zero_sized_block = false) size align =
     [%l.debug
       "Executing Alloc of size %a (align %a)" Typed.ppa size Typed.ppa align];
     Soteria.Stats.As_ctx.incr StatKeys.allocs;
-    if%sat size ==@ Usize.(0s) then
+    let dangling =
+      if zero_sized_block then Typed.v_false else size ==@ Usize.(0s)
+    in
+    if%sat dangling then
       (* UX: we under-approximate and assume the address is align, though it can
          in fact be any well-aligned address. *)
       Result.ok @@ Typed.Ptr.of_ptr_t (Typed.Ptr.of_address align)
     else
-      let size = Typed.BV.cast_nonzero size in
       with_heap
         (let open Heap.SM in
          let open Heap.SM.Syntax in
@@ -814,7 +816,8 @@ module Make (Borrows : Tree_borrows.T) = struct
          let+ () = assume [ Typed.(not (Ptr.is_null_loc loc)) ] in
          ok (Typed.Ptr.of_ptr_t ptr))
 
-  let alloc_untyped ?span ~zeroed ~size ~align = alloc ?span ~zeroed size align
+  let alloc_untyped ?span ~zero_sized_block ~zeroed ~size ~align =
+    alloc ?span ~zeroed ~zero_sized_block size align
 
   let alloc_ty ?span ty =
     let@ () = with_loc_err ~trace:"Allocation" () in
@@ -1011,7 +1014,7 @@ module Make (Borrows : Tree_borrows.T) = struct
            thus have no provenance. *)
         let** ptr =
           with_alloc_kind (Function fn_def) @@ fun () ->
-          alloc_untyped ?span ~zeroed:false ~size:Usize.(1s) ~align
+          alloc ?span ~zeroed:false Usize.(1s) align
         in
         let ptr = Typed.Ptr.ptr_of ptr in
         let ptr = Typed.Ptr.with_tag ptr None in
