@@ -1,4 +1,5 @@
-Witnesses instantiate the type variables of the functions that they call
+Witnesses instantiate the type variables of the functions that they call, with
+the sizes that the path needs
   $ ruxt tvar_unused.rs
   Compiling... done in <time>
   Found type unsoundness, witnessed by:
@@ -8,5 +9,17 @@ Witnesses instantiate the type variables of the functions that they call
       struct T0;
       let v3 = crate::new::<T0>(3usize);
       crate::write::<T0>(&v3);
+  }
+  [1]
+
+  $ ruxt tvar_sized.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      #[allow(dead_code)]
+      struct T0(#[allow(dead_code)] [u8; 8]);
+      let v2 = crate::new::<T0>();
+      crate::write::<T0>(&v2);
   }
   [1]

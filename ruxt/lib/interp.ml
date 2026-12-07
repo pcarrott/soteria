@@ -76,15 +76,19 @@ module StateM = struct
     let++ () = free ptr in
     v
 
-  (* Runs an interpreter computation from the current state, dropping the state
-     the interpreter pairs with its errors *)
+  (* Runs an interpreter computation from the current state. The state of an
+     error holds the layouts of the type variables that its witness needs. *)
   let lift_interp f =
     let* state = get_heap () in
-    let** ret, state =
-      lift @@ Rustsymex.map (Compo_res.map_error fst) @@ f ~state
-    in
-    let+ () = set_heap state in
-    Compo_res.ok ret
+    let* res = lift (f ~state) in
+    match res with
+    | Compo_res.Ok (ret, state) ->
+        let+ () = set_heap state in
+        Compo_res.ok ret
+    | Error (err, state) ->
+        let+ () = set_heap state in
+        Compo_res.error err
+    | Missing fixes -> return (Compo_res.miss fixes)
 end
 
 open StateM.Syntax
