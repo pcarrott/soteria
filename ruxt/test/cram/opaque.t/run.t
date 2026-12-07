@@ -40,7 +40,7 @@ Test RUXt with opaque summaries of type variables
       struct T0;
       let v4 = crate::new::<T0>(T0);
       let v1 = crate::read_after_free::<T0>(v4);
-      std::mem::drop(v1);
+      core::mem::drop(v1);
   }
   [1]
   $ ruxt default_method.rs --ignore-leaks
@@ -83,7 +83,7 @@ Test RUXt with opaque summaries of type variables
   fn witness() {
       struct T0(#[allow(dead_code)] [u8; 1]);
       let v1 = crate::new::<T0>(T0([0; 1]), T0([0; 1]));
-      std::mem::drop(v1);
+      core::mem::drop(v1);
   }
   [1]
   $ ruxt overwritten.rs
@@ -93,7 +93,7 @@ Test RUXt with opaque summaries of type variables
   fn witness() {
       struct T0(#[allow(dead_code)] [u8; 1]);
       let v1 = crate::new::<T0>(T0([0; 1]), T0([0; 1]));
-      std::mem::drop(v1);
+      core::mem::drop(v1);
   }
   [1]
   $ ruxt forgotten.rs
@@ -103,7 +103,7 @@ Test RUXt with opaque summaries of type variables
   fn witness() {
       struct T0(#[allow(dead_code)] [u8; 1]);
       let v1 = crate::new::<T0>(T0([0; 1]), T0([0; 1]));
-      std::mem::drop(v1);
+      core::mem::drop(v1);
   }
   [1]
   $ ruxt sized_leak.rs
@@ -113,7 +113,7 @@ Test RUXt with opaque summaries of type variables
   fn witness() {
       struct T0(#[allow(dead_code)] [u8; 1]);
       let v1 = crate::new::<T0>(T0([0; 1]), T0([0; 1]));
-      std::mem::drop(v1);
+      core::mem::drop(v1);
   }
   [1]
   $ ruxt chain.rs

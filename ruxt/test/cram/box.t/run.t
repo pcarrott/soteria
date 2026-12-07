@@ -59,8 +59,8 @@ A value that holds a box of a trait object is dropped by its glue
       let mut v2 = crate::new();
       let v5 = crate::f(&mut v2);
       let v4 = crate::none();
-      let v3 = std::mem::replace(v5, v4);
-      std::mem::drop(v3);
+      let v3 = core::mem::replace(v5, v4);
+      core::mem::drop(v3);
       crate::set(&mut v2);
   }
   [1]
@@ -73,8 +73,8 @@ A value that holds a trait object only behind a reference is still dropped
   fn witness() {
       let mut v13 = crate::new();
       let v1 = crate::g(&mut v13);
-      std::mem::drop(v1);
-      std::mem::drop(v13);
+      core::mem::drop(v1);
+      core::mem::drop(v13);
   }
   [1]
 
@@ -102,7 +102,7 @@ The Drop impls of a cycle of boxes run again until the stack overflows
   fn witness() {
       let mut v6 = crate::new();
       crate::cycle(&mut v6);
-      std::mem::drop(v6);
+      core::mem::drop(v6);
   }
   [1]
 
@@ -113,7 +113,7 @@ The Drop impls of a cycle of boxes run again until the stack overflows
   fn witness() {
       let mut v8 = crate::new();
       crate::cycle(&mut v8);
-      std::mem::drop(v8);
+      core::mem::drop(v8);
   }
   [1]
 
@@ -125,7 +125,7 @@ Freeing a box changes the state, so a cycle that does is dropped again
   fn witness() {
       let mut v6 = crate::new();
       crate::cycle(&mut v6);
-      std::mem::drop(v6);
+      core::mem::drop(v6);
   }
   [1]
 
@@ -137,6 +137,6 @@ A Drop impl is run with proofs of its clauses taken from its type
   fn witness() {
       let mut v4 = crate::new();
       crate::alias(&mut v4);
-      std::mem::drop(v4);
+      core::mem::drop(v4);
   }
   [1]

@@ -78,7 +78,7 @@ ManuallyDrop in the block around the call
       let v2 = crate::new();
       let mut v3 = crate::flag();
       let mut v3 = {
-          let mut v2 = std::mem::ManuallyDrop::new(v2);
+          let mut v2 = core::mem::ManuallyDrop::new(v2);
           crate::set(&mut *v2, &mut v3);
           v3
       };
@@ -94,7 +94,7 @@ ManuallyDrop in the block around the call
       let v2 = crate::new();
       let mut v3 = crate::flag();
       let mut v3 = {
-          let v2 = std::mem::ManuallyDrop::new(v2);
+          let v2 = core::mem::ManuallyDrop::new(v2);
           crate::set(&*v2, &mut v3);
           v3
       };
@@ -111,7 +111,7 @@ ManuallyDrop in the block around the call
       let v8 = crate::enew();
       {
           let mut v8 = v8;
-          let mut v4 = std::mem::ManuallyDrop::new(v4);
+          let mut v4 = core::mem::ManuallyDrop::new(v4);
           crate::set(&mut *v4, &mut v8);
       }
   }
@@ -158,7 +158,7 @@ the block
       let mut v3 = {
           let mut v2 = v2;
           let v4 = crate::get(&mut v2, &mut v3);
-          std::mem::forget(v4);
+          core::mem::forget(v4);
           v3
       };
       crate::check(&mut v3);
@@ -267,8 +267,8 @@ the lender
       let mut v3 = crate::new();
       let v1 = crate::r_mut(&mut v3);
       let v5 = 4294967294u32;
-      let _v8 = std::mem::replace(v1, &v5);
-      std::mem::drop(v3);
+      let _v8 = core::mem::replace(v1, &v5);
+      core::mem::drop(v3);
   }
   [1]
 

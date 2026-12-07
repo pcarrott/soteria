@@ -510,7 +510,7 @@ let rec pp_stmts ~pp_fun ~var ~pp_value ~muts ~used ~top ft w =
             match how with
             | `Drop -> Fmt.pf ft "@,%a%a;" (pp_let_in inner_muts) v pp_var v
             | `Forget ->
-                Fmt.pf ft "@,%astd::mem::ManuallyDrop::new(%a);"
+                Fmt.pf ft "@,%acore::mem::ManuallyDrop::new(%a);"
                   (pp_let_in inner_muts) v pp_var v)
           scoped;
         pp_call ~muts:inner_muts ~kept:true;
@@ -563,18 +563,18 @@ and pp_stmt ~pp_fun ~var ~pp_value ~muts ~used ~kept ft stmt =
       Fmt.pf ft "@,let %a = *{ %a };"
         (Fmt.list ~sep:(Fmt.any ", ") pp_bind)
         vars pp_var v
-  | Drop v -> Fmt.pf ft "@,std::mem::drop(%a);" pp_var v
+  | Drop v -> Fmt.pf ft "@,core::mem::drop(%a);" pp_var v
   | Keep (keep, v) ->
       Fmt.pf ft "@,%s_%a = %a;"
         (if kept then "" else "let ")
         pp_var keep pp_var v
-  | Forget v -> Fmt.pf ft "@,std::mem::forget(%a);" pp_var v
+  | Forget v -> Fmt.pf ft "@,core::mem::forget(%a);" pp_var v
   | Read (v, Some copy) -> Fmt.pf ft "@,let _%a = *%a;" pp_var copy pp_var v
-  | Read (v, None) -> Fmt.pf ft "@,std::hint::black_box(%a);" pp_var v
+  | Read (v, None) -> Fmt.pf ft "@,core::hint::black_box(%a);" pp_var v
   | Write (v, value, old) ->
       let arg = { ref_kind = None; value } in
       pp_arg_stmts ~pp_fun ~var ~pp_value ~muts ~used ft arg;
-      Fmt.pf ft "@,let %a = std::mem::replace(%a, %a);" pp_bind old pp_var v
+      Fmt.pf ft "@,let %a = core::mem::replace(%a, %a);" pp_bind old pp_var v
         (pp_arg ~manually_dropped:[] ~var ~pp_value)
         arg
 

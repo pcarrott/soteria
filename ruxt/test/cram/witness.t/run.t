@@ -23,3 +23,14 @@ the sizes that the path needs
       crate::write::<T0>(&v2);
   }
   [1]
+
+Witnesses only name `core`, which `no_std` crates have too
+  $ ruxt no_std.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      let v1 = crate::new();
+      core::mem::drop(v1);
+  }
+  [1]

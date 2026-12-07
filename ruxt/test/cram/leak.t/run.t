@@ -53,7 +53,7 @@ These leak, as nothing frees the block
   #[test]
   fn witness() {
       let v1 = crate::new(0i32);
-      std::mem::drop(v1);
+      core::mem::drop(v1);
   }
   [1]
 
@@ -64,7 +64,7 @@ Dropping from the structure still finds errors
   #[test]
   fn witness() {
       let v1 = crate::new(0i32);
-      std::mem::drop(v1);
+      core::mem::drop(v1);
   }
   [1]
 
@@ -75,7 +75,7 @@ A leak is still found next to a type of another crate
   #[test]
   fn witness() {
       let v1 = crate::new(0i32);
-      std::mem::forget(v1);
+      core::mem::forget(v1);
   }
   [1]
 
@@ -103,7 +103,7 @@ Values whose drop cannot be run are forgotten
   fn witness() {
       let v2 = crate::new();
       crate::leak(&v2);
-      std::mem::forget(v2);
+      core::mem::forget(v2);
   }
   [1]
 
@@ -121,7 +121,7 @@ Values of a type variable held by a forgotten value are forgotten with it
   fn witness() {
       struct T0(#[allow(dead_code)] [u8; 1]);
       let v1 = crate::Cell::<T0>::new(T0([0; 1]), T0([0; 1]));
-      std::mem::forget(v1);
+      core::mem::forget(v1);
   }
   [1]
 
@@ -135,8 +135,8 @@ drop cannot be run
       let mut v2 = crate::new();
       let v5 = crate::f(&mut v2);
       let v4 = crate::empty();
-      let v3 = std::mem::replace(v5, v4);
-      std::mem::forget(v3);
+      let v3 = core::mem::replace(v5, v4);
+      core::mem::forget(v3);
       crate::set(&mut v2);
   }
   [1]
@@ -149,7 +149,7 @@ Forgotten values do not keep the places they borrow borrowed
   fn witness() {
       let mut v2 = crate::zero();
       let v3 = crate::new(&v2);
-      std::mem::forget(v3);
+      core::mem::forget(v3);
       crate::check(&mut v2);
   }
   [1]
@@ -164,7 +164,7 @@ retag otherwise
       let v3 = crate::new(0i32);
       let v1 = crate::get_p(&v3);
       let _v15 = *v1;
-      std::mem::drop(v3);
+      core::mem::drop(v3);
   }
   [1]
   $ ruxt read_ref.rs
@@ -174,8 +174,8 @@ retag otherwise
   fn witness() {
       let v5 = crate::new(0i32);
       let v1 = crate::get(&v5);
-      std::hint::black_box(v1);
-      std::mem::drop(v5);
+      core::hint::black_box(v1);
+      core::mem::drop(v5);
   }
   [1]
 
@@ -188,8 +188,8 @@ Writes through returned mutable references replace the old value
       let mut v6 = crate::new();
       let v1 = crate::get(&mut v6);
       let v19 = crate::mk();
-      let v20 = std::mem::replace(v1, v19);
-      std::mem::drop(v20);
-      std::mem::drop(v6);
+      let v20 = core::mem::replace(v1, v19);
+      core::mem::drop(v20);
+      core::mem::drop(v6);
   }
   [1]

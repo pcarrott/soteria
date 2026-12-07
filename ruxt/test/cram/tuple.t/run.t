@@ -42,7 +42,7 @@ The components that cannot borrow from the arguments are learned
       let v2 = crate::new();
       let v5 = crate::get(&v2);
       let (_v3, v4) = v5;
-      std::mem::drop(v2);
+      core::mem::drop(v2);
       crate::check(v4);
   }
   [1]
@@ -90,7 +90,7 @@ References to tuples that hold references
       let mut v2 = crate::flag();
       let mut v4 = (&mut v2, 0u8);
       crate::set(&mut v4);
-      std::mem::drop(v4);
+      core::mem::drop(v4);
       crate::check(v2);
   }
   [1]
@@ -104,7 +104,7 @@ Returned tuples may borrow from references within tuple arguments
       let v2 = crate::new();
       let v7 = crate::get((&v2, 0u8));
       let (_v5, v6) = v7;
-      std::mem::drop(v2);
+      core::mem::drop(v2);
       crate::check(v6);
   }
   [1]

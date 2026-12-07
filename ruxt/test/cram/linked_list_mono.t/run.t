@@ -13,6 +13,6 @@ Test RUXt in a monomorphised version of the standard library's LinkedList
       <crate::LinkedList as std::iter::Extend<&u32>>::extend_one(&mut v5, &v4);
       let _v6 = v4;
       crate::LinkedList::cycle(&mut v5);
-      std::mem::drop(v5);
+      core::mem::drop(v5);
   }
   [1]

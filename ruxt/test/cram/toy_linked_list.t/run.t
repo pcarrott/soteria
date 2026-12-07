@@ -15,7 +15,7 @@ Test RUXt in toy_linked_list example
       let mut v4 = crate::LinkedList::new();
       crate::LinkedList::push_front(&mut v4);
       crate::LinkedList::cycle(&mut v4);
-      std::mem::drop(v4);
+      core::mem::drop(v4);
   }
   [1]
 
@@ -27,6 +27,6 @@ Test RUXt in toy_linked_list example
       let mut v4 = crate::LinkedList::new();
       crate::LinkedList::push_front(&mut v4);
       crate::LinkedList::cycle(&mut v4);
-      std::mem::drop(v4);
+      core::mem::drop(v4);
   }
   [1]
