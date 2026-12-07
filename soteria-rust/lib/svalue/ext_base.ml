@@ -297,10 +297,11 @@ let set_field ~build idx x (v : 'ghost sv) =
 let mk_enum ~build:(( <| ) : _ build) adt var_id vs =
   Extension (Enum (var_id, vs)) <| TExtension (TEnum adt)
 
+(* As in SMT-LIB, the field of another variant is unspecified, so it is kept
+   unevaluated: substitutions can make a value of another variant concrete *)
 let field_of_variant ~build:(( <| ) : _ build) var idx (v : 'ghost sv) =
   match v.node.kind with
-  | Extension (Enum (v, vs)) ->
-      assert (Types.equal_variant_id v var);
+  | Extension (Enum (v, vs)) when Types.equal_variant_id v var ->
       List.nth vs idx
   | _ ->
       let adt = t_as_enum v.node.ty in
