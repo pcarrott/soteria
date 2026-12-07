@@ -303,25 +303,32 @@ let rec ty_vars ?(in_calls = true) = function
           stmts
 
 (** Instantiates the witness [w] with a model of the path condition [pcs], and
-    type variables of the sizes in [layouts] in that model. *)
-let program ~pcs ~layouts (w : t) : program =
+    type variables of the sizes in [layouts] in that model. The type variables
+    of [sized] are those that the witness needs to be sized, if [pcs] allows it.
+*)
+let program ?(sized = []) ~pcs ~layouts (w : t) : program =
   let w = to_syn w in
   let ids = List.sort_uniq Types.TypeVarId.compare_id (ty_vars w) in
-  (* Type variables are zero-sized, or else of size one, when [pcs] allows it *)
+  (* Type variables are zero-sized, or else of size one, when [pcs] allows it;
+     those of [sized] are of size one, or else not zero-sized *)
   let pcs =
     let open Typed.Infix in
     let open Typed.Syntax in
     ListLabels.fold_left ids ~init:pcs ~f:(fun pcs id ->
         match List.assoc_opt id layouts with
         | None -> pcs
-        | Some size -> (
-            let with_size n =
-              let pcs = Typed.Expr.of_value (size ==@ n) :: pcs in
+        | Some size ->
+            let with_ c =
+              let pcs = Typed.Expr.of_value c :: pcs in
               Option.map (fun _ -> pcs) (Rustsymex.MonoSymex.model ~pcs)
             in
-            match with_size Usize.(0s) with
-            | Some pcs -> pcs
-            | None -> Option.value ~default:pcs (with_size Usize.(1s))))
+            let zero = size ==@ Usize.(0s) and one = size ==@ Usize.(1s) in
+            let prefs =
+              if List.exists (Types.TypeVarId.equal_id id) sized then
+                [ one; Typed.not zero ]
+              else [ zero; one ]
+            in
+            Option.value ~default:pcs (List.find_map with_ prefs))
   in
   let model =
     match Rustsymex.MonoSymex.model ~pcs with

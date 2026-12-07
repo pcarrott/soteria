@@ -304,7 +304,7 @@ let exec ~fuel ({ fn; name = _ } : t) summs =
           Summary.make ~ty ~sized ret witness state ~forgotten pcs
           |> Result.map_error (fun `MemoryLeak ->
               `MemoryLeak
-                (Witness.program ~pcs ~layouts:(layouts state) witness))
+                (Witness.program ~sized ~pcs ~layouts:(layouts state) witness))
         in
         (ty, summ) :: summs
     (* Panics are safe, but they do not produce a summary either *)

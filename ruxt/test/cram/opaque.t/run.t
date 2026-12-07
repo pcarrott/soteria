@@ -60,8 +60,8 @@ Test RUXt with opaque summaries of type variables
   Found memory leak, witnessed by:
   #[test]
   fn witness() {
-      struct T0;
-      crate::forget::<T0>(T0);
+      struct T0(#[allow(dead_code)] [u8; 1]);
+      crate::forget::<T0>(T0([0; 1]));
   }
   [1]
   $ ruxt dropped_once.rs

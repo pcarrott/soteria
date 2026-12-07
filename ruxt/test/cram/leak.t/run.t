@@ -119,8 +119,8 @@ Values of a type variable held by a forgotten value are forgotten with it
   Found memory leak, witnessed by:
   #[test]
   fn witness() {
-      struct T0;
-      let v1 = crate::Cell::<T0>::new(T0, T0);
+      struct T0(#[allow(dead_code)] [u8; 1]);
+      let v1 = crate::Cell::<T0>::new(T0([0; 1]), T0([0; 1]));
       std::mem::forget(v1);
   }
   [1]
