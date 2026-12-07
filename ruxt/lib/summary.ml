@@ -35,11 +35,12 @@ module State = struct
 
   let opaque_syn id v = Ser_opaques (id, ([ v ], []))
 
-  let owns_free_tvar (ty : Types.ty) (spatial : syn list) =
+  let owns_free_tvar ~sized (ty : Types.ty) (spatial : syn list) =
     List.exists
       (function
         | Ser_opaques (id, (owned, _)) ->
-            not (List.is_empty owned || Types.mentions id ty)
+            List.exists (Types.TypeVarId.equal_id id) sized
+            && not (List.is_empty owned || Types.mentions id ty)
         | Ser_heap _ | Ser_pointers _ -> false)
       spatial
 end
@@ -84,9 +85,9 @@ let make (ret : Value.t) (witness : Witness.t) (st : State.SM.st)
     Prune.prune ~check_leaks ~sized ~ret ~forgotten ~witness ~pcs spatial
   in
   let+ () =
-    (* Owned values of a type variable that [ty] does not mention are leaked, as
-       the value of the summary cannot hold them. *)
-    if check_leaks && State.owns_free_tvar ty spatial then
+    (* Owned values of a type variable that [ty] does not mention, that may not
+       be zero-sized, are leaked: the value of the summary cannot hold them. *)
+    if check_leaks && State.owns_free_tvar ~sized ty spatial then
       Result.error `MemoryLeak
     else Result.ok ()
   in

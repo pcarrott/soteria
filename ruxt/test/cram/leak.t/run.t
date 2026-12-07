@@ -107,6 +107,24 @@ Values whose drop cannot be run are forgotten
   }
   [1]
 
+Values of a type variable held by a forgotten value are forgotten with it
+  $ ruxt forgotten_opaque.rs
+  Compiling... done in <time>
+  No type unsoundness found!
+  $ ruxt forgotten_opaque_zst.rs
+  Compiling... done in <time>
+  No type unsoundness found!
+  $ ruxt forgotten_opaque_leak.rs
+  Compiling... done in <time>
+  Found memory leak, witnessed by:
+  #[test]
+  fn witness() {
+      struct T0;
+      let v1 = crate::Cell::<_>::new(T0, T0);
+      std::mem::forget(v1);
+  }
+  [1]
+
 Values replaced behind returned mutable references are forgotten when their
 drop cannot be run
   $ ruxt forgotten_write.rs

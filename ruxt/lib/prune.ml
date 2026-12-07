@@ -122,24 +122,29 @@ module Make (State : State) = struct
   (** {2 Pruning} *)
 
   (* The values of the type variable [id] that are still reachable. An
-     unreachable value can never be used again: a dropped one is forgotten, and
-     an owned one of a zero-sized type variable, whose identity is lost, stands
-     for any value of its type variable. *)
+     unreachable value can never be used again: a dropped one is forgotten, an
+     owned one that only a forgotten value reaches is forgotten with it, and an
+     owned one of a zero-sized type variable, whose identity is lost, stands for
+     any value of its type variable. *)
   let reachable_opaques leaks id (owned, dropped) =
-    let reached v =
+    let reached_from set v =
       Iter.exists
-        (fun (x, _) ->
-          Var_hashset.mem leaks.reachable x || Var_hashset.mem leaks.forgotten x)
+        (fun (x, _) -> Var_hashset.mem set x)
         (Typed.Svalue.iter_vars v)
     in
     let zero_sized =
       not (List.exists (Types.TypeVarId.equal_id id) leaks.sized)
     in
     let owned =
-      ListLabels.map owned ~f:(fun v ->
-          if zero_sized && not (reached v) then
-            Typed.Expr.of_value (Typed.Adt.mk_poly id)
-          else v)
+      ListLabels.filter_map owned ~f:(fun v ->
+          if reached_from leaks.reachable v then Some v
+          else if reached_from leaks.forgotten v then None
+          else if zero_sized then
+            Some (Typed.Expr.of_value (Typed.Adt.mk_poly id))
+          else Some v)
+    in
+    let reached v =
+      reached_from leaks.reachable v || reached_from leaks.forgotten v
     in
     (owned, List.filter reached dropped)
 
