@@ -26,12 +26,12 @@ module Make (Value : Value.S) :
     in
     initialize_solver := f'
 
+  let set_timeout solver timeout =
+    command solver (set_option ":timeout" (string_of_int timeout))
+
   let () =
     register_solver_init (fun solver ->
-        match (Config.get ()).solver_timeout with
-        | None -> ()
-        | Some timeout ->
-            command solver (set_option ":timeout" (string_of_int timeout)))
+        Option.iter (set_timeout solver) (Config.get ()).solver_timeout)
 
   let solver_log =
     let debug ~prefix thunk = [%l.smt "%s: %s" prefix (thunk ())] in
@@ -148,6 +148,16 @@ module Make (Value : Value.S) :
     | Unknown ->
         [%l.info "Solver returned unknown"];
         Unknown
+
+  (* Z3 has no timeout when it is the largest unsigned 32-bit integer *)
+  let check_sat_untimed solver =
+    match (Config.get ()).solver_timeout with
+    | None -> check_sat solver
+    | Some timeout ->
+        set_timeout solver.smt 0xFFFF_FFFF;
+        Fun.protect
+          ~finally:(fun () -> set_timeout solver.smt timeout)
+          (fun () -> check_sat solver)
 
   let push solver n =
     for _ = 1 to n do

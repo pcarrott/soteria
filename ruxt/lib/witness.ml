@@ -340,7 +340,7 @@ let program ?(sized = []) ~pcs ~layouts (w : t) : program =
   let model =
     match Rustsymex.MonoSymex.model ~pcs with
     | Some model -> model
-    | None -> failwith "The path condition of a witness is unsatisfiable"
+    | None -> failwith "No model was found for the path condition of a witness"
   in
   let module Sv = Typed.Svalue in
   (* Variables that are not in the model are not constrained by [pcs], so they

@@ -39,7 +39,8 @@ module Make (Intf : Solver_interface.S) = struct
     ListLabels.iter bindings ~f:(fun (_, { var; ty; eq; _ }) ->
         Intf.declare_var solver var ty;
         Intf.add_constraint solver eq);
-    match (Intf.check_sat solver, Intf.get_model solver) with
+    (* Models are rarely asked for, and a missing one loses a result *)
+    match (Intf.check_sat_untimed solver, Intf.get_model solver) with
     | Sat, Some (List defs) ->
         let value_of var : Smt.sexp -> Smt.sexp option = function
           | List [ Atom "define-fun"; Atom name; List []; _; value ]

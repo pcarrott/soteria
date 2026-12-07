@@ -50,6 +50,16 @@ the sizes that the path needs
   }
   [1]
 
+  $ ruxt model_untimed.rs
+  Compiling... done in <time>
+  Found memory leak, witnessed by:
+  #[test]
+  fn witness() {
+      let v1 = crate::S::new(0u8, 0u8);
+      core::mem::drop(v1);
+  }
+  [1]
+
 Witnesses only name `core`, which `no_std` crates have too
   $ ruxt no_std.rs
   Compiling... done in <time>
