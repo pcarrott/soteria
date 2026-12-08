@@ -5,11 +5,40 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       extern crate alloc;
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[repr(packed)]
       struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      static T1_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[repr(packed)]
       struct T1(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
-      let v6 = crate::pair::<T1, T0>(T1(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
+      impl T1 {
+          fn new() -> Self {
+              T1_LIVE.fetch_add(1, SeqCst);
+              T1(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T1 {
+          fn drop(&mut self) {
+              if T1_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      let v6 = crate::pair::<T1, T0>(T1::new(), T0::new());
       crate::boom::<T0, T1>(v6);
   }
   [1]
@@ -22,9 +51,24 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       extern crate alloc;
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[repr(packed)]
       struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
-      let v5 = crate::same::<T0>(T0(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      let v5 = crate::same::<T0>(T0::new(), T0::new());
       crate::boom::<T0>(v5);
   }
   [1]
@@ -42,8 +86,23 @@ Test RUXt with opaque summaries of type variables
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       struct T0;
-      let v4 = crate::new::<T0>(T0);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      let v4 = crate::new::<T0>(T0::new());
       let v1 = crate::read_after_free::<T0>(v4);
       core::mem::drop(v1);
   }
@@ -56,8 +115,23 @@ Test RUXt with opaque summaries of type variables
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       struct T0;
-      crate::double_drop::<T0>(T0);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      crate::double_drop::<T0>(T0::new());
   }
   [1]
   $ ruxt undropped.rs
@@ -66,9 +140,24 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       extern crate alloc;
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[repr(packed)]
       struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
-      crate::forget::<T0>(T0(Some(alloc::boxed::Box::new(0))));
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      crate::forget::<T0>(T0::new());
   }
   [1]
   $ ruxt dropped_once.rs
@@ -80,9 +169,24 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       extern crate alloc;
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[repr(packed)]
       struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
-      crate::balanced::<T0>(T0(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      crate::balanced::<T0>(T0::new(), T0::new());
   }
   [1]
   $ ruxt freed.rs
@@ -91,9 +195,24 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       extern crate alloc;
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[repr(packed)]
       struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
-      let v1 = crate::new::<T0>(T0(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      let v1 = crate::new::<T0>(T0::new(), T0::new());
       core::mem::drop(v1);
   }
   [1]
@@ -103,9 +222,24 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       extern crate alloc;
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[repr(packed)]
       struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
-      let v1 = crate::new::<T0>(T0(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      let v1 = crate::new::<T0>(T0::new(), T0::new());
       core::mem::drop(v1);
   }
   [1]
@@ -115,9 +249,24 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       extern crate alloc;
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[repr(packed)]
       struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
-      let v1 = crate::new::<T0>(T0(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      let v1 = crate::new::<T0>(T0::new(), T0::new());
       core::mem::drop(v1);
   }
   [1]
@@ -127,9 +276,24 @@ Test RUXt with opaque summaries of type variables
   #[test]
   fn witness() {
       extern crate alloc;
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[repr(packed)]
       struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
-      let v1 = crate::new::<T0>(T0(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      let v1 = crate::new::<T0>(T0::new(), T0::new());
       core::mem::drop(v1);
   }
   [1]

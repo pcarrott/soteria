@@ -8,9 +8,24 @@ Test RUXt in the standard library's LinkedList
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       struct T0;
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
       let mut v5 = crate::LinkedList::<T0>::new();
-      <crate::LinkedList<T0> as std::iter::Extend<T0>>::extend_one(&mut v5, T0);
+      <crate::LinkedList<T0> as std::iter::Extend<T0>>::extend_one(&mut v5, T0::new());
       crate::LinkedList::<T0>::cycle(&mut v5);
       core::mem::drop(v5);
   }

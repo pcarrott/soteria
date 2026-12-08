@@ -28,9 +28,18 @@ the solver timeout
   #[test]
   fn witness() {
       extern crate alloc;
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[allow(dead_code)]
       #[repr(packed)]
       struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
       let v1 = crate::Map::<T0>::with_capacity(0usize);
       core::mem::drop(v1);
   }

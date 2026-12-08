@@ -9,9 +9,58 @@ values of the others, as for type variables
   #[test]
   fn witness() {
       extern crate alloc;
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[allow(dead_code)]
       #[repr(packed)]
       struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
       crate::after_zeroed::<T0>();
+  }
+  [1]
+  $ ruxt drop.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
+      #[allow(dead_code)]
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      crate::drop_zeroed::<T0>();
+  }
+  [1]
+  $ ruxt drop_any.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
+      #[allow(dead_code)]
+      struct T0;
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      crate::drop_zeroed::<T0>();
   }
   [1]

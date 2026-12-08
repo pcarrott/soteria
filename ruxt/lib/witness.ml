@@ -608,6 +608,22 @@ let pp_program ft ({ witness; sizes; boxed; fun_names } : program) =
   let pp_fun ft ((fun_decl : UllbcAst.fun_decl), ty_args) =
     Fmt.string ft (List.assoc (fun_decl.def_id, ty_args) fun_names)
   in
+  (* A value of the type variable [id] *)
+  let pp_make ft id =
+    let n = size id in
+    match padding id with
+    | Some p when Z.gt p Z.zero ->
+        Fmt.pf ft
+          "%a(Some(alloc::boxed::Box::new(0)), \
+           [core::mem::MaybeUninit::uninit(); %a])"
+          pp_ty_var id Z.pp_print p
+    | Some _ -> Fmt.pf ft "%a(Some(alloc::boxed::Box::new(0)))" pp_ty_var id
+    | None ->
+        if Z.gt n Z.zero then
+          Fmt.pf ft "%a([core::mem::MaybeUninit::uninit(); %a])" pp_ty_var id
+            Z.pp_print n
+        else pp_ty_var ft id
+  in
   (* The primitive values of a witness are scalars or opaque values, and the
      model instantiates scalars with constants *)
   let pp_value ft ((ty : Types.ty), ((_, c) : Value.syn * Value.syn)) =
@@ -618,20 +634,7 @@ let pp_program ft ({ witness; sizes; boxed; fun_names } : program) =
     in
     let bits () = to_z (Sv.BitVec.to_z c) in
     match ty with
-    | TVar (Free id) -> (
-        let n = size id in
-        match padding id with
-        | Some p when Z.gt p Z.zero ->
-            Fmt.pf ft
-              "%a(Some(alloc::boxed::Box::new(0)), \
-               [core::mem::MaybeUninit::uninit(); %a])"
-              pp_ty_var id Z.pp_print p
-        | Some _ -> Fmt.pf ft "%a(Some(alloc::boxed::Box::new(0)))" pp_ty_var id
-        | None ->
-            if Z.gt n Z.zero then
-              Fmt.pf ft "%a([core::mem::MaybeUninit::uninit(); %a])" pp_ty_var
-                id Z.pp_print n
-            else pp_ty_var ft id)
+    | TVar (Free id) -> Fmt.pf ft "%a::new()" pp_ty_var id
     | TScalar TBool -> Fmt.bool ft (not (Z.equal (bits ()) Z.zero))
     | TScalar TChar -> Fmt.pf ft "'\\u{%s}'" (Z.format "%x" (bits ()))
     | TScalar (TInteger (Signed ty)) ->
@@ -654,13 +657,20 @@ let pp_program ft ({ witness; sizes; boxed; fun_names } : program) =
   (* The structs of type variables without values are never constructed *)
   let constructed = ty_vars ~in_calls:false witness in
   let pp_struct ft (id, n) =
-    if not (List.exists (Types.TypeVarId.equal_id id) constructed) then
-      Fmt.pf ft "@,#[allow(dead_code)]";
+    let is_constructed =
+      List.exists (Types.TypeVarId.equal_id id) constructed
+    in
+    (* Its values are counted: dropping one that [new] did not make, such as a
+       value dropped twice or one made of zeros, is undefined behaviour, as the
+       analysis reports for the values of type variables *)
+    Fmt.pf ft "@,static %a_LIVE: AtomicUsize = AtomicUsize::new(0);" pp_ty_var
+      id;
+    if not is_constructed then Fmt.pf ft "@,#[allow(dead_code)]";
     (* It is packed, as the analysis assumes that type variables are aligned to
        one byte; its box is optional, so that zeros are valid, as for
        [mem::zeroed]; its other bytes are uninitialised, as the analysis assumes
        they may be *)
-    match padding id with
+    (match padding id with
     | Some p ->
         let pp_padding ft p =
           if Z.gt p Z.zero then
@@ -677,15 +687,39 @@ let pp_program ft ({ witness; sizes; boxed; fun_names } : program) =
           Fmt.pf ft
             "@,struct %a(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; %a]);"
             pp_ty_var id Z.pp_print n
-        else Fmt.pf ft "@,struct %a;" pp_ty_var id
+        else Fmt.pf ft "@,struct %a;" pp_ty_var id);
+    if is_constructed then
+      Fmt.pf ft
+        "@,\
+         @[<v 4>impl %a {@,\
+         @[<v 4>fn new() -> Self {@,\
+         %a_LIVE.fetch_add(1, SeqCst);@,\
+         %a@]@,\
+         }@]@,\
+         }"
+        pp_ty_var id pp_ty_var id pp_make id;
+    Fmt.pf ft
+      "@,\
+       @[<v 4>impl Drop for %a {@,\
+       @[<v 4>fn drop(&mut self) {@,\
+       @[<v 4>if %a_LIVE.fetch_sub(1, SeqCst) == 0 {@,\
+       unsafe { core::hint::unreachable_unchecked() }@]@,\
+       }@]@,\
+       }@]@,\
+       }"
+      pp_ty_var id pp_ty_var id
+  in
+  let pp_atomics ft sizes =
+    if not (List.is_empty sizes) then
+      Fmt.pf ft "@,use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};"
   in
   (* A test in a [no_std] crate can still name [alloc] *)
   let pp_alloc ft boxed =
     if not (List.is_empty boxed) then Fmt.pf ft "@,extern crate alloc;"
   in
   let var = fst in
-  Fmt.pf buf_ft "@[<v>#[test]@,@[<v 4>fn witness() {%a%a%a@]@,}@]@?" pp_alloc
-    boxed
+  Fmt.pf buf_ft "@[<v>#[test]@,@[<v 4>fn witness() {%a%a%a%a@]@,}@]@?" pp_alloc
+    boxed pp_atomics sizes
     (Fmt.list ~sep:Fmt.nop pp_struct)
     sizes
     (pp_stmts ~pp_fun ~var ~pp_value ~muts:(mut_vars ~var witness)

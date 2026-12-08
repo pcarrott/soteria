@@ -5,8 +5,23 @@ type is UB, unless that type allows uninitialised bytes
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 1]);
-      crate::as_byte::<T0>(T0([core::mem::MaybeUninit::uninit(); 1]));
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0([core::mem::MaybeUninit::uninit(); 1])
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      crate::as_byte::<T0>(T0::new());
   }
   [1]
   $ ruxt wrapped.rs
@@ -14,8 +29,23 @@ type is UB, unless that type allows uninitialised bytes
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 1]);
-      crate::wrapped::<T0>(T0([core::mem::MaybeUninit::uninit(); 1]));
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0([core::mem::MaybeUninit::uninit(); 1])
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      crate::wrapped::<T0>(T0::new());
   }
   [1]
   $ ruxt partial.rs
@@ -23,8 +53,23 @@ type is UB, unless that type allows uninitialised bytes
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 2]);
-      crate::partial::<T0>(T0([core::mem::MaybeUninit::uninit(); 2]));
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0([core::mem::MaybeUninit::uninit(); 2])
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      crate::partial::<T0>(T0::new());
   }
   [1]
   $ ruxt partial_wrapped.rs
@@ -32,8 +77,23 @@ type is UB, unless that type allows uninitialised bytes
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 2]);
-      crate::partial_wrapped::<T0>(T0([core::mem::MaybeUninit::uninit(); 2]));
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0([core::mem::MaybeUninit::uninit(); 2])
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      crate::partial_wrapped::<T0>(T0::new());
   }
   [1]
   $ ruxt neighbours.rs
@@ -52,8 +112,17 @@ The bytes of a zeroed type variable are zeros
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[allow(dead_code)]
       struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 2]);
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
       crate::zeroed_partial::<T0>();
   }
   [1]
@@ -62,8 +131,17 @@ The bytes of a zeroed type variable are zeros
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[allow(dead_code)]
       struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 1]);
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
       crate::wrapped_zeroed::<T0>();
   }
   [1]

@@ -6,9 +6,18 @@ the sizes that the path needs
   #[test]
   fn witness() {
       extern crate alloc;
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[allow(dead_code)]
       #[repr(packed)]
       struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
       let v3 = crate::new::<T0>(3usize);
       crate::write::<T0>(&v3);
   }
@@ -19,8 +28,17 @@ the sizes that the path needs
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[allow(dead_code)]
       struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 4]);
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
       let v2 = crate::new::<T0>();
       crate::write::<T0>(&v2);
   }
@@ -32,9 +50,24 @@ the sizes that the path needs
   #[test]
   fn witness() {
       extern crate alloc;
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[repr(packed)]
       struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>, #[allow(dead_code)] [core::mem::MaybeUninit<u8>; 4]);
-      crate::leak::<T0>(T0(Some(alloc::boxed::Box::new(0)), [core::mem::MaybeUninit::uninit(); 4]));
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)), [core::mem::MaybeUninit::uninit(); 4])
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      crate::leak::<T0>(T0::new());
   }
   [1]
 
@@ -44,9 +77,24 @@ the sizes that the path needs
   #[test]
   fn witness() {
       extern crate alloc;
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
       #[repr(packed)]
       struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>, #[allow(dead_code)] [core::mem::MaybeUninit<u8>; 4]);
-      crate::double_drop::<T0>(T0(Some(alloc::boxed::Box::new(0)), [core::mem::MaybeUninit::uninit(); 4]));
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)), [core::mem::MaybeUninit::uninit(); 4])
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      crate::double_drop::<T0>(T0::new());
   }
   [1]
 
