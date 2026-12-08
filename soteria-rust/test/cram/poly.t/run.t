@@ -151,6 +151,7 @@ Test linked lists, to ensure dropping the list works despite the generic type
         (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) != 0xfffffffffffffff8) /\
         (0xfffffffffffffff8 <s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) /\
         (V|2| <=s (0x0000000000000008 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
+        (V|2| <=u (0x0000000000000008 +ck ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
         (0x0000000000000001 <=u V|2|) /\ (V|2| <=u 0x00000000000003ff) /\
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|3|) /\
         ((((0b000 == extract[0-2](V|2|)) || (0b000 == extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) ? ((0b000 == extract[0-2](V|2|)) ? (0x0000000000000008 +cks V|2|) : (0x0000000000000008 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) : ((0x0000000000000010 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))) - extend[u61](extract[0-2](((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))) == ((0b000 == extract[0-2](V|2|)) ? (0x0000000000000008 +ck V|2|) : (0x0000000000000008 +ck ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))
@@ -176,6 +177,7 @@ Test linked lists, to ensure dropping the list works despite the generic type
         ((0b000 == extract[0-2](V|2|)) ? ((0b000 == extract[0-2](V|2|)) || (V|2| <s (0x0000000000000008 +ck ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) : ((0b000 != extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <s (0x0000000000000008 +ck V|2|)))) /\
         ((0b000 == extract[0-2](V|2|)) || (0xfffffffffffffff8 <s ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))) /\
         ((0b000 == extract[0-2](V|2|)) || (V|2| <=s (0x0000000000000008 +cks ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|)))))) /\
+        ((0b000 == extract[0-2](V|2|)) ? ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) <=u (0x0000000000000008 +ck V|2|))) : ((0b000 != extract[0-2](V|2|)) || (V|2| <=u (0x0000000000000008 +ck ((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))))))) /\
         ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) != 0xfffffffffffffff8)) /\
         ((0b000 == extract[0-2](V|2|)) || (((0x0000000000000008 +ck V|2|) -ck extend[u61](extract[0-2](V|2|))) != 0xfffffffffffffff8)) /\
         (0x0000000000000001 <=u V|2|) /\ (V|2| <=u 0x00000000000003ff) /\

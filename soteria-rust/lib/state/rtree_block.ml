@@ -516,6 +516,41 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
                 else error `UninitializedMemoryAccess)
         | Unowned -> miss (mk_fix_any offset size ()))
 
+  let is_arbitrary_poly v =
+    (not (is_zeros_poly v))
+    && match%ty v with TExtension TPolyType -> true | _ -> false
+
+  (** A typed read of part of an arbitrary value of a type variable reads bytes
+      that are uninitialised for some of its instantiations. Such values cannot
+      be split, so the bounds of the read are checked against them beforehand,
+      including within aggregates. *)
+  let check_partial_poly ((lo, hi) : Range.t) (t : Tree.t) =
+    let check (lo', hi') =
+      let inside x = lo' <@ x &&@ (x <@ hi') in
+      if%sat inside lo ||@ inside hi then error `UninitializedMemoryAccess
+      else ok ()
+    in
+    let has_poly_var v =
+      Iter.exists
+        (fun (_, ty) ->
+          Typed.Svalue.equal_ty ty (Typed.untype_type (Typed.t_poly ())))
+        (Typed.Svalue.iter_vars (Typed.untyped v))
+    in
+    fold_iter (Tree.iter_leaves_rev t) ~init:() ~f:(fun () (range, v, _) ->
+        match v with
+        | Scalar v when is_arbitrary_poly v -> check range
+        | Aggregate (v, vty) when has_poly_var v ->
+            let** parts =
+              DecayMap.SM.lift_layout
+              @@ Value_codec.encode ~offset:(fst range) (Typed.as_any v) vty
+            in
+            fold_iter parts ~init:() ~f:(fun () Typed.{ value; offset; size } ->
+                match value with
+                | Scalar v when is_arbitrary_poly v ->
+                    check (offset, offset +!!@ (size :> Typed.T.sint Typed.t))
+                | _ -> ok ())
+        | _ -> ok ())
+
   let rec decode_mem_val ~ty = function
     | Scalar value when is_zeros_poly value -> decode_mem_val ~ty Zeros
     | Scalar value -> (
@@ -691,6 +726,7 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
     let mk_fixes = mk_fix_typed ofs ty in
     with_bound_check ~mk_fixes bound (fun t ->
         let open DecayMap.SM.Syntax in
+        let** () = check_partial_poly range t in
         let replace_node t =
           let@ t = as_owned ~mk_fixes t in
           match (ignore_borrow, tag) with

@@ -18,6 +18,27 @@ type is UB, unless that type allows uninitialised bytes
       crate::wrapped::<T0>(T0([core::mem::MaybeUninit::uninit(); 1]));
   }
   [1]
+  $ ruxt partial.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 2]);
+      crate::partial::<T0>(T0([core::mem::MaybeUninit::uninit(); 2]));
+  }
+  [1]
+  $ ruxt partial_wrapped.rs
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 2]);
+      crate::partial_wrapped::<T0>(T0([core::mem::MaybeUninit::uninit(); 2]));
+  }
+  [1]
+  $ ruxt neighbours.rs
+  Compiling... done in <time>
+  No type unsoundness found!
   $ ruxt through_maybe_uninit.rs
   Compiling... done in <time>
   No type unsoundness found!
