@@ -41,11 +41,11 @@ generic arguments are substituted
       crate::bad(9223372036854775808usize);
   }
   [1]
-  $ ruxt range_loop.rs --step-fuel 500
+  $ ruxt range_loop.rs
   Compiling... done in <time>
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
-      crate::oob_after_loop(12usize);
+      crate::oob_after_loop(131usize);
   }
   [1]

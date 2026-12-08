@@ -14,7 +14,7 @@ let exec_crate (crate : Crate.t) =
   let fuel =
     let open Soteria.Symex.Fuel_gauge in
     let fuel = function None -> Fuel_value.Infinite | Some i -> Finite i in
-    { steps = fuel config.step_fuel; branching = fuel config.branch_fuel }
+    { steps = Finite config.step_fuel; branching = fuel config.branch_fuel }
   in
   (* Fetch the library and perform a bounded number of inference passes *)
   let library = Library.get () in

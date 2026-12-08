@@ -145,10 +145,13 @@ type t = {
       (** The size in bytes above which allocations surely fail. Between this
           and [max-alloc-size], their outcome depends on the machine, and is not
           explored. Defaults to 128 TiB, the address space of x86-64 *)
-  step_fuel : int option;
-      [@docs Sections.analysis] [@names [ "step-fuel" ]] [@env "STEP_FUEL"]
+  step_fuel : int;
+      [@docs Sections.analysis]
+      [@default 5000]
+      [@names [ "step-fuel" ]]
+      [@env "STEP_FUEL"]
       (** The default step fuel for each entrypoint -- every control flow jump
-          counts as one fuel. Defaults to infinite fuel. *)
+          counts as one fuel. Defaults to 5000 *)
   branch_fuel : int option;
       [@docs Sections.analysis] [@names [ "branch-fuel" ]] [@env "BRANCH_FUEL"]
       (** The default branch fuel for each entrypoint -- every symbolic
@@ -240,7 +243,7 @@ let set_and_lock_global (config : global) =
           approx_floating_ops = config.ruxt.approx_floating_ops;
           max_alloc_size = config.ruxt.max_alloc_size;
           failing_alloc_size = config.ruxt.failing_alloc_size;
-          step_fuel = config.ruxt.step_fuel;
+          step_fuel = Some config.ruxt.step_fuel;
           branch_fuel = config.ruxt.branch_fuel;
           fail_fast = false;
           dump_callgraph = config.ruxt.dump_callgraph;
