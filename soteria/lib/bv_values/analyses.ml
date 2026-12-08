@@ -498,19 +498,29 @@ module Make (Typed : Typed_intf.Solver_value) = struct
                  integer is so low. Because of this, we reset the iterator and
                  generate values ourselves. *)
               let l, h = range.Data.pos in
-              let rec iter z f =
-                f (Svalue.BitVec.mk n z);
-                (* if a negative range exists, update to next value *)
-                let z = Z.succ z in
-                let neg =
+              let skip_negs z =
+                match
                   List.find_opt
                     (fun (m, n) -> Z.Compare.(m <= z && z <= n))
                     range.Data.negs
-                in
-                let z' = match neg with None -> z | Some (_, n) -> Z.succ n in
-                if Z.Compare.(z' <= h) then iter z' f
+                with
+                | None -> z
+                | Some (_, n) -> Z.succ n
               in
-              iter l)
+              let rec iter z last f =
+                let z = skip_negs z in
+                if Z.Compare.(z <= last) then (
+                  f (Svalue.BitVec.mk n z);
+                  iter (Z.succ z) last f)
+              in
+              (* The lower bound first, as small values often satisfy the other
+                 constraints; then values from a random start, so that variables
+                 with the same range can be given distinct values. *)
+              let start = Z.(l + random_int (succ (h - l))) in
+              fun f ->
+                f (Svalue.BitVec.mk n l);
+                iter start h f;
+                iter l (Z.pred start) f)
       | _ -> vs
 
     let simplify st v = wrap_read (simplify v) st

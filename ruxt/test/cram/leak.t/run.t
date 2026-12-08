@@ -195,3 +195,14 @@ Writes through returned mutable references replace the old value
       core::mem::drop(v6);
   }
   [1]
+
+Queries over many distinct allocations answer within the solver timeout
+  $ ruxt beside_rc_box.rs --solver-timeout 50
+  Compiling... done in <time>
+  Found memory leak, witnessed by:
+  #[test]
+  fn witness() {
+      let v1 = crate::Cell::new(0u8, 0u8);
+      core::mem::forget(v1);
+  }
+  [1]
