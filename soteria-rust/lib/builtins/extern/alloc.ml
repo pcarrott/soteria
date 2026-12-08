@@ -53,6 +53,17 @@ module M (StateM : State.StateM.S) = struct
     in
     BV.cast_nonzero @@ Typed.cast_i Usize discr
 
+  (** Runs [succeed] if an allocation of [size] bytes succeeds, and [fail] if it
+      fails. The outcome of allocations of sizes between those that surely
+      succeed and those that surely fail depends on the machine, so no witness
+      could reproduce it: the path is not explored. *)
+  let with_alloc size ~succeed ~fail =
+    let config = Config.get () in
+    if%sat size <=@ Typed.BitVec.usizei config.max_alloc_size then succeed ()
+    else if%sat Typed.BitVec.usizei config.failing_alloc_size <@ size then
+      fail ()
+    else vanish ()
+
   let alloc ?(zeroed = false) args =
     let size, align =
       match args with
@@ -64,7 +75,9 @@ module M (StateM : State.StateM.S) = struct
     let* () =
       assert_ (Usize.(1s) <=@ align &&@ (size <=@ max_size)) `InvalidAlloc
     in
-    State.alloc_untyped ~zeroed ~size ~align ()
+    with_alloc size
+      ~succeed:(fun () -> State.alloc_untyped ~zeroed ~size ~align ())
+      ~fail:(fun () -> ok (Typed.Ptr.null_f ()))
 
   let dealloc (fn_sig : Charon.Types.fun_sig) args =
     let ptr, size, align =
@@ -106,11 +119,17 @@ module M (StateM : State.StateM.S) = struct
         (prev_align ==?@ align &&@ (prev_size ==?@ old_size))
         `InvalidAlloc
     in
-    let* new_ptr = State.alloc_untyped ~zeroed:false ~size ~align () in
-    let copy_size = BV.min ~signed:false size prev_size in
-    let* () = State.copy_nonoverlapping ~src:ptr ~dst:new_ptr ~size:copy_size in
-    let+ () = State.free ptr in
-    Typed.as_any new_ptr
+    (* On failure, the block is left as it is *)
+    with_alloc size
+      ~fail:(fun () -> ok (Typed.Ptr.null_f ()))
+      ~succeed:(fun () ->
+        let* new_ptr = State.alloc_untyped ~zeroed:false ~size ~align () in
+        let copy_size = BV.min ~signed:false size prev_size in
+        let* () =
+          State.copy_nonoverlapping ~src:ptr ~dst:new_ptr ~size:copy_size
+        in
+        let+ () = State.free ptr in
+        Typed.as_any new_ptr)
 
   let no_alloc_shim_is_unstable _ = ok Typed.Adt.unit
   let error_handler _ = error `InvalidAlloc

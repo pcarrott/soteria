@@ -132,6 +132,19 @@ type t = {
       (** Whether to allow complex floating-point operations to be
           over-approximated. Applies to e.g. sqrt, exp, pow and trigonometric
           functions. If deny, will vanish execution when encountering them. *)
+  max_alloc_size : int;
+      [@docs Sections.analysis]
+      [@default 1 lsl 30]
+      [@names [ "max-alloc-size" ]]
+      (** The size in bytes of the largest allocation that surely succeeds.
+          Defaults to 1 GiB *)
+  failing_alloc_size : int;
+      [@docs Sections.analysis]
+      [@default 1 lsl 47]
+      [@names [ "failing-alloc-size" ]]
+      (** The size in bytes above which allocations surely fail. Between this
+          and [max-alloc-size], their outcome depends on the machine, and is not
+          explored. Defaults to 128 TiB, the address space of x86-64 *)
   step_fuel : int option;
       [@docs Sections.analysis] [@names [ "step-fuel" ]] [@env "STEP_FUEL"]
       (** The default step fuel for each entrypoint -- every control flow jump
@@ -225,6 +238,8 @@ let set_and_lock_global (config : global) =
           provenance = config.ruxt.provenance;
           reference_to_invalid_memory = config.ruxt.reference_to_invalid_memory;
           approx_floating_ops = config.ruxt.approx_floating_ops;
+          max_alloc_size = config.ruxt.max_alloc_size;
+          failing_alloc_size = config.ruxt.failing_alloc_size;
           step_fuel = config.ruxt.step_fuel;
           branch_fuel = config.ruxt.branch_fuel;
           fail_fast = false;

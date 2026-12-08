@@ -9,7 +9,7 @@ pointer to free for a size of 0
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
-      crate::new(9223372036854775808usize);
+      crate::new(211106232532992usize);
   }
   [1]
 

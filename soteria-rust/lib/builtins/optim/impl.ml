@@ -57,10 +57,15 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
       let dangling = Typed.Ptr.of_address align in
       ok (mk_res dangling Usize.(0s))
     else
-      let* zeroed = if%sat zeroed then ok true else ok false in
-      let+ ptr = Alloc.alloc ~zeroed [ size; align ] in
-      let ptr = Typed.Ptr.ptr_of (Typed.cast_ptr_f ptr) in
-      mk_res ptr size
+      Alloc.with_alloc size
+        ~fail:(fun () ->
+          let out_res = ty_as_adt fun_sig.output in
+          ok (Typed.Adt.Checked.mk_enum out_res "Err" [ Typed.Adt.unit ]))
+        ~succeed:(fun () ->
+          let* zeroed = if%sat zeroed then ok true else ok false in
+          let+ ptr = Alloc.alloc ~zeroed [ size; align ] in
+          let ptr = Typed.Ptr.ptr_of (Typed.cast_ptr_f ptr) in
+          mk_res ptr size)
 
   let align_offset_ux =
     String.Interned.intern

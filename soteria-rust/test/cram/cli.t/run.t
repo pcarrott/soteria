@@ -235,11 +235,21 @@
          --fail-fast (absent FAIL_FAST env)
              Stop symbolic execution upon the first error encountered.
   
+         --failing-alloc-size=INT (absent=140737488355328)
+             The size in bytes above which allocations surely fail. Between
+             this and [max-alloc-size], their outcome depends on the machine,
+             and is not explored. Defaults to 128 TiB, the address space of
+             x86-64
+  
          --ignore-aliasing
              Ignore pointer aliasing rules (tree borrows)
   
          --ignore-leaks
              Ignore memory leaks
+  
+         --max-alloc-size=INT (absent=1073741824)
+             The size in bytes of the largest allocation that surely succeeds.
+             Defaults to 1 GiB
   
          --polymorphic, --poly
              Whether compilation (and thus analysis) should be done on
@@ -560,11 +570,21 @@
          --fail-fast (absent FAIL_FAST env)
              Stop symbolic execution upon the first error encountered.
   
+         --failing-alloc-size=INT (absent=140737488355328)
+             The size in bytes above which allocations surely fail. Between
+             this and [max-alloc-size], their outcome depends on the machine,
+             and is not explored. Defaults to 128 TiB, the address space of
+             x86-64
+  
          --ignore-aliasing
              Ignore pointer aliasing rules (tree borrows)
   
          --ignore-leaks
              Ignore memory leaks
+  
+         --max-alloc-size=INT (absent=1073741824)
+             The size in bytes of the largest allocation that surely succeeds.
+             Defaults to 1 GiB
   
          --polymorphic, --poly
              Whether compilation (and thus analysis) should be done on
@@ -881,11 +901,21 @@
          --fail-fast (absent FAIL_FAST env)
              Stop symbolic execution upon the first error encountered.
   
+         --failing-alloc-size=INT (absent=140737488355328)
+             The size in bytes above which allocations surely fail. Between
+             this and [max-alloc-size], their outcome depends on the machine,
+             and is not explored. Defaults to 128 TiB, the address space of
+             x86-64
+  
          --ignore-aliasing
              Ignore pointer aliasing rules (tree borrows)
   
          --ignore-leaks
              Ignore memory leaks
+  
+         --max-alloc-size=INT (absent=1073741824)
+             The size in bytes of the largest allocation that surely succeeds.
+             Defaults to 1 GiB
   
          --polymorphic, --poly
              Whether compilation (and thus analysis) should be done on
