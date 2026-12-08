@@ -67,6 +67,13 @@ the sizes that the path needs
               }
           }
       }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
       crate::leak::<T0>(T0::new());
   }
   [1]

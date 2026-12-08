@@ -600,8 +600,10 @@ let pp_syn ft (w : syn) =
        ~used:(used_vars ~var w) ~top:true)
     w
 
-(** Prints the program [p] as a test running the statements of its witness *)
-let pp_program ft ({ witness; sizes; boxed; fun_names } : program) =
+(** Prints the program [p] as a test running the statements of its witness; a
+    witness of a [leak] checks that the values that it makes of type variables
+    are dropped *)
+let pp_program ~leak ft ({ witness; sizes; boxed; fun_names } : program) =
   let module Sv = Typed.Svalue in
   let size id = List.assoc id sizes in
   let padding id = List.assoc_opt id boxed in
@@ -713,15 +715,39 @@ let pp_program ft ({ witness; sizes; boxed; fun_names } : program) =
     if not (List.is_empty sizes) then
       Fmt.pf ft "@,use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};"
   in
+  (* Bound first, it is dropped last, once the witness has dropped all it holds:
+     the values made by then that are still live are leaked *)
+  let pp_live_check ft ids =
+    let pp_assert ft id =
+      Fmt.pf ft "@,assert_eq!(%a_LIVE.load(SeqCst), 0, \"a %a is leaked\");"
+        pp_ty_var id pp_ty_var id
+    in
+    if leak && not (List.is_empty ids) then
+      Fmt.pf ft
+        "@,\
+         struct Live;@,\
+         @[<v 4>impl Drop for Live {@,\
+         @[<v 4>fn drop(&mut self) {%a@]@,\
+         }@]@,\
+         }@,\
+         let _live = Live;"
+        (Fmt.list ~sep:Fmt.nop pp_assert)
+        ids
+  in
   (* A test in a [no_std] crate can still name [alloc] *)
   let pp_alloc ft boxed =
     if not (List.is_empty boxed) then Fmt.pf ft "@,extern crate alloc;"
   in
   let var = fst in
-  Fmt.pf buf_ft "@[<v>#[test]@,@[<v 4>fn witness() {%a%a%a%a@]@,}@]@?" pp_alloc
-    boxed pp_atomics sizes
+  (* Zero-sized values are not leaked *)
+  let sized =
+    List.sort_uniq Types.TypeVarId.compare_id constructed
+    |> List.filter (fun id -> Z.gt (size id) Z.zero)
+  in
+  Fmt.pf buf_ft "@[<v>#[test]@,@[<v 4>fn witness() {%a%a%a%a%a@]@,}@]@?"
+    pp_alloc boxed pp_atomics sizes
     (Fmt.list ~sep:Fmt.nop pp_struct)
-    sizes
+    sizes pp_live_check sized
     (pp_stmts ~pp_fun ~var ~pp_value ~muts:(mut_vars ~var witness)
        ~used:(used_vars ~var witness) ~top:true)
     witness;

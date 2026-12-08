@@ -157,6 +157,44 @@ Test RUXt with opaque summaries of type variables
               }
           }
       }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
+      crate::forget::<T0>(T0::new());
+  }
+  [1]
+  $ ruxt small_leak.rs
+  Compiling... done in <time>
+  Found memory leak, witnessed by:
+  #[test]
+  fn witness() {
+      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
+      struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 1]);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, SeqCst);
+              T0([core::mem::MaybeUninit::uninit(); 1])
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
       crate::forget::<T0>(T0::new());
   }
   [1]
@@ -212,6 +250,13 @@ Test RUXt with opaque summaries of type variables
               }
           }
       }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
       let v1 = crate::new::<T0>(T0::new(), T0::new());
       core::mem::drop(v1);
   }
@@ -239,6 +284,13 @@ Test RUXt with opaque summaries of type variables
               }
           }
       }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
       let v1 = crate::new::<T0>(T0::new(), T0::new());
       core::mem::drop(v1);
   }
@@ -266,6 +318,13 @@ Test RUXt with opaque summaries of type variables
               }
           }
       }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
       let v1 = crate::new::<T0>(T0::new(), T0::new());
       core::mem::drop(v1);
   }
@@ -293,6 +352,13 @@ Test RUXt with opaque summaries of type variables
               }
           }
       }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
       let v1 = crate::new::<T0>(T0::new(), T0::new());
       core::mem::drop(v1);
   }

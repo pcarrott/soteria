@@ -63,10 +63,12 @@ let exec (crate : Crate.t) =
     | Error (`TypeUnsound witness) ->
         ( Analyses.Outcome.Error,
           Fmt.str "Found type unsoundness, witnessed by:\n%a\n"
-            Witness.pp_program witness )
+            (Witness.pp_program ~leak:false)
+            witness )
     | Error (`MemoryLeak witness) ->
         ( Analyses.Outcome.Error,
-          Fmt.str "Found memory leak, witnessed by:\n%a\n" Witness.pp_program
+          Fmt.str "Found memory leak, witnessed by:\n%a\n"
+            (Witness.pp_program ~leak:true)
             witness )
   in
   Fmt.pr "%s" msg;

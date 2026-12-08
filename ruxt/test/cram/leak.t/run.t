@@ -137,6 +137,13 @@ Values of a type variable held by a forgotten value are forgotten with it
               }
           }
       }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
       let v1 = crate::Cell::<T0>::new(T0::new(), T0::new());
       core::mem::forget(v1);
   }
