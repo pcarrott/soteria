@@ -57,6 +57,9 @@ val as_yojson : stat_entry -> Yojson.Safe.t
     exists. *)
 val get_entry : t -> string -> stat_entry option
 
+(** [iter f stats] applies [f] to each statistic of [stats] and its name. *)
+val iter : (string -> stat_entry -> unit) -> t -> unit
+
 (** [get_int ?default stats name] returns the integer statistic under the given
     name [name] in the statistics collection [stats]. If no such entry exists,
     returns [default] if provided (defaults to [0]). Raises

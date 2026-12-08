@@ -95,6 +95,7 @@ let as_strseq = function StrSeq arr -> arr | _ -> raise Incompatible_entries
 let as_map = function Map m -> m | _ -> raise Incompatible_entries
 let as_yojson = function Yojson json -> json | _ -> raise Incompatible_entries
 let get_entry stats key = Hstring.find_opt stats key
+let iter f stats = Hstring.iter f stats
 
 let get_int ?(default = 0) stats key =
   match Hstring.find_opt stats key with Some e -> as_int e | None -> default

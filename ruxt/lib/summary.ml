@@ -158,6 +158,8 @@ let is_empty_but_decays (st : State.SM.st) =
       | _ -> false)
     (State.to_syn (State.of_opt st))
 
+let implication_give_up_reasons = "ruxt.implication-give-up-reasons"
+
 let implies ?names s_pre s_post =
   may_imply s_pre s_post
   &&
@@ -177,18 +179,32 @@ let implies ?names s_pre s_post =
     in
     Rustsymex.Consumer.run ~subst @@ consume s_post ret st
   in
+  (* A give-up only makes the check fail, conservatively keeping both summaries:
+     it is recorded apart from those that lose paths *)
+  let branches, stats =
+    Soteria.Stats.As_ctx.with_ () @@ fun () ->
+    try Some (Rustsymex.run ~stats:Caller ~mode:OX process)
+    with Soteria.Symex.Gave_up _ -> None
+  in
+  Soteria.Stats.iter
+    (fun key entry ->
+      let key =
+        if String.equal key Soteria.Symex.StatKeys.give_up_reasons then
+          implication_give_up_reasons
+        else key
+      in
+      Soteria.Stats.As_ctx.push_entry key entry)
+    stats;
   (* The implication holds if every branch consumes [s_post] entirely *)
-  match Rustsymex.run ~stats:Caller ~mode:OX process with
-  | [] -> false
-  | branches ->
+  match branches with
+  | None | Some [] -> false
+  | Some branches ->
       List.for_all
         (function
           | Soteria.Soteria_std.Compo_res.Ok (st, _), _ ->
               is_empty_but_decays st
           | _ -> false)
         branches
-  (* If the check is not supported, conservatively keep both summaries *)
-  | exception Soteria.Symex.Gave_up _ -> false
 
 (* Renames the type variables of [summ] with [f]. *)
 let rename_tvars f (summ : t) : t =
