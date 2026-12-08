@@ -217,15 +217,22 @@ module M (StateM : State.StateM.S) = struct
         L.failwith "Unexpected operation in eval_ptr_binop: %a"
           Expressions.pp_binop op
 
-  let zero_valid ~ty =
+  (** The value of type [ty] made of zeros, if it is valid. The layout of [ty]
+      is that of the current state, whose other changes are discarded. *)
+  let zeroed ~ty =
     (* FIXME: this creates an unnecessary allocation; see how we handle
        transmute. *)
+    let* { size; align; _ } = Layout.layout_of ty in
+    let* state = get_state () in
     let+^ res, _ =
-      let@ () = run ~env:() ~state:State.empty in
-      let* { size; align; _ } = Layout.layout_of ty in
+      let@ () = run ~env:() ~state in
       let* ptr = State.alloc_untyped ~zeroed:true ~size ~align () in
       State.load ptr ty
     in
+    res
+
+  let zero_valid ~ty =
+    let+ res = zeroed ~ty in
     Compo_res.is_ok res
 
   let parse_string ptr =

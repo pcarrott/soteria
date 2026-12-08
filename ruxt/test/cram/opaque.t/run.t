@@ -6,10 +6,10 @@ Test RUXt with opaque summaries of type variables
   fn witness() {
       extern crate alloc;
       #[repr(packed)]
-      struct T0(#[allow(dead_code)] alloc::boxed::Box<u8>);
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
       #[repr(packed)]
-      struct T1(#[allow(dead_code)] alloc::boxed::Box<u8>);
-      let v6 = crate::pair::<T1, T0>(T1(alloc::boxed::Box::new(0)), T0(alloc::boxed::Box::new(0)));
+      struct T1(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      let v6 = crate::pair::<T1, T0>(T1(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
       crate::boom::<T0, T1>(v6);
   }
   [1]
@@ -23,8 +23,8 @@ Test RUXt with opaque summaries of type variables
   fn witness() {
       extern crate alloc;
       #[repr(packed)]
-      struct T0(#[allow(dead_code)] alloc::boxed::Box<u8>);
-      let v5 = crate::same::<T0>(T0(alloc::boxed::Box::new(0)), T0(alloc::boxed::Box::new(0)));
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      let v5 = crate::same::<T0>(T0(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
       crate::boom::<T0>(v5);
   }
   [1]
@@ -67,8 +67,8 @@ Test RUXt with opaque summaries of type variables
   fn witness() {
       extern crate alloc;
       #[repr(packed)]
-      struct T0(#[allow(dead_code)] alloc::boxed::Box<u8>);
-      crate::forget::<T0>(T0(alloc::boxed::Box::new(0)));
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      crate::forget::<T0>(T0(Some(alloc::boxed::Box::new(0))));
   }
   [1]
   $ ruxt dropped_once.rs
@@ -81,8 +81,8 @@ Test RUXt with opaque summaries of type variables
   fn witness() {
       extern crate alloc;
       #[repr(packed)]
-      struct T0(#[allow(dead_code)] alloc::boxed::Box<u8>);
-      crate::balanced::<T0>(T0(alloc::boxed::Box::new(0)), T0(alloc::boxed::Box::new(0)));
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      crate::balanced::<T0>(T0(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
   }
   [1]
   $ ruxt freed.rs
@@ -92,8 +92,8 @@ Test RUXt with opaque summaries of type variables
   fn witness() {
       extern crate alloc;
       #[repr(packed)]
-      struct T0(#[allow(dead_code)] alloc::boxed::Box<u8>);
-      let v1 = crate::new::<T0>(T0(alloc::boxed::Box::new(0)), T0(alloc::boxed::Box::new(0)));
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      let v1 = crate::new::<T0>(T0(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
       core::mem::drop(v1);
   }
   [1]
@@ -104,8 +104,8 @@ Test RUXt with opaque summaries of type variables
   fn witness() {
       extern crate alloc;
       #[repr(packed)]
-      struct T0(#[allow(dead_code)] alloc::boxed::Box<u8>);
-      let v1 = crate::new::<T0>(T0(alloc::boxed::Box::new(0)), T0(alloc::boxed::Box::new(0)));
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      let v1 = crate::new::<T0>(T0(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
       core::mem::drop(v1);
   }
   [1]
@@ -116,8 +116,8 @@ Test RUXt with opaque summaries of type variables
   fn witness() {
       extern crate alloc;
       #[repr(packed)]
-      struct T0(#[allow(dead_code)] alloc::boxed::Box<u8>);
-      let v1 = crate::new::<T0>(T0(alloc::boxed::Box::new(0)), T0(alloc::boxed::Box::new(0)));
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      let v1 = crate::new::<T0>(T0(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
       core::mem::drop(v1);
   }
   [1]
@@ -128,8 +128,8 @@ Test RUXt with opaque summaries of type variables
   fn witness() {
       extern crate alloc;
       #[repr(packed)]
-      struct T0(#[allow(dead_code)] alloc::boxed::Box<u8>);
-      let v1 = crate::new::<T0>(T0(alloc::boxed::Box::new(0)), T0(alloc::boxed::Box::new(0)));
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      let v1 = crate::new::<T0>(T0(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
       core::mem::drop(v1);
   }
   [1]

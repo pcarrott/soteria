@@ -39,6 +39,7 @@ type fn =
   | CoreF64IsSignPositive
   | CoreF64IsSubnormal
   | CoreHashBuildHasherHashOne
+  | CoreMemZeroed
   | CoreOptionUnwrapFailed
   | CorePanickingAssertFailedInner
   | CorePanickingPanic
@@ -88,6 +89,8 @@ let fn_pats : (string * fn) list =
     ("core::f64::_::is_subnormal", CoreF64IsSubnormal);
     ("core::hash::BuildHasher::hash_one", CoreHashBuildHasherHashOne);
     ("std::hash::BuildHasher::hash_one", CoreHashBuildHasherHashOne);
+    ("core::mem::zeroed", CoreMemZeroed);
+    ("std::mem::zeroed", CoreMemZeroed);
     ("core::option::unwrap_failed", CoreOptionUnwrapFailed);
     ("core::panicking::assert_failed_inner", CorePanickingAssertFailedInner);
     ("core::panicking::panic", CorePanickingPanic);
@@ -245,6 +248,7 @@ module M (StateM : State.StateM.S) = struct
     | CoreHashBuildHasherHashOne, [ t_self; t ], [], [ self; x ] ->
         let self = Typed.cast_ptr_f self in
         hash_one ~types:generics.types ~t_self ~t ~self ~x
+    | CoreMemZeroed, [ t ], [], [] -> zeroed ~t
     | CoreOptionUnwrapFailed, [], [], [] ->
         let+ () = option_unwrap_failed () in
         Typed.Adt.unit

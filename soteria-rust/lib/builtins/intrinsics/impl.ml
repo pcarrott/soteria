@@ -52,8 +52,8 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).Impl = struct
 
   let assert_zero_valid ~t =
     let* res = Core.zero_valid ~ty:t in
-    if res then ok ()
-    else error (`Panic (Some "core::intrinsics::assert_zero_valid"))
+    (* The intrinsic cannot unwind: its panic aborts *)
+    if res then ok () else error `UnwindTerminate
 
   (** Re-expose [StateM.assume] to not have the intrinsic take precedence *)
   let assume_sym = StateM.assume

@@ -121,8 +121,8 @@ Values of a type variable held by a forgotten value are forgotten with it
   fn witness() {
       extern crate alloc;
       #[repr(packed)]
-      struct T0(#[allow(dead_code)] alloc::boxed::Box<u8>);
-      let v1 = crate::Cell::<T0>::new(T0(alloc::boxed::Box::new(0)), T0(alloc::boxed::Box::new(0)));
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      let v1 = crate::Cell::<T0>::new(T0(Some(alloc::boxed::Box::new(0))), T0(Some(alloc::boxed::Box::new(0))));
       core::mem::forget(v1);
   }
   [1]

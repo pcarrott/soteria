@@ -622,9 +622,9 @@ let pp_program ft ({ witness; sizes; boxed; fun_names } : program) =
         let n = size id in
         match padding id with
         | Some p when Z.gt p Z.zero ->
-            Fmt.pf ft "%a(alloc::boxed::Box::new(0), [0; %a])" pp_ty_var id
-              Z.pp_print p
-        | Some _ -> Fmt.pf ft "%a(alloc::boxed::Box::new(0))" pp_ty_var id
+            Fmt.pf ft "%a(Some(alloc::boxed::Box::new(0)), [0; %a])" pp_ty_var
+              id Z.pp_print p
+        | Some _ -> Fmt.pf ft "%a(Some(alloc::boxed::Box::new(0)))" pp_ty_var id
         | None ->
             if Z.gt n Z.zero then
               Fmt.pf ft "%a([0; %a])" pp_ty_var id Z.pp_print n
@@ -654,7 +654,8 @@ let pp_program ft ({ witness; sizes; boxed; fun_names } : program) =
     if not (List.exists (Types.TypeVarId.equal_id id) constructed) then
       Fmt.pf ft "@,#[allow(dead_code)]";
     (* It is packed, as the analysis assumes that type variables are aligned to
-       one byte *)
+       one byte; its box is optional, so that zeros are valid, as for
+       [mem::zeroed] *)
     match padding id with
     | Some p ->
         let pp_padding ft p =
@@ -664,7 +665,7 @@ let pp_program ft ({ witness; sizes; boxed; fun_names } : program) =
         Fmt.pf ft
           "@,\
            #[repr(packed)]@,\
-           struct %a(#[allow(dead_code)] alloc::boxed::Box<u8>%a);"
+           struct %a(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>%a);"
           pp_ty_var id pp_padding p
     | None ->
         if Z.gt n Z.zero then

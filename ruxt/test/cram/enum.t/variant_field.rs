@@ -1,7 +1,6 @@
 // Summaries that read the field of a variant, here the heap pointer of `Heap`,
-// are consumed with data of the other variant, `Inline`. The buffer that `grow`
-// allocates leaks, but RUXt gives up on copying the elements, of a type
-// variable's size.
+// are consumed with data of the other variant, `Inline`. Leaks: the buffer that
+// `grow` allocates is never freed.
 use std::mem::{self, ManuallyDrop};
 use std::ptr;
 

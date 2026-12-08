@@ -516,12 +516,16 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
         Ok res
     | Aggregate _ ->
         L.failwith "decode_mem_val: aggregate values handled in decode_tree"
-    | Zeros ->
-        let** size = DecayMap.SM.lift_layout @@ Layout.size_of ty in
-        let* size = sint_to_int size in
-        let zero = BV.zero (size * 8) in
-        let+ res = Value_codec.transmute_one ~to_ty:ty zero in
-        Ok res
+    | Zeros -> (
+        match ty with
+        (* Zeros are valid for some instantiations of a type variable *)
+        | TVar (Free id) -> ok (Typed.Adt.mk_poly id)
+        | _ ->
+            let** size = DecayMap.SM.lift_layout @@ Layout.size_of ty in
+            let* size = sint_to_int size in
+            let zero = BV.zero (size * 8) in
+            let+ res = Value_codec.transmute_one ~to_ty:ty zero in
+            Ok res)
     | Uninit -> error `UninitializedMemoryAccess
     | Any ->
         (* We don't know if this read is valid, as memory could be

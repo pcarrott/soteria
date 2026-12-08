@@ -286,6 +286,15 @@ module M (StateM : State.StateM.S) : Intf.M(StateM).S = struct
     | TExtension TFullPtr -> do_panic ~msg ()
     | _ -> do_panic ()
 
+  (* ---- memory ---- *)
+
+  let zeroed ~t =
+    let* res = Core.zeroed ~ty:t in
+    match res with
+    | Ok v -> ok v
+    (* As [assert_zero_valid], which cannot unwind *)
+    | Error _ | Missing _ -> error `UnwindTerminate
+
   (* ---- hashing ---- *)
 
   let hash_one_ux =
