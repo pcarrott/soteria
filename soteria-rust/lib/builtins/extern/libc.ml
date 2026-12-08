@@ -2,10 +2,16 @@ open Svalue
 open Typed.Syntax
 open Typed.Infix
 
-type fn = Exit | Sysconf | Malloc | Free
+type fn = Exit | Sysconf | Malloc | Realloc | Free
 
 let fn_pats =
-  [ ("exit", Exit); ("free", Free); ("malloc", Malloc); ("sysconf", Sysconf) ]
+  [
+    ("exit", Exit);
+    ("free", Free);
+    ("malloc", Malloc);
+    ("realloc", Realloc);
+    ("sysconf", Sysconf);
+  ]
 
 module M (StateM : State.StateM.S) = struct
   open StateM
@@ -37,6 +43,31 @@ module M (StateM : State.StateM.S) = struct
         State.alloc_untyped ~zero_sized_block:true ~zeroed:false ~size ~align ())
       ~fail:(fun () -> ok (Typed.Ptr.null_f ()))
 
+  (* [realloc(NULL, size)] is [malloc(size)], and [realloc(ptr, 0)] is UB since
+     C23. Otherwise, the contents are moved to a new allocation; if it fails,
+     NULL is returned and [ptr] is left as it is. *)
+  let realloc args =
+    let ptr, size =
+      match args with
+      | [ ptr; size ] -> (Typed.cast_ptr_f ptr, Typed.cast_i Usize size)
+      | _ -> failwith "realloc: invalid arguments"
+    in
+    let ptr_in = Typed.Ptr.ptr_of ptr in
+    if%sat Typed.Ptr.is_null ptr_in then malloc [ size ]
+    else if%sat size ==@ Usize.(0s) then error `InvalidAlloc
+    else
+      Alloc.with_alloc size
+        ~fail:(fun () -> ok (Typed.Ptr.null_f ()))
+        ~succeed:(fun () ->
+          let* new_ptr = malloc [ size ] in
+          let prev_size, _ = Typed.Ptr.allocation_info ptr_in in
+          let copy_size = Typed.BitVec.min ~signed:false size prev_size in
+          let* () =
+            State.copy_nonoverlapping ~src:ptr ~dst:new_ptr ~size:copy_size
+          in
+          let+ () = State.free ptr in
+          new_ptr)
+
   let free args =
     match args with
     | [ ptr ] ->
@@ -59,5 +90,6 @@ module M (StateM : State.StateM.S) = struct
     | Exit -> exit
     | Free -> free
     | Malloc -> malloc
+    | Realloc -> fun args -> map Typed.as_any (realloc args)
     | Sysconf -> sysconf
 end
