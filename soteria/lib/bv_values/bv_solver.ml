@@ -489,8 +489,15 @@ struct
       let bindings =
         Var.Map.fold
           (fun v (ty : Svalue.ty) acc ->
+            let random = Iter.forever (value_generator ty) in
+            (* Zero first, as small values often satisfy the constraints *)
+            let candidates =
+              match ty with
+              | TBitVector n -> Iter.cons (Svalue.BitVec.mk n Z.zero) random
+              | _ -> random
+            in
             let values =
-              Iter.forever (value_generator ty)
+              candidates
               |> Analysis.filter solver.analysis v ty
               |> Iter.take fuel
               |> Iter.to_array

@@ -19,3 +19,19 @@ between, their outcome depends on the machine, and is not explored
       crate::large(1000usize);
   }
   [1]
+
+Allocations of a symbolic number of elements of a type variable answer within
+the solver timeout
+  $ ruxt array.rs --solver-timeout 50
+  Compiling... done in <time>
+  Found type unsoundness, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      #[allow(dead_code)]
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      let v1 = crate::Map::<T0>::with_capacity(0usize);
+      core::mem::drop(v1);
+  }
+  [1]
