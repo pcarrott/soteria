@@ -176,10 +176,16 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
       in
       fill (BV.usizei 0) parts
 
+    (** A constant value of a type variable is that of its instantiations whose
+        bytes are all zeros, e.g. from [mem::zeroed] *)
+    let is_zeros_poly v = Option.is_some (Typed.Adt.as_type_var_opt v)
+
     let rec split ~at node =
       match node with
       | Leaf ((Uninit | Zeros | Any | Unowned), _) ->
           return TB.Split_tree.(Leaf node, Leaf node)
+      | Leaf (Scalar value, tb) when is_zeros_poly value ->
+          split ~at (Leaf (Zeros, tb))
       | Leaf (Scalar value, tb) ->
           let+ vl, vr = split_scalar value at in
           let ll = Leaf (Scalar vl, tb) in
@@ -510,10 +516,18 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
                 else error `UninitializedMemoryAccess)
         | Unowned -> miss (mk_fix_any offset size ()))
 
-  let decode_mem_val ~ty = function
-    | Scalar value ->
-        let+ res = Value_codec.transmute_one ~to_ty:ty value in
-        Ok res
+  let rec decode_mem_val ~ty = function
+    | Scalar value when is_zeros_poly value -> decode_mem_val ~ty Zeros
+    | Scalar value -> (
+        let is_tvar = match ty with Types.TVar _ -> true | _ -> false in
+        match%ty value with
+        (* The bytes of a type variable are uninitialised for some of its
+           instantiations, e.g. at padding *)
+        | TExtension TPolyType when not is_tvar ->
+            error `UninitializedMemoryAccess
+        | _ ->
+            let+ res = Value_codec.transmute_one ~to_ty:ty value in
+            Ok res)
     | Aggregate _ ->
         L.failwith "decode_mem_val: aggregate values handled in decode_tree"
     | Zeros -> (
@@ -596,8 +610,8 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
     in
     match List.rev leaves with
     | [ scalar ] ->
-        let+ res = Value_codec.transmute_one ~to_ty:ty scalar in
-        Ok res
+        let offset, len = t.range in
+        lift_miss ~offset ~len @@ decode_mem_val ~ty (Scalar scalar)
     | hd :: tl ->
         let* hd = scalar_to_bv hd in
         let* tl = DecayMap.SM.map_list tl ~f:scalar_to_bv in

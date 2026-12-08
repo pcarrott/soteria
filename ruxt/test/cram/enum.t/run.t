@@ -7,7 +7,7 @@ The field of a variant that a value does not hold is left unevaluated
       extern crate alloc;
       #[allow(dead_code)]
       #[repr(packed)]
-      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>, #[allow(dead_code)] [u8; 314]);
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>, #[allow(dead_code)] [core::mem::MaybeUninit<u8>; 314]);
       let mut v3 = crate::SmallVec::<T0>::new();
       crate::SmallVec::<T0>::reserve(&mut v3, 7usize);
       core::mem::drop(v3);

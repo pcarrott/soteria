@@ -622,12 +622,15 @@ let pp_program ft ({ witness; sizes; boxed; fun_names } : program) =
         let n = size id in
         match padding id with
         | Some p when Z.gt p Z.zero ->
-            Fmt.pf ft "%a(Some(alloc::boxed::Box::new(0)), [0; %a])" pp_ty_var
-              id Z.pp_print p
+            Fmt.pf ft
+              "%a(Some(alloc::boxed::Box::new(0)), \
+               [core::mem::MaybeUninit::uninit(); %a])"
+              pp_ty_var id Z.pp_print p
         | Some _ -> Fmt.pf ft "%a(Some(alloc::boxed::Box::new(0)))" pp_ty_var id
         | None ->
             if Z.gt n Z.zero then
-              Fmt.pf ft "%a([0; %a])" pp_ty_var id Z.pp_print n
+              Fmt.pf ft "%a([core::mem::MaybeUninit::uninit(); %a])" pp_ty_var
+                id Z.pp_print n
             else pp_ty_var ft id)
     | TScalar TBool -> Fmt.bool ft (not (Z.equal (bits ()) Z.zero))
     | TScalar TChar -> Fmt.pf ft "'\\u{%s}'" (Z.format "%x" (bits ()))
@@ -655,12 +658,14 @@ let pp_program ft ({ witness; sizes; boxed; fun_names } : program) =
       Fmt.pf ft "@,#[allow(dead_code)]";
     (* It is packed, as the analysis assumes that type variables are aligned to
        one byte; its box is optional, so that zeros are valid, as for
-       [mem::zeroed] *)
+       [mem::zeroed]; its other bytes are uninitialised, as the analysis assumes
+       they may be *)
     match padding id with
     | Some p ->
         let pp_padding ft p =
           if Z.gt p Z.zero then
-            Fmt.pf ft ", #[allow(dead_code)] [u8; %a]" Z.pp_print p
+            Fmt.pf ft ", #[allow(dead_code)] [core::mem::MaybeUninit<u8>; %a]"
+              Z.pp_print p
         in
         Fmt.pf ft
           "@,\
@@ -669,8 +674,9 @@ let pp_program ft ({ witness; sizes; boxed; fun_names } : program) =
           pp_ty_var id pp_padding p
     | None ->
         if Z.gt n Z.zero then
-          Fmt.pf ft "@,struct %a(#[allow(dead_code)] [u8; %a]);" pp_ty_var id
-            Z.pp_print n
+          Fmt.pf ft
+            "@,struct %a(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; %a]);"
+            pp_ty_var id Z.pp_print n
         else Fmt.pf ft "@,struct %a;" pp_ty_var id
   in
   (* A test in a [no_std] crate can still name [alloc] *)

@@ -20,7 +20,7 @@ the sizes that the path needs
   #[test]
   fn witness() {
       #[allow(dead_code)]
-      struct T0(#[allow(dead_code)] [u8; 4]);
+      struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 4]);
       let v2 = crate::new::<T0>();
       crate::write::<T0>(&v2);
   }
@@ -33,8 +33,8 @@ the sizes that the path needs
   fn witness() {
       extern crate alloc;
       #[repr(packed)]
-      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>, #[allow(dead_code)] [u8; 4]);
-      crate::leak::<T0>(T0(Some(alloc::boxed::Box::new(0)), [0; 4]));
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>, #[allow(dead_code)] [core::mem::MaybeUninit<u8>; 4]);
+      crate::leak::<T0>(T0(Some(alloc::boxed::Box::new(0)), [core::mem::MaybeUninit::uninit(); 4]));
   }
   [1]
 
@@ -45,8 +45,8 @@ the sizes that the path needs
   fn witness() {
       extern crate alloc;
       #[repr(packed)]
-      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>, #[allow(dead_code)] [u8; 4]);
-      crate::double_drop::<T0>(T0(Some(alloc::boxed::Box::new(0)), [0; 4]));
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>, #[allow(dead_code)] [core::mem::MaybeUninit<u8>; 4]);
+      crate::double_drop::<T0>(T0(Some(alloc::boxed::Box::new(0)), [core::mem::MaybeUninit::uninit(); 4]));
   }
   [1]
 
