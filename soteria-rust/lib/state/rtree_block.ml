@@ -291,7 +291,8 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
       in
       TB.build_tree_leaf ~range:t.range ~node ()
 
-    let consume (s : syn) (t : tree) : (tree, syn list) DecayMap.SM.Consumer.t =
+    let consume_leaf (s : syn) (t : tree) :
+        (tree, syn list) DecayMap.SM.Consumer.t =
       let open DecayMap.SM.Consumer in
       let open Syntax in
       let* v, tb =
@@ -343,6 +344,23 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
         | SScalar _ | SAggregate _ | SZeros | SUninit | SAny -> ok tb
       in
       mk_leaf t v tb
+
+    let rec consume (s : syn) (t : tree) :
+        (tree, syn list) DecayMap.SM.Consumer.t =
+      let open DecayMap.SM.Consumer.Syntax in
+      match (s, t.node, t.children) with
+      (* These describe each byte alike, so they are consumed from each part *)
+      | (SAny | SUninit | SZeros), Owned Lazy, Some (l, r) ->
+          let* l = consume s l in
+          let+ r = consume s r in
+          let node : 'a TB.node =
+            match (l.node, r.node) with
+            | NotOwned Totally, NotOwned Totally -> NotOwned Totally
+            | NotOwned _, _ | _, NotOwned _ -> NotOwned Partially
+            | Owned left, Owned right -> Owned (merge ~left ~right)
+          in
+          TB.make_tree_raw ~node ~range:t.range ~children:(l, r) ()
+      | _ -> consume_leaf s t
 
     let rec produce (s : syn) (t : tree) : tree DecayMap.SM.Producer.t =
       let open DecayMap.SM.Producer in
@@ -908,4 +926,26 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
 
   let tb_access ofs (size : Typed.([< T.nonzero ] t)) tag tb =
     with_tb_access ofs size (Borrows.State.access tag Read tb)
+
+  (** A whole value is consumed by reading it at its type, as the block may hold
+      it in parts, e.g. after a borrow of one of its fields; the ownership of
+      its range is then consumed, whatever it holds. *)
+  let consume (syn : syn) (t : t option) =
+    match syn with
+    | MemVal { offset; len; v = SAggregate (e, ty) } -> (
+        let open DecayMap.SM.Consumer in
+        let open Syntax in
+        let* ofs = apply_subst MemVal.S_int.subst offset in
+        let* res =
+          lift
+          @@ SM.Result.run_with_state ~state:t
+          @@ apply_parser ~ignore_borrow:true None None
+          @@ Decoder.decode ~offset:ofs ty
+        in
+        match res with
+        | Ok (v, _) ->
+            let* () = learn_eq e v in
+            consume (MemVal { offset; len; v = SAny }) t
+        | Error _ | Missing _ -> consume syn t)
+    | _ -> consume syn t
 end
