@@ -5,18 +5,17 @@ type is UB, unless that type allows uninitialised bytes
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
-      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
       struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 1]);
       impl T0 {
           fn new() -> Self {
-              T0_LIVE.fetch_add(1, SeqCst);
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
               T0([core::mem::MaybeUninit::uninit(); 1])
           }
       }
       impl Drop for T0 {
           fn drop(&mut self) {
-              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
                   unsafe { core::hint::unreachable_unchecked() }
               }
           }
@@ -29,18 +28,17 @@ type is UB, unless that type allows uninitialised bytes
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
-      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
       struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 1]);
       impl T0 {
           fn new() -> Self {
-              T0_LIVE.fetch_add(1, SeqCst);
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
               T0([core::mem::MaybeUninit::uninit(); 1])
           }
       }
       impl Drop for T0 {
           fn drop(&mut self) {
-              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
                   unsafe { core::hint::unreachable_unchecked() }
               }
           }
@@ -53,18 +51,17 @@ type is UB, unless that type allows uninitialised bytes
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
-      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
       struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 2]);
       impl T0 {
           fn new() -> Self {
-              T0_LIVE.fetch_add(1, SeqCst);
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
               T0([core::mem::MaybeUninit::uninit(); 2])
           }
       }
       impl Drop for T0 {
           fn drop(&mut self) {
-              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
                   unsafe { core::hint::unreachable_unchecked() }
               }
           }
@@ -77,18 +74,17 @@ type is UB, unless that type allows uninitialised bytes
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
-      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
       struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 2]);
       impl T0 {
           fn new() -> Self {
-              T0_LIVE.fetch_add(1, SeqCst);
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
               T0([core::mem::MaybeUninit::uninit(); 2])
           }
       }
       impl Drop for T0 {
           fn drop(&mut self) {
-              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
                   unsafe { core::hint::unreachable_unchecked() }
               }
           }
@@ -112,13 +108,12 @@ The bytes of a zeroed type variable are zeros
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
-      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
       #[allow(dead_code)]
       struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 2]);
       impl Drop for T0 {
           fn drop(&mut self) {
-              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
                   unsafe { core::hint::unreachable_unchecked() }
               }
           }
@@ -131,13 +126,12 @@ The bytes of a zeroed type variable are zeros
   Found type unsoundness, witnessed by:
   #[test]
   fn witness() {
-      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
       #[allow(dead_code)]
       struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 1]);
       impl Drop for T0 {
           fn drop(&mut self) {
-              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
                   unsafe { core::hint::unreachable_unchecked() }
               }
           }

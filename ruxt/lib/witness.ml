@@ -665,8 +665,11 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names } : program) =
     (* Its values are counted: dropping one that [new] did not make, such as a
        value dropped twice or one made of zeros, is undefined behaviour, as the
        analysis reports for the values of type variables *)
-    Fmt.pf ft "@,static %a_LIVE: AtomicUsize = AtomicUsize::new(0);" pp_ty_var
-      id;
+    Fmt.pf ft
+      "@,\
+       static %a_LIVE: core::sync::atomic::AtomicUsize = \
+       core::sync::atomic::AtomicUsize::new(0);"
+      pp_ty_var id;
     if not is_constructed then Fmt.pf ft "@,#[allow(dead_code)]";
     (* It is packed, as the analysis assumes that type variables are aligned to
        one byte; its box is optional, so that zeros are valid, as for
@@ -695,7 +698,7 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names } : program) =
         "@,\
          @[<v 4>impl %a {@,\
          @[<v 4>fn new() -> Self {@,\
-         %a_LIVE.fetch_add(1, SeqCst);@,\
+         %a_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);@,\
          %a@]@,\
          }@]@,\
          }"
@@ -704,22 +707,22 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names } : program) =
       "@,\
        @[<v 4>impl Drop for %a {@,\
        @[<v 4>fn drop(&mut self) {@,\
-       @[<v 4>if %a_LIVE.fetch_sub(1, SeqCst) == 0 {@,\
+       @[<v 4>if %a_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == \
+       0 {@,\
        unsafe { core::hint::unreachable_unchecked() }@]@,\
        }@]@,\
        }@]@,\
        }"
       pp_ty_var id pp_ty_var id
   in
-  let pp_atomics ft sizes =
-    if not (List.is_empty sizes) then
-      Fmt.pf ft "@,use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};"
-  in
   (* Bound first, it is dropped last, once the witness has dropped all it holds:
      the values made by then that are still live are leaked *)
   let pp_live_check ft ids =
     let pp_assert ft id =
-      Fmt.pf ft "@,assert_eq!(%a_LIVE.load(SeqCst), 0, \"a %a is leaked\");"
+      Fmt.pf ft
+        "@,\
+         assert_eq!(%a_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, \"a \
+         %a is leaked\");"
         pp_ty_var id pp_ty_var id
     in
     if leak && not (List.is_empty ids) then
@@ -744,8 +747,8 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names } : program) =
     List.sort_uniq Types.TypeVarId.compare_id constructed
     |> List.filter (fun id -> Z.gt (size id) Z.zero)
   in
-  Fmt.pf buf_ft "@[<v>#[test]@,@[<v 4>fn witness() {%a%a%a%a%a@]@,}@]@?"
-    pp_alloc boxed pp_atomics sizes
+  Fmt.pf buf_ft "@[<v>#[test]@,@[<v 4>fn witness() {%a%a%a%a@]@,}@]@?" pp_alloc
+    boxed
     (Fmt.list ~sep:Fmt.nop pp_struct)
     sizes pp_live_check sized
     (pp_stmts ~pp_fun ~var ~pp_value ~muts:(mut_vars ~var witness)

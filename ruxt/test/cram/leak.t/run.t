@@ -120,19 +120,18 @@ Values of a type variable held by a forgotten value are forgotten with it
   #[test]
   fn witness() {
       extern crate alloc;
-      use core::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-      static T0_LIVE: AtomicUsize = AtomicUsize::new(0);
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
       #[repr(packed)]
       struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
       impl T0 {
           fn new() -> Self {
-              T0_LIVE.fetch_add(1, SeqCst);
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
               T0(Some(alloc::boxed::Box::new(0)))
           }
       }
       impl Drop for T0 {
           fn drop(&mut self) {
-              if T0_LIVE.fetch_sub(1, SeqCst) == 0 {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
                   unsafe { core::hint::unreachable_unchecked() }
               }
           }
@@ -140,7 +139,7 @@ Values of a type variable held by a forgotten value are forgotten with it
       struct Live;
       impl Drop for Live {
           fn drop(&mut self) {
-              assert_eq!(T0_LIVE.load(SeqCst), 0, "a T0 is leaked");
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
           }
       }
       let _live = Live;
