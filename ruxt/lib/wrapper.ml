@@ -298,15 +298,18 @@ let exec ~fuel ({ fn; name = _ } : t) summs =
   |> Rustsymex.run ~stats:Caller ~mode:UX ~fuel
   |> Monad.ResultM.fold_list ~init:[] ~f:(fun summs -> function
     (* Successful termination: a new summary can been inferred *)
-    | ((Compo_res.Ok ((ty, ret), sized), (state, forgotten)), witness), pcs ->
-        let open Result.Syntax in
-        let+ summ =
-          Summary.make ~ty ~sized ret witness state ~forgotten pcs
-          |> Result.map_error (fun `MemoryLeak ->
-              `MemoryLeak
-                (Witness.program ~sized ~pcs ~layouts:(layouts state) witness))
-        in
-        (ty, summ) :: summs
+    | ((Compo_res.Ok ((ty, ret), sized), (state, forgotten)), witness), pcs -> (
+        match Summary.make ~ty ~sized ret witness state ~forgotten pcs with
+        | Ok summ -> Ok ((ty, summ) :: summs)
+        | Error `Static ->
+            Soteria.Stats.As_ctx.push_str Soteria.Symex.StatKeys.give_up_reasons
+              "Static in a summary";
+            Ok summs
+        | Error `MemoryLeak ->
+            Result.error
+              (`MemoryLeak
+                 (Witness.program ~sized ~pcs ~layouts:(layouts state) witness))
+        )
     (* Panics are safe, but they do not produce a summary either *)
     | ((Compo_res.Error (e, _), _), _), _
       when [%matches?

@@ -68,6 +68,11 @@ during a pass are only used from the next pass on.
    Everything else is dropped, running `Drop` impls.
 4. Any path that does not terminate successfully is a type unsoundness.
 
+A static has a single address, but each call allocates its own copy of the
+statics it uses: a path whose summary holds part of a static is given up, so
+that a later call cannot see the copy as another place. A write to a static is
+not seen by later calls.
+
 **Drops** (`drop.ml`). RUXt runs a drop from the structure of the type, in place
 like `std::ptr::drop_in_place`: its `Drop` impl if any, then its fields, where a
 `Box` drops its contents before freeing its block, and a raw pointer owns

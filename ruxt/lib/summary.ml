@@ -35,6 +35,10 @@ module State = struct
 
   let opaque_syn id v = Ser_opaques (id, ([ v ], []))
 
+  let is_static : syn -> bool = function
+    | Ser_heap (_, { info = Some { kind = Static _; _ }; _ }) -> true
+    | _ -> false
+
   let owns_free_tvar ~sized (ty : Types.ty) (spatial : syn list) =
     List.exists
       (function
@@ -74,7 +78,7 @@ let nondet (ty : Types.ty) : t list =
 
 let make (ret : Value.t) (witness : Witness.t) (st : State.SM.st)
     (pcs : Typed.Expr.t list) ~(forgotten : Value.t list) ~(ty : Types.ty)
-    ~(sized : Types.type_var_id list) : (t, [> `MemoryLeak ]) result =
+    ~(sized : Types.type_var_id list) : (t, [> `MemoryLeak | `Static ]) result =
   let open Result.Syntax in
   let ret = Value.to_syn ret in
   let spatial = State.to_syn @@ State.of_opt st in
@@ -83,6 +87,12 @@ let make (ret : Value.t) (witness : Witness.t) (st : State.SM.st)
   let check_leaks = not (Config.get ()).ignore_leaks in
   let* spatial, pure =
     Prune.prune ~check_leaks ~sized ~ret ~forgotten ~witness ~pcs spatial
+  in
+  (* A static has a single address, but each execution allocates its own copy: a
+     summary that holds one would let it differ from the static *)
+  let* () =
+    if List.exists State.is_static spatial then Result.error `Static
+    else Result.ok ()
   in
   let+ () =
     (* Owned values of a type variable that [ty] does not mention, that may not
