@@ -19,6 +19,14 @@ module Make (State : State) = struct
     ( Iter.filter is_loc ins,
       Iter.append (Iter.filter (Fun.negate is_loc) ins) (iter_vars_l outs) )
 
+  (* The variables a block points to: the size of a decayed allocation does not
+     point anywhere *)
+  let pointed_vars syn =
+    match syn with
+    | State.Ser_pointers (Sptr.DecayMap.Ser_decays (_, { address; _ })) ->
+        Typed.Svalue.iter_vars address
+    | _ -> snd (iter_vars syn)
+
   (* Whether a location variable of a block satisfies [p] *)
   let reaches p syn =
     let locs, _ = iter_vars syn in
@@ -50,7 +58,8 @@ module Make (State : State) = struct
      variables in $l to all variables in i. *)
   let add_block_edges graph spatial =
     ListLabels.iter spatial ~f:(fun syn ->
-        let locs, outs = iter_vars syn in
+        let locs, _ = iter_vars syn in
+        let outs = pointed_vars syn in
         let add_edge =
           match syn with
           | State.Ser_heap _ | State.Ser_opaques _ -> Var_graph.add_edge graph

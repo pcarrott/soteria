@@ -10,7 +10,7 @@ open Typed.Syntax
 open Typed.Infix
 open T
 
-type 'addr addr_raw = { address : 'addr; exposed : bool }
+type 'addr addr_raw = { address : 'addr; size : 'addr; exposed : bool }
 
 (** A map to store information on "decayed" pointers, namely mapping from
     locations to integers (their decayed) value.
@@ -86,7 +86,11 @@ module DecayMap : DecayMapS = struct
   end
 
   module Entry = struct
-    type 'addr raw = 'addr addr_raw = { address : 'addr; exposed : bool }
+    type 'addr raw = 'addr addr_raw = {
+      address : 'addr;
+      size : 'addr;
+      exposed : bool;
+    }
     [@@deriving show { with_path = false }]
 
     type t = sint Typed.t raw [@@deriving show { with_path = false }]
@@ -94,20 +98,26 @@ module DecayMap : DecayMapS = struct
 
     let fresh () = L.failwith "No fresh for DecayMap.SM.Entry"
 
-    let to_syn ({ address; exposed } : t) =
-      { address = Expr.of_value address; exposed }
+    let to_syn ({ address; size; exposed } : t) =
+      { address = Expr.of_value address; size = Expr.of_value size; exposed }
 
     let sem_eq (s1 : t) (s2 : t) =
-      Typed.of_bool (s1.exposed = s2.exposed) &&@ (s1.address ==@ s2.address)
+      Typed.of_bool (s1.exposed = s2.exposed)
+      &&@ (s1.address ==@ s2.address)
+      &&@ (s1.size ==@ s2.size)
 
     let learn_eq (s : syn) (st : t) =
       if s.exposed <> st.exposed then Consumer.lfail Typed.v_false
-      else Consumer.learn_eq s.address st.address
+      else
+        let open Consumer.Syntax in
+        let* () = Consumer.learn_eq s.address st.address in
+        Consumer.learn_eq s.size st.size
 
-    let exprs_syn ({ address; exposed = _ } : syn) : Expr.t list = [ address ]
+    let exprs_syn ({ address; size; exposed = _ } : syn) : Expr.t list =
+      [ address; size ]
 
-    let subst s ({ address; exposed } : syn) : t =
-      { address = Expr.subst s address; exposed }
+    let subst s ({ address; size; exposed } : syn) : t =
+      { address = Expr.subst s address; size = Expr.subst s size; exposed }
   end
 
   module EntryExcl = Soteria.Sym_states.Agree.Make (Rustsymex) (Entry)
@@ -142,22 +152,32 @@ module DecayMap : DecayMapS = struct
          let open Syntax in
          let* entry = get_state () in
          match entry with
-         | Some { address; exposed } when Stdlib.not exposed && expose ->
-             let* () = set_state (Some { address; exposed = true }) in
+         | Some { address; size; exposed } when Stdlib.not exposed && expose ->
+             let* () = set_state (Some { address; size; exposed = true }) in
              Result.ok address
-         | Some { address; exposed = _ } -> Result.ok address
+         | Some { address; _ } -> Result.ok address
          | None ->
              Soteria.Stats.As_ctx.incr Rustsymex.StatKeys.decayed_pointers;
+             let size = (size :> sint Typed.t) in
              let* address = nondet_aligned_address align in
              let isize_max = Layout.max_value_z (Signed Isize) in
-             (* Distinct allocations live at distinct addresses. We
-                under-approximate this by only requiring the base addresses to
-                differ. *)
+             (* Distinct allocations live at distinct addresses, and do not
+                overlap *)
+             let entries = Decays.syntactic_bindings (Decays.of_opt state) in
              let disctinct =
-               Decays.syntactic_bindings (Decays.of_opt state)
+               entries
                |> Seq.map (fun (_, Entry.{ address; _ }) -> address)
                |> Seq.cons address
                |> Typed.distinct_seq
+             in
+             let disjoint =
+               entries
+               |> Seq.map (fun (_, (other : Entry.t)) ->
+                   address +!!@ size
+                   <=@ other.address
+                   ||@ (other.address +!!@ other.size <=@ address))
+               |> List.of_seq
+               |> Typed.conj
              in
              let* () =
                assume
@@ -166,9 +186,10 @@ module DecayMap : DecayMapS = struct
                    align <=@ address;
                    address <@ Typed.BitVec.usize isize_max -!@ size;
                    disctinct;
+                   disjoint;
                  ]
              in
-             let* () = set_state (Some { address; exposed = expose }) in
+             let* () = set_state (Some { address; size; exposed = expose }) in
              Result.ok address)
       |> map Compo_res.get_ok
 
@@ -191,7 +212,7 @@ module DecayMap : DecayMapS = struct
     Typed.iter_vars loc_int
     |> Iter.filter_map (fun (var, _) ->
         Seq.find
-          (fun (_, ({ address; exposed } : Entry.t)) ->
+          (fun (_, ({ address; exposed; _ } : Entry.t)) ->
             exposed && is_built_from var address)
           bindings)
     |> Iter.map (fun (loc, ({ address; _ } : Entry.t)) -> (loc, address))

@@ -169,6 +169,22 @@ Distinct allocations get distinct base addresses, so they can never alias
   note: distinct_allocs::distinct_allocs_dont_alias: done in <time>, ran 1 branch
   PC 1: empty
   
+Distinct allocations do not overlap, so an address within one is never the
+start of another
+  $ soteria-rust exec disjoint_allocs.rs
+  Compiling... done in <time>
+  => Running disjoint_allocs::disjoint_allocs...
+  note: disjoint_allocs::disjoint_allocs: done in <time>, ran 2 branches
+  PC 1: (((0x0000000000000010 +ck V|2|) <=u V|3|) || ((0x0000000000000001 +ck V|3|) <=u V|2|)) /\
+        distinct(V|2-3|) /\ (V|3| != (V|1| + V|2|)) /\
+        (V|1| <=u 0x000000000000000f) /\ (0x0000000000000001 <=u V|2|) /\
+        (V|2| <=u 0x7fffffffffffffee) /\ (0x0000000000000001 <=u V|3|) /\
+        (V|3| <=u 0x7ffffffffffffffd)
+  PC 2: (((0x0000000000000010 +ck V|2|) <=u V|3|) || ((0x0000000000000001 +ck V|3|) <=u V|2|)) /\
+        distinct(V|2-3|) /\ (0x0000000000000010 <=u V|1|) /\
+        (0x0000000000000001 <=u V|2|) /\ (V|2| <=u 0x7fffffffffffffee) /\
+        (0x0000000000000001 <=u V|3|) /\ (V|3| <=u 0x7ffffffffffffffd)
+  
 Check corner cases with permissive provenance, around transmutes
   $ soteria-rust exec provenance_transmute.rs --provenance permissive
   Compiling... done in <time>
@@ -330,8 +346,10 @@ Test null and dangling pointers
   => Running dangling_ptrs::get_discriminant_zst...
   note: dangling_ptrs::get_discriminant_zst: done in <time>, ran 1 branch
   PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
-       (V|2| ++ 0b00)) /\ ((V|2| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (((0x0000000000000004 +ck (V|1| ++ 0b00)) <=u (V|2| ++ 0b00)) || ((0x0000000000000004 +ck (V|2| ++ 0b00)) <=u (V|1| ++ 0b00))) /\
+        distinct((V|1| ++ 0b00), (V|2| ++ 0b00)) /\
+        ((V|2| ++ 0b00) <u 0x7ffffffffffffffb) /\
         (0x0000000000000004 <=u (V|2| ++ 0b00)) /\
         (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
         (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|2|)
@@ -380,10 +398,14 @@ Test thread local statics; the two warnings due to opaque functions are to be ex
   => Running thread_local::static_ref_cell...
   note: thread_local::static_ref_cell: done in <time>, ran 1 branch
   PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
-       (V|2| ++ 0x0)) /\ ((V|2| ++ 0x0) <u 0x7fffffffffffffbf) /\
-        (0x0000000000000010 <=u (V|2| ++ 0x0)) /\ distinct((V|1| ++ 0b00),
-       (V|2| ++ 0x0), (V|3| ++ 0b000)) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b00)) <=u (V|2| ++ 0x0)) || ((0x0000000000000040 +ck (V|2| ++ 0x0)) <=u (V|1| ++ 0b00))) /\
+        distinct((V|1| ++ 0b00), (V|2| ++ 0x0)) /\
+        ((V|2| ++ 0x0) <u 0x7fffffffffffffbf) /\
+        (0x0000000000000010 <=u (V|2| ++ 0x0)) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b00)) <=u (V|3| ++ 0b000)) || ((0x0000000000000028 +ck (V|3| ++ 0b000)) <=u (V|1| ++ 0b00))) /\
+        (((0x0000000000000040 +ck (V|2| ++ 0x0)) <=u (V|3| ++ 0b000)) || ((0x0000000000000028 +ck (V|3| ++ 0b000)) <=u (V|2| ++ 0x0))) /\
+        distinct((V|1| ++ 0b00), (V|2| ++ 0x0), (V|3| ++ 0b000)) /\
         ((V|3| ++ 0b000) <u 0x7fffffffffffffd7) /\
         (0x0000000000000008 <=u (V|3| ++ 0b000)) /\
         (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
@@ -393,8 +415,10 @@ Test thread local statics; the two warnings due to opaque functions are to be ex
   => Running thread_local::pub_static_from_const_expr...
   note: thread_local::pub_static_from_const_expr: done in <time>, ran 1 branch
   PC 1: ((V|1| ++ 0x0) <u 0x7fffffffffffffbf) /\
-        (0x0000000000000010 <=u (V|1| ++ 0x0)) /\ distinct((V|1| ++ 0x0),
-       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7fffffffffffffd7) /\
+        (0x0000000000000010 <=u (V|1| ++ 0x0)) /\
+        (((0x0000000000000040 +ck (V|1| ++ 0x0)) <=u (V|2| ++ 0b000)) || ((0x0000000000000028 +ck (V|2| ++ 0b000)) <=u (V|1| ++ 0x0))) /\
+        distinct((V|1| ++ 0x0), (V|2| ++ 0b000)) /\
+        ((V|2| ++ 0b000) <u 0x7fffffffffffffd7) /\
         (0x0000000000000008 <=u (V|2| ++ 0b000)) /\
         (0x000000000000001 <=u V|1|) /\
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|2|)
@@ -413,10 +437,14 @@ This test must be run separtely on linux and macos as it yields different error 
   warning: An atomic intrinsic was encountered; it will be executed as sequential code
   note: thread_local::static_ref_cell: done in <time>, ran 1 branch
   PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
-       (V|2| ++ 0x0)) /\ ((V|2| ++ 0x0) <u 0x7fffffffffffffbf) /\
-        (0x0000000000000010 <=u (V|2| ++ 0x0)) /\ distinct((V|1| ++ 0b00),
-       (V|2| ++ 0x0), (V|3| ++ 0b000)) /\
+        (0x0000000000000004 <=u (V|1| ++ 0b00)) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b00)) <=u (V|2| ++ 0x0)) || ((0x0000000000000040 +ck (V|2| ++ 0x0)) <=u (V|1| ++ 0b00))) /\
+        distinct((V|1| ++ 0b00), (V|2| ++ 0x0)) /\
+        ((V|2| ++ 0x0) <u 0x7fffffffffffffbf) /\
+        (0x0000000000000010 <=u (V|2| ++ 0x0)) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b00)) <=u (V|3| ++ 0b000)) || ((0x0000000000000028 +ck (V|3| ++ 0b000)) <=u (V|1| ++ 0b00))) /\
+        (((0x0000000000000040 +ck (V|2| ++ 0x0)) <=u (V|3| ++ 0b000)) || ((0x0000000000000028 +ck (V|3| ++ 0b000)) <=u (V|2| ++ 0x0))) /\
+        distinct((V|1| ++ 0b00), (V|2| ++ 0x0), (V|3| ++ 0b000)) /\
         ((V|3| ++ 0b000) <u 0x7fffffffffffffd7) /\
         (0x0000000000000008 <=u (V|3| ++ 0b000)) /\
         (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
@@ -426,8 +454,10 @@ This test must be run separtely on linux and macos as it yields different error 
   => Running thread_local::pub_static_from_const_expr...
   note: thread_local::pub_static_from_const_expr: done in <time>, ran 1 branch
   PC 1: ((V|1| ++ 0x0) <u 0x7fffffffffffffbf) /\
-        (0x0000000000000010 <=u (V|1| ++ 0x0)) /\ distinct((V|1| ++ 0x0),
-       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7fffffffffffffd7) /\
+        (0x0000000000000010 <=u (V|1| ++ 0x0)) /\
+        (((0x0000000000000040 +ck (V|1| ++ 0x0)) <=u (V|2| ++ 0b000)) || ((0x0000000000000028 +ck (V|2| ++ 0b000)) <=u (V|1| ++ 0x0))) /\
+        distinct((V|1| ++ 0x0), (V|2| ++ 0b000)) /\
+        ((V|2| ++ 0b000) <u 0x7fffffffffffffd7) /\
         (0x0000000000000008 <=u (V|2| ++ 0b000)) /\
         (0x000000000000001 <=u V|1|) /\
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|2|)
@@ -979,8 +1009,10 @@ Test calls through vtables, which Charon reads with VTableLookup
   => Running nonnull::match_niched_enums...
   note: nonnull::match_niched_enums: done in <time>, ran 1 branch
   PC 1: ((V|1| ++ 0b000) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b000)) <=u (V|2| ++ 0b000)) || ((0x0000000000000008 +ck (V|2| ++ 0b000)) <=u (V|1| ++ 0b000))) /\
+        distinct((V|1| ++ 0b000), (V|2| ++ 0b000)) /\
+        ((V|2| ++ 0b000) <u 0x7ffffffffffffff7) /\
         (0x0000000000000008 <=u (V|2| ++ 0b000)) /\
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|2|)
@@ -1012,14 +1044,20 @@ Test calls through vtables, which Charon reads with VTableLookup
   note: btreeset_small::test_treeset_is_ordered: done in <time>, ran 3 branches
   PC 1: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
         (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ (V|3| <u V|2|) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b00)) <=u (V|4| ++ 0b000)) || ((0x0000000000000038 +ck (V|4| ++ 0b000)) <=u (V|1| ++ 0b00))) /\
         distinct((V|1| ++ 0b00), (V|4| ++ 0b000)) /\
         ((V|4| ++ 0b000) <u 0x7fffffffffffffc7) /\
-        (0x0000000000000008 <=u (V|4| ++ 0b000)) /\ distinct((V|1| ++ 0b00),
-       (V|4| ++ 0b000), (V|5| ++ 0b00)) /\
+        (0x0000000000000008 <=u (V|4| ++ 0b000)) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b00)) <=u (V|5| ++ 0b00)) || ((0x0000000000000008 +ck (V|5| ++ 0b00)) <=u (V|1| ++ 0b00))) /\
+        (((0x0000000000000038 +ck (V|4| ++ 0b000)) <=u (V|5| ++ 0b00)) || ((0x0000000000000008 +ck (V|5| ++ 0b00)) <=u (V|4| ++ 0b000))) /\
+        distinct((V|1| ++ 0b00), (V|4| ++ 0b000), (V|5| ++ 0b00)) /\
         ((V|5| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|5| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
-       (V|4| ++ 0b000), (V|5| ++ 0b00), (V|6| ++ 0b00)) /\
-        ((V|6| ++ 0b00) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000004 <=u (V|5| ++ 0b00)) /\
+        (((0x0000000000000008 +ck (V|5| ++ 0b00)) <=u (V|6| ++ 0b00)) || ((0x0000000000000008 +ck (V|6| ++ 0b00)) <=u (V|5| ++ 0b00))) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b00)) <=u (V|6| ++ 0b00)) || ((0x0000000000000008 +ck (V|6| ++ 0b00)) <=u (V|1| ++ 0b00))) /\
+        (((0x0000000000000038 +ck (V|4| ++ 0b000)) <=u (V|6| ++ 0b00)) || ((0x0000000000000008 +ck (V|6| ++ 0b00)) <=u (V|4| ++ 0b000))) /\
+        distinct((V|1| ++ 0b00), (V|4| ++ 0b000), (V|5| ++ 0b00),
+       (V|6| ++ 0b00)) /\ ((V|6| ++ 0b00) <u 0x7ffffffffffffff7) /\
         (0x0000000000000004 <=u (V|6| ++ 0b00)) /\
         (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|) /\
@@ -1027,14 +1065,20 @@ Test calls through vtables, which Charon reads with VTableLookup
         (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|6|)
   PC 2: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
         (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ (V|2| <=u V|3|) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b00)) <=u (V|4| ++ 0b000)) || ((0x0000000000000038 +ck (V|4| ++ 0b000)) <=u (V|1| ++ 0b00))) /\
         distinct((V|1| ++ 0b00), (V|4| ++ 0b000)) /\
         ((V|4| ++ 0b000) <u 0x7fffffffffffffc7) /\
         (0x0000000000000008 <=u (V|4| ++ 0b000)) /\ (V|2| != V|3|) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b00)) <=u (V|5| ++ 0b00)) || ((0x0000000000000008 +ck (V|5| ++ 0b00)) <=u (V|1| ++ 0b00))) /\
+        (((0x0000000000000038 +ck (V|4| ++ 0b000)) <=u (V|5| ++ 0b00)) || ((0x0000000000000008 +ck (V|5| ++ 0b00)) <=u (V|4| ++ 0b000))) /\
         distinct((V|1| ++ 0b00), (V|4| ++ 0b000), (V|5| ++ 0b00)) /\
         ((V|5| ++ 0b00) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000004 <=u (V|5| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
-       (V|4| ++ 0b000), (V|5| ++ 0b00), (V|6| ++ 0b00)) /\
-        ((V|6| ++ 0b00) <u 0x7ffffffffffffff7) /\
+        (0x0000000000000004 <=u (V|5| ++ 0b00)) /\
+        (((0x0000000000000008 +ck (V|5| ++ 0b00)) <=u (V|6| ++ 0b00)) || ((0x0000000000000008 +ck (V|6| ++ 0b00)) <=u (V|5| ++ 0b00))) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b00)) <=u (V|6| ++ 0b00)) || ((0x0000000000000008 +ck (V|6| ++ 0b00)) <=u (V|1| ++ 0b00))) /\
+        (((0x0000000000000038 +ck (V|4| ++ 0b000)) <=u (V|6| ++ 0b00)) || ((0x0000000000000008 +ck (V|6| ++ 0b00)) <=u (V|4| ++ 0b000))) /\
+        distinct((V|1| ++ 0b00), (V|4| ++ 0b000), (V|5| ++ 0b00),
+       (V|6| ++ 0b00)) /\ ((V|6| ++ 0b00) <u 0x7ffffffffffffff7) /\
         (0x0000000000000004 <=u (V|6| ++ 0b00)) /\
         (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|) /\
@@ -1042,14 +1086,20 @@ Test calls through vtables, which Charon reads with VTableLookup
         (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|6|)
   PC 3: ((V|1| ++ 0b00) <u 0x7ffffffffffffff7) /\
         (0x0000000000000004 <=u (V|1| ++ 0b00)) /\ (V|2| <=u V|3|) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b00)) <=u (V|4| ++ 0b000)) || ((0x0000000000000038 +ck (V|4| ++ 0b000)) <=u (V|1| ++ 0b00))) /\
         distinct((V|1| ++ 0b00), (V|4| ++ 0b000)) /\
         ((V|4| ++ 0b000) <u 0x7fffffffffffffc7) /\
-        (0x0000000000000008 <=u (V|4| ++ 0b000)) /\ distinct((V|1| ++ 0b00),
-       (V|4| ++ 0b000), (V|5| ++ 0b00)) /\
+        (0x0000000000000008 <=u (V|4| ++ 0b000)) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b00)) <=u (V|5| ++ 0b00)) || ((0x0000000000000004 +ck (V|5| ++ 0b00)) <=u (V|1| ++ 0b00))) /\
+        (((0x0000000000000038 +ck (V|4| ++ 0b000)) <=u (V|5| ++ 0b00)) || ((0x0000000000000004 +ck (V|5| ++ 0b00)) <=u (V|4| ++ 0b000))) /\
+        distinct((V|1| ++ 0b00), (V|4| ++ 0b000), (V|5| ++ 0b00)) /\
         ((V|5| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|5| ++ 0b00)) /\ distinct((V|1| ++ 0b00),
-       (V|4| ++ 0b000), (V|5| ++ 0b00), (V|6| ++ 0b00)) /\
-        ((V|6| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|5| ++ 0b00)) /\
+        (((0x0000000000000004 +ck (V|5| ++ 0b00)) <=u (V|6| ++ 0b00)) || ((0x0000000000000004 +ck (V|6| ++ 0b00)) <=u (V|5| ++ 0b00))) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b00)) <=u (V|6| ++ 0b00)) || ((0x0000000000000004 +ck (V|6| ++ 0b00)) <=u (V|1| ++ 0b00))) /\
+        (((0x0000000000000038 +ck (V|4| ++ 0b000)) <=u (V|6| ++ 0b00)) || ((0x0000000000000004 +ck (V|6| ++ 0b00)) <=u (V|4| ++ 0b000))) /\
+        distinct((V|1| ++ 0b00), (V|4| ++ 0b000), (V|5| ++ 0b00),
+       (V|6| ++ 0b00)) /\ ((V|6| ++ 0b00) <u 0x7ffffffffffffffb) /\
         (0x0000000000000004 <=u (V|6| ++ 0b00)) /\
         (0b00000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|) /\
@@ -1067,7 +1117,8 @@ successfuly.
   Compiling... done in <time>
   => Running ptr_diff_prov::diff_prov_same_address...
   note: ptr_diff_prov::diff_prov_same_address: done in <time>, ran 1 branch
-  PC 1: distinct(V|1-2|) /\ (0x0000000000000001 <=u V|1|) /\
+  PC 1: (((0x0000000000000001 +ck V|1|) <=u V|2|) || ((0x0000000000000001 +ck V|2|) <=u V|1|)) /\
+        distinct(V|1-2|) /\ (0x0000000000000001 <=u V|1|) /\
         (V|1| <=u 0x7ffffffffffffffd) /\ (0x0000000000000001 <=u V|2|) /\
         (V|2| <=u 0x7ffffffffffffffd)
   
@@ -1082,10 +1133,14 @@ Test calls to FnOnce trait objects.
   => Running box_fnonce::main...
   note: box_fnonce::main: done in <time>, ran 1 branch
   PC 1: ((V|1| ++ 0b000) <u 0x7ffffffffffffff7) /\
-        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b00)) /\ ((V|2| ++ 0b00) <u 0x7ffffffffffffffb) /\
-        (0x0000000000000004 <=u (V|2| ++ 0b00)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b00), (V|3| ++ 0b00)) /\
+        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b000)) <=u (V|2| ++ 0b00)) || ((0x0000000000000004 +ck (V|2| ++ 0b00)) <=u (V|1| ++ 0b000))) /\
+        distinct((V|1| ++ 0b000), (V|2| ++ 0b00)) /\
+        ((V|2| ++ 0b00) <u 0x7ffffffffffffffb) /\
+        (0x0000000000000004 <=u (V|2| ++ 0b00)) /\
+        (((0x0000000000000008 +ck (V|1| ++ 0b000)) <=u (V|3| ++ 0b00)) || ((0x0000000000000004 +ck (V|3| ++ 0b00)) <=u (V|1| ++ 0b000))) /\
+        (((0x0000000000000004 +ck (V|2| ++ 0b00)) <=u (V|3| ++ 0b00)) || ((0x0000000000000004 +ck (V|3| ++ 0b00)) <=u (V|2| ++ 0b00))) /\
+        distinct((V|1| ++ 0b000), (V|2| ++ 0b00), (V|3| ++ 0b00)) /\
         ((V|3| ++ 0b00) <u 0x7ffffffffffffffb) /\
         (0x0000000000000004 <=u (V|3| ++ 0b00)) /\
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
@@ -1163,10 +1218,14 @@ key, so the only branch is its equality with the concrete entry.
   warning: std::hash::BuildHasher::hash_one was stubbed to always hash to 0, to avoid path explosion. This is an under-approximation, some paths may be missed.
   note: hashmap::main: done in <time>, ran 2 branches
   PC 1: ((V|1| ++ 0b000) <u 0x7fffffffffffffe7) /\
-        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7fffffffffffffd3) /\
-        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b000), (V|4| ++ 0b000)) /\
+        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\
+        (((0x0000000000000018 +ck (V|1| ++ 0b000)) <=u (V|2| ++ 0b000)) || ((0x000000000000002c +ck (V|2| ++ 0b000)) <=u (V|1| ++ 0b000))) /\
+        distinct((V|1| ++ 0b000), (V|2| ++ 0b000)) /\
+        ((V|2| ++ 0b000) <u 0x7fffffffffffffd3) /\
+        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\
+        (((0x0000000000000018 +ck (V|1| ++ 0b000)) <=u (V|4| ++ 0b000)) || ((0x000000000000002c +ck (V|4| ++ 0b000)) <=u (V|1| ++ 0b000))) /\
+        (((0x000000000000002c +ck (V|2| ++ 0b000)) <=u (V|4| ++ 0b000)) || ((0x000000000000002c +ck (V|4| ++ 0b000)) <=u (V|2| ++ 0b000))) /\
+        distinct((V|1| ++ 0b000), (V|2| ++ 0b000), (V|4| ++ 0b000)) /\
         ((V|4| ++ 0b000) <u 0x7fffffffffffffd3) /\
         (0x0000000000000008 <=u (V|4| ++ 0b000)) /\
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
@@ -1175,10 +1234,14 @@ key, so the only branch is its equality with the concrete entry.
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|) /\
         (0x00000007 == V|3|)
   PC 2: ((V|1| ++ 0b000) <u 0x7fffffffffffffe7) /\
-        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7fffffffffffffd3) /\
-        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b000), (V|4| ++ 0b000)) /\
+        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\
+        (((0x0000000000000018 +ck (V|1| ++ 0b000)) <=u (V|2| ++ 0b000)) || ((0x000000000000002c +ck (V|2| ++ 0b000)) <=u (V|1| ++ 0b000))) /\
+        distinct((V|1| ++ 0b000), (V|2| ++ 0b000)) /\
+        ((V|2| ++ 0b000) <u 0x7fffffffffffffd3) /\
+        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\
+        (((0x0000000000000018 +ck (V|1| ++ 0b000)) <=u (V|4| ++ 0b000)) || ((0x000000000000002c +ck (V|4| ++ 0b000)) <=u (V|1| ++ 0b000))) /\
+        (((0x000000000000002c +ck (V|2| ++ 0b000)) <=u (V|4| ++ 0b000)) || ((0x000000000000002c +ck (V|4| ++ 0b000)) <=u (V|2| ++ 0b000))) /\
+        distinct((V|1| ++ 0b000), (V|2| ++ 0b000), (V|4| ++ 0b000)) /\
         ((V|4| ++ 0b000) <u 0x7fffffffffffffd3) /\
         (0x0000000000000008 <=u (V|4| ++ 0b000)) /\
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
@@ -1193,10 +1256,14 @@ key, so the only branch is its equality with the concrete entry.
   warning: std::hash::BuildHasher::hash_one was stubbed to always hash to 0, to avoid path explosion. This is an under-approximation, some paths may be missed.
   note: hashmap::main: done in <time>, ran 2 branches
   PC 1: ((V|1| ++ 0b000) <u 0x7fffffffffffffe7) /\
-        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7fffffffffffffd3) /\
-        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b000), (V|4| ++ 0b000)) /\
+        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\
+        (((0x0000000000000018 +ck (V|1| ++ 0b000)) <=u (V|2| ++ 0b000)) || ((0x000000000000002c +ck (V|2| ++ 0b000)) <=u (V|1| ++ 0b000))) /\
+        distinct((V|1| ++ 0b000), (V|2| ++ 0b000)) /\
+        ((V|2| ++ 0b000) <u 0x7fffffffffffffd3) /\
+        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\
+        (((0x0000000000000018 +ck (V|1| ++ 0b000)) <=u (V|4| ++ 0b000)) || ((0x000000000000002c +ck (V|4| ++ 0b000)) <=u (V|1| ++ 0b000))) /\
+        (((0x000000000000002c +ck (V|2| ++ 0b000)) <=u (V|4| ++ 0b000)) || ((0x000000000000002c +ck (V|4| ++ 0b000)) <=u (V|2| ++ 0b000))) /\
+        distinct((V|1| ++ 0b000), (V|2| ++ 0b000), (V|4| ++ 0b000)) /\
         ((V|4| ++ 0b000) <u 0x7fffffffffffffd3) /\
         (0x0000000000000008 <=u (V|4| ++ 0b000)) /\
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
@@ -1205,10 +1272,14 @@ key, so the only branch is its equality with the concrete entry.
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|4|) /\
         (0x00000007 == V|3|)
   PC 2: ((V|1| ++ 0b000) <u 0x7fffffffffffffe7) /\
-        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b000)) /\ ((V|2| ++ 0b000) <u 0x7fffffffffffffd3) /\
-        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\ distinct((V|1| ++ 0b000),
-       (V|2| ++ 0b000), (V|4| ++ 0b000)) /\
+        (0x0000000000000008 <=u (V|1| ++ 0b000)) /\
+        (((0x0000000000000018 +ck (V|1| ++ 0b000)) <=u (V|2| ++ 0b000)) || ((0x000000000000002c +ck (V|2| ++ 0b000)) <=u (V|1| ++ 0b000))) /\
+        distinct((V|1| ++ 0b000), (V|2| ++ 0b000)) /\
+        ((V|2| ++ 0b000) <u 0x7fffffffffffffd3) /\
+        (0x0000000000000008 <=u (V|2| ++ 0b000)) /\
+        (((0x0000000000000018 +ck (V|1| ++ 0b000)) <=u (V|4| ++ 0b000)) || ((0x000000000000002c +ck (V|4| ++ 0b000)) <=u (V|1| ++ 0b000))) /\
+        (((0x000000000000002c +ck (V|2| ++ 0b000)) <=u (V|4| ++ 0b000)) || ((0x000000000000002c +ck (V|4| ++ 0b000)) <=u (V|2| ++ 0b000))) /\
+        distinct((V|1| ++ 0b000), (V|2| ++ 0b000), (V|4| ++ 0b000)) /\
         ((V|4| ++ 0b000) <u 0x7fffffffffffffd3) /\
         (0x0000000000000008 <=u (V|4| ++ 0b000)) /\
         (0b0000000000000000000000000000000000000000000000000000000000001 <=u V|1|) /\
