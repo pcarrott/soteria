@@ -1,5 +1,13 @@
 (tests
- (names run_twice deep_give_up if_sure interrupt fail_fast consume model)
+ (names
+  run_twice
+  deep_give_up
+  if_sure
+  interrupt
+  fail_fast
+  consume
+  model
+  slice_closure)
  (libraries soteria alcotest)
  (enabled_if %{bin-available:z3})
  (flags :standard -open Soteria.Tiny_values)

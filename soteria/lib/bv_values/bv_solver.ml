@@ -412,14 +412,17 @@ struct
             else
               let others = fun () -> Seq.Cons (slot, others) in
               aux_checked others rest
-        | Seq.Cons ({ value = Dirty vars; _ }, rest) ->
+        | Seq.Cons (({ value = Dirty vars; _ } as slot), rest) ->
             let vars = Fun.flip Var.Set.iter vars in
-            if relevant vars then
+            if relevant vars then (
               (* Variables that are together in a Dirty slot might indicate a
                  relationship between the variables. We need to consider them
                  connected. *)
               add_vars vars;
-            aux_checked others rest
+              aux_checked others rest)
+            else
+              let others = fun () -> Seq.Cons (slot, others) in
+              aux_checked others rest
       in
       let rec aux seq =
         match seq () with
