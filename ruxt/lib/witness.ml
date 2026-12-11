@@ -674,7 +674,8 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names } : program) =
     (* It is packed, as the analysis assumes that type variables are aligned to
        one byte; its box is optional, so that zeros are valid, as for
        [mem::zeroed]; its other bytes are uninitialised, as the analysis assumes
-       they may be *)
+       they may be. Without a box, it accepts any bytes, following Soteria
+       Rust's convention that type variables smaller than a pointer do *)
     (match padding id with
     | Some p ->
         let pp_padding ft p =

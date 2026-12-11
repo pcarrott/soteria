@@ -600,7 +600,18 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
             let zero = BV.zero (size * 8) in
             let+ res = Value_codec.transmute_one ~to_ty:ty zero in
             Ok res)
-    | Uninit -> error `UninitializedMemoryAccess
+    | Uninit -> (
+        match ty with
+        (* Uninitialised bytes are invalid for some instantiations of a type
+           variable and valid for others. As a convention, rather than tracking
+           which instantiations a path assumes, those at least as large as a
+           pointer have a validity invariant and the others accept any bytes *)
+        | TVar (Free id) ->
+            let** size = DecayMap.SM.lift_layout @@ Layout.size_of ty in
+            let ptr_size = BV.usizei (Crate.pointer_size ()) in
+            if%sat size <@ ptr_size then ok (Typed.Adt.mk_poly id)
+            else error `UninitializedMemoryAccess
+        | _ -> error `UninitializedMemoryAccess)
     | Any ->
         (* We don't know if this read is valid, as memory could be
            uninitialised. We have to approximate and vanish. *)
