@@ -602,7 +602,7 @@ module Make (Symex : Symex.Base) (MemVal : MemVal(Symex).S) = struct
 
   (* Bit of a hack here, we lift the [StateT (Result)] to [ResultT (State)] by
      propagating the input state to erroneous outcomes. *)
-  let with_bound_check ?mk_fixes (ofs : sint)
+  let with_bound_check ?mk_fixes ((low, high) : sint * sint)
       (f : Tree.t -> ('a * Tree.t, 'err, syn list) Symex.Result.t) :
       ('a, 'err, syn list) SM.Result.t =
    fun st ->
@@ -612,7 +612,8 @@ module Make (Symex : Symex.Base) (MemVal : MemVal(Symex).S) = struct
         match t.bound with
         | None -> Result.ok ()
         | Some bound ->
-            if%sat bound <@ ofs then Result.error `OutOfBounds else Result.ok ()
+            if%sat bound <@ high ||@ (low <@ 0s) then Result.error `OutOfBounds
+            else Result.ok ()
       in
       let++ v, root = f t.root in
       (v, to_opt { t with root })
@@ -640,7 +641,9 @@ module Make (Symex : Symex.Base) (MemVal : MemVal(Symex).S) = struct
             ()
 
   let get_raw_tree_owned ofs size =
-    with_bound_check (ofs +@ size) (fun t ->
+    with_bound_check
+      (ofs, ofs +@ size)
+      (fun t ->
         let** tree, t = Tree.get_raw ofs size t in
         if Node.is_fully_owned tree.node then
           let tree = Tree.offset ~by:(0s -@ ofs) tree in
@@ -651,7 +654,9 @@ module Make (Symex : Symex.Base) (MemVal : MemVal(Symex).S) = struct
      block, and assumes the received tree is at offset 0 *)
   let put_raw_tree ofs (tree : Tree.t) : (unit, 'err, syn list) SM.Result.t =
     let size = Range.size tree.range in
-    with_bound_check (ofs +@ size) (fun t ->
+    with_bound_check
+      (ofs, ofs +@ size)
+      (fun t ->
         let tree = Tree.offset ~by:ofs tree in
         Tree.put_raw tree t)
 

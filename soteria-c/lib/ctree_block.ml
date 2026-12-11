@@ -257,8 +257,8 @@ let decode ~ty ~ofs node =
 let load (ofs : [< T.sint ] Typed.t) (ty : Ctype.ctype) :
     (T.cval Typed.t, 'err, syn list) SM.Result.t =
   let open SM.Syntax in
-  let*^ ((_, bound) as range) = Range.of_low_and_type ofs ty in
-  with_bound_check ~mk_fixes:(mk_fix_typed ofs ty) bound (fun t ->
+  let*^ range = Range.of_low_and_type ofs ty in
+  with_bound_check ~mk_fixes:(mk_fix_typed ofs ty) range (fun t ->
       let open Csymex.Syntax in
       let replace_node node = Result.ok node in
       let rebuild_parent = Tree.with_children in
@@ -271,9 +271,9 @@ let load (ofs : [< T.sint ] Typed.t) (ty : Ctype.ctype) :
 let store (low : [< T.sint ] Typed.t) (ty : Ctype.ctype)
     (sval : [< T.cval ] Typed.t) : (unit, 'err, syn list) SM.Result.t =
   let open SM.Syntax in
-  let*^ ((_, bound) as range) = Range.of_low_and_type low ty in
+  let*^ range = Range.of_low_and_type low ty in
   let len = Range.size range in
-  with_bound_check ~mk_fixes:(mk_fix_any_s low len) bound (fun t ->
+  with_bound_check ~mk_fixes:(mk_fix_any_s low len) range (fun t ->
       let open Csymex.Syntax in
       let replace_node _ = Result.ok @@ sval_leaf ~range ~value:sval ~ty in
       let rebuild_parent = Tree.of_children in
@@ -293,9 +293,9 @@ let store (low : [< T.sint ] Typed.t) (ty : Ctype.ctype)
 
 let zero_range (ofs : [< T.sint ] Typed.t) (size : [< T.nonzero ] Typed.t) :
     (unit, 'err, syn list) SM.Result.t =
-  let ((_, bound) as range) = Range.of_low_and_size ofs size in
+  let range = Range.of_low_and_size ofs size in
   let len = Range.size range in
-  with_bound_check ~mk_fixes:(mk_fix_any_s ofs len) bound (fun t ->
+  with_bound_check ~mk_fixes:(mk_fix_any_s ofs len) range (fun t ->
       let replace_node (t : _ tree) =
         match t.node with
         | NotOwned Totally ->
@@ -311,8 +311,8 @@ let zero_range (ofs : [< T.sint ] Typed.t) (size : [< T.nonzero ] Typed.t) :
 
 let deinit (low : [< T.sint ] Typed.t) (len : [< T.nonzero ] Typed.t) :
     (unit, 'err, 'fix) SM.Result.t =
-  let ((_, bound) as range) = Range.of_low_and_size low len in
-  with_bound_check ~mk_fixes:(mk_fix_any_s low len) bound (fun t ->
+  let range = Range.of_low_and_size low len in
+  with_bound_check ~mk_fixes:(mk_fix_any_s low len) range (fun t ->
       let replace_node _ = Result.ok @@ uninit ~range in
       let rebuild_parent = Tree.of_children in
       let** node, tree =

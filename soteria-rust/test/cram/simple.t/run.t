@@ -1327,6 +1327,31 @@ Test that pointer offsets stay within the allocation, unless they wrap
   note: ptr_offset::wrapping_add_out_of_bounds: done in <time>, ran 1 branch
   PC 1: empty
   
+  => Running ptr_offset::sub_out_of_bounds...
+  error: ptr_offset::sub_out_of_bounds: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Dangling pointer in ptr_offset::sub_out_of_bounds
+      --> $RUSTLIB/library/core/src/ptr/const_ptr.rs:966:21
+  966 |              unsafe { intrinsics::offset(self, intrinsics::unchecked_sub(0, count as isize)) }
+      |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Pointer offset
+      --> $TESTCASE_ROOT/ptr_offset.rs:34:21
+   31 |  fn sub_out_of_bounds() {
+      |  --------------------- 1: Entry point
+      .  
+   34 |      let _ = unsafe { p.sub(1) };
+      |                      -------- 2: Call trace
+  PC 1: empty
+  
+  => Running ptr_offset::read_below_start...
+  error: ptr_offset::read_below_start: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Out of bounds in ptr_offset::read_below_start
+      --> $TESTCASE_ROOT/ptr_offset.rs:42:21
+   39 |  fn read_below_start() {
+      |  -------------------- 1: Entry point
+      .  
+   42 |      let _ = unsafe { *p };
+      |                      ^^ Memory load
+  PC 1: empty
+  
   [1]
 
 Test that a place must be aligned for the type of the pointer it was created

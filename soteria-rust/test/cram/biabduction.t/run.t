@@ -185,14 +185,14 @@ This is a false positive
   
   Statistics:
   • Z3 check-sat calls: 5
-  • branch_on: branches 24.14% of calls (7 of 29)
+  • branch_on: branches 10.71% of calls (6 of 56)
   • Execution time: <time>
   • Steps: 3
   • Function calls: 2
-  • Load accesses: 10 (90% through store)
+  • Load accesses: 11 (90.91% through store)
   • SAT checks: 17 (0 unknowns)
   • SAT solving time: <time> (<%>)
-  • Branches: 6 (2 unexplored)
+  • Branches: 6 (1 unexplored)
   
   note: No bugs found
 

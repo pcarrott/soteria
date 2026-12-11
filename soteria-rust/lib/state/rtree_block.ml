@@ -725,12 +725,12 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
   let check_owned (ofs : Typed.([< T.sint ] t))
       (size : Typed.([< T.nonzero ] t)) =
     let open DecayMap.SM.Syntax in
-    let _, bound = Range.of_low_and_size ofs size in
+    let range = Range.of_low_and_size ofs size in
     let mk_fixes () =
       let+ bound = DecayMap.SM.nondet (Typed.t_usize ()) in
       [ [ Bound (Expr.of_value bound) ] ]
     in
-    with_bound_check ~mk_fixes bound (fun t -> ok ((), t))
+    with_bound_check ~mk_fixes range (fun t -> ok ((), t))
 
   (* Memory operations *)
 
@@ -742,7 +742,7 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
     let size = Typed.BV.cast_nonzero size in
     let ((_, bound) as range) = Range.of_low_and_size ofs size in
     let mk_fixes = mk_fix_typed ofs ty in
-    with_bound_check ~mk_fixes bound (fun t ->
+    with_bound_check ~mk_fixes range (fun t ->
         let open DecayMap.SM.Syntax in
         let** () = check_partial_poly range t in
         let replace_node t =
@@ -771,7 +771,7 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
     let size = Typed.BV.cast_nonzero size in
     let ((_, bound) as range) = Range.of_low_and_size ofs size in
     let mk_fixes = mk_fix_typed ofs ty in
-    with_bound_check ~mk_fixes bound (fun t ->
+    with_bound_check ~mk_fixes range (fun t ->
         let open DecayMap.SM.Syntax in
         let as_whole (t : Tree.t) =
           match t.node with
@@ -802,7 +802,7 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
     let ofs = (ofs :> Typed.(T.sint t)) in
     let ((_, bound) as range) = Range.of_low_and_size ofs size in
     let mk_fixes = mk_fix_any_s ofs size in
-    with_bound_check ~mk_fixes bound (fun t ->
+    with_bound_check ~mk_fixes range (fun t ->
         let open DecayMap.SM.Syntax in
         let replace_node t =
           let@ t = as_owned ~mk_fixes t in
@@ -825,8 +825,8 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
 
   let get_init_leaves (ofs : Typed.([< T.sint ] t))
       (size : Typed.([< T.nonzero ] t)) =
-    let ((_, bound) as range) = Range.of_low_and_size ofs size in
-    with_bound_check bound (fun t ->
+    let range = Range.of_low_and_size ofs size in
+    with_bound_check range (fun t ->
         let open DecayMap.SM.Syntax in
         let replace_node node = ok node in
         let rebuild_parent = Tree.with_children in
@@ -838,9 +838,9 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
 
   let uninit_range (ofs : Typed.([< T.sint ] t))
       (size : Typed.([< T.nonzero ] t)) : (unit, 'err, 'fix) SM.Result.t =
-    let ((_, bound) as range) = Range.of_low_and_size ofs size in
+    let range = Range.of_low_and_size ofs size in
     let mk_fixes = mk_fix_any_s ofs size in
-    with_bound_check ~mk_fixes bound (fun t ->
+    with_bound_check ~mk_fixes range (fun t ->
         let open DecayMap.SM.Syntax in
         let replace_node t =
           let@ _ = as_owned ~mk_fixes t in
@@ -855,9 +855,9 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
 
   let zero_range (ofs : Typed.([< T.sint ] t)) (size : Typed.([< T.nonzero ] t))
       : (unit, 'err, 'fix) SM.Result.t =
-    let ((_, bound) as range) = Range.of_low_and_size ofs size in
+    let range = Range.of_low_and_size ofs size in
     let mk_fixes = mk_fix_any_s ofs size in
-    with_bound_check ~mk_fixes bound (fun t ->
+    with_bound_check ~mk_fixes range (fun t ->
         let open DecayMap.SM.Syntax in
         let replace_node t =
           let@ t = as_owned ~mk_fixes t in
@@ -908,7 +908,7 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
       (size : Typed.([< T.nonzero ] t)) f =
     let ((_, bound) as range) = Range.of_low_and_size ofs size in
     let mk_fixes = mk_fix_tb ofs size in
-    with_bound_check ~mk_fixes bound (fun t ->
+    with_bound_check ~mk_fixes range (fun t ->
         let open DecayMap.SM.Syntax in
         let replace_node t =
           let@ t = as_owned t in
