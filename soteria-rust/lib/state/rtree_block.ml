@@ -578,6 +578,13 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
            instantiations, e.g. at padding *)
         | TExtension TPolyType when not is_tvar ->
             error `UninitializedMemoryAccess
+        (* Zero bytes are valid for some instantiations of a type variable, as
+           [Zeros] are; other bytes may not be valid for any *)
+        | TBitVector _ when is_tvar ->
+            let value : Typed.T.sint Typed.t = Typed.cast value in
+            if%sat value ==@ BV.zero (Typed.size_of_int value) then
+              decode_mem_val ~ty Zeros
+            else not_impl "Reading a type variable from non-zero bytes"
         | _ ->
             let+ res = Value_codec.transmute_one ~to_ty:ty value in
             Ok res)

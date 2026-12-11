@@ -139,3 +139,28 @@ The bytes of a zeroed type variable are zeros
       crate::wrapped_zeroed::<T0>();
   }
   [1]
+
+Bytes written at another type and read at a type variable make a value of it:
+zero bytes are one for some of its instantiations, other bytes are given up
+  $ ruxt from_zero.rs
+  Compiling... done in <time>
+  Missing resource in from_zero::from_zero, witnessed by:
+  #[test]
+  fn witness() {
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      #[allow(dead_code)]
+      struct T0(#[allow(dead_code)] [core::mem::MaybeUninit<u8>; 1]);
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      let v1 = crate::from_zero::<T0>();
+      core::mem::drop(v1);
+  }
+  [1]
+  $ ruxt from_nonzero.rs
+  Compiling... done in <time>
+  No type unsoundness found!
