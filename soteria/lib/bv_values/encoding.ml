@@ -151,6 +151,12 @@ module Make (Typed : Typed_intf.Solver_value) = struct
 
   let rec encode_value (v : Svalue.t) =
     match v.node.kind with
+    | Binop (Leq false, x, { node = { kind = Binop (Div false, c, y); _ }; _ })
+      ->
+        uleq_udiv x c y
+    | Binop (Lt false, { node = { kind = Binop (Div false, c, y); _ }; _ }, x)
+      ->
+        bool_not (uleq_udiv x c y)
     | Var v -> encode_var v
     | Float f ->
         let size = FloatPrecision.size (Svalue.precision_of_f v.node.ty) in
@@ -204,6 +210,16 @@ module Make (Typed : Typed_intf.Solver_value) = struct
         in
         Svalue.Hashtbl.add memo_encode_value_tbl v (k, List.rev !decls);
         k
+
+  (* Encodes [x <=u c /u y] without the division, which the solver handles far
+     worse than a multiplication: it holds iff the product [x * y] does not
+     overflow and is at most [c]. This includes [y = 0], where [c /u 0] is all
+     ones *)
+  and uleq_udiv x c y =
+    let x, c, y =
+      (encode_value_memo x, encode_value_memo c, encode_value_memo y)
+    in
+    bool_and (bool_not (bv_umulo x y)) (bv_uleq (bv_mul x y) c)
 
   let encode_value (v : Svalue.t) =
     Svalue.Bool.split_ands v
