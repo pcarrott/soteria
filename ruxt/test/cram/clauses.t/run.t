@@ -65,3 +65,11 @@ generic arguments are substituted
       crate::oob_after_loop(5usize);
   }
   [1]
+  $ ruxt format.rs
+  Compiling... done in <time>
+  Null dereference at format.rs:7:13-15, witnessed by:
+  #[test]
+  fn witness() {
+      crate::after_format(true);
+  }
+  [1]

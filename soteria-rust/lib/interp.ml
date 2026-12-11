@@ -1197,7 +1197,16 @@ module Make (StateImpl : State.S) = struct
     | CastFnDefToFnPtr -> (
         match from_ty with
         | TFnDef fn_ptr ->
-            let* fn = resolve_fn_ptr fn_ptr.binder_value in
+            (* Remove the binder of the function's regions, so that the
+               variables of the caller are at the level [Poly] substitutes *)
+            let fn_ptr =
+              Substitute.(
+                st_substitute_visitor#visit_fn_ptr
+                  (subst_remove_binder_zero
+                     { error_sb_subst with r_sb_subst = (fun _ -> RErased) })
+                  fn_ptr.binder_value)
+            in
+            let* fn = resolve_fn_ptr fn_ptr in
             State.declare_fn fn
         | TFnPtr _ -> ok v
         | _ -> L.failwith "Invalid argument to CastFnPtr")
