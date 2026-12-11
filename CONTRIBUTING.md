@@ -109,12 +109,12 @@ To use Soteria Rust, you need a frontend to translate Rust code to an intermedia
 
 **Manual installation:**
 1. **Clone Obol at the correct commit:**
-   <!-- [versionsync: OBOL_REPO=pcarrott/obol] [versionsync: OBOL_COMMIT_HASH=ebc533121e827d2aebb2ebc25f8eea087ac9bb63] -->
+   <!-- [versionsync: OBOL_REPO=pcarrott/obol] [versionsync: OBOL_COMMIT_HASH=00b17c949122526a547008ecd768833f6dd6f2a3] -->
    ```sh
    cd ..
    git clone https://github.com/pcarrott/obol.git
    cd obol
-   git checkout ebc533121e827d2aebb2ebc25f8eea087ac9bb63
+   git checkout 00b17c949122526a547008ecd768833f6dd6f2a3
    ```
    > **Note:** The required commit hash can always be found in [`scripts/versions.json`](scripts/versions.json) under `OBOL_COMMIT_HASH`.
 
@@ -140,12 +140,12 @@ To use Soteria Rust, you need a frontend to translate Rust code to an intermedia
 
 **Manual installation:**
 1. **Clone Charon at the correct commit:**
-   <!-- [versionsync: CHARON_REPO=pcarrott/charon] [versionsync: CHARON_COMMIT_HASH=ce724642d9e9ec2e2014201500c4035ec45c20e2] -->
+   <!-- [versionsync: CHARON_REPO=pcarrott/charon] [versionsync: CHARON_COMMIT_HASH=3f29554ef845ddaf3f7b3bc400c634217299ec07] -->
    ```sh
    cd ..
    git clone https://github.com/pcarrott/charon.git
    cd charon
-   git checkout ce724642d9e9ec2e2014201500c4035ec45c20e2
+   git checkout 3f29554ef845ddaf3f7b3bc400c634217299ec07
    ```
    > **Note:** The required commit hash can always be found in [`scripts/versions.json`](scripts/versions.json) under `CHARON_COMMIT_HASH`.
 

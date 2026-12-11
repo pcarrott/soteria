@@ -9,7 +9,7 @@ type node = Static | Var of Types.region_id | Unknown
 let node : Types.region -> node = function
   | RStatic -> Static
   | RVar (Free id) -> Var id
-  | RVar (Bound _) | RBody _ | RErased | RLub _ -> Unknown
+  | RVar (Bound _) | RBody _ | RErased | RLlo _ | RIntersection _ -> Unknown
 
 (* A set of lifetimes, where [All] contains every lifetime *)
 type set = All | Vars of RSet.t
@@ -68,12 +68,14 @@ let declared (fun_decl : UllbcAst.fun_decl) =
   let generics =
     st_substitute_visitor#visit_generic_params subst fun_decl.generics
   in
-  (* Outlives predicates of types, [T: 'a], are [RLub T: 'a]: we ignore them *)
+  (* Outlives predicates of types, [T: 'a], are [RLlo T: 'a]: we ignore them,
+     like those of intersections *)
   List.filter_map
-    (fun (b : _ Types.region_binder) ->
-      match b.binder_value with
-      | Types.RLub _, _ | _, Types.RLub _ -> None
-      | pred -> Some pred)
+    Types.(
+      fun (b : _ region_binder) ->
+        match b.binder_value with
+        | (RLlo _ | RIntersection _), _ | _, (RLlo _ | RIntersection _) -> None
+        | pred -> Some pred)
     generics.outlives
 
 (* The lifetimes and the pointee types of the references in a value of type
