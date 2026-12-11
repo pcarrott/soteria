@@ -6,7 +6,7 @@ pointer to free for a size of 0
 
   $ ruxt malloc_null.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at malloc_null.rs:13:17-23, witnessed by:
   #[test]
   fn witness() {
       crate::new(211106232532992usize);
@@ -15,7 +15,7 @@ pointer to free for a size of 0
 
   $ ruxt malloc_zero.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Out of bounds at malloc_zero.rs:15:13-19, witnessed by:
   #[test]
   fn witness() {
       crate::new(0usize);
@@ -29,7 +29,7 @@ old one, unless the allocation fails, which keeps it; a size of 0 is UB
   No type unsoundness found!
   $ ruxt realloc_grow.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Out of bounds at realloc_grow.rs:12:8-21, witnessed by:
   #[test]
   fn witness() {
       crate::bad();
@@ -37,7 +37,7 @@ old one, unless the allocation fails, which keeps it; a size of 0 is UB
   [1]
   $ ruxt realloc_stale.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Use after free at realloc_stale.rs:13:8-14, witnessed by:
   #[test]
   fn witness() {
       crate::stale();
@@ -45,7 +45,7 @@ old one, unless the allocation fails, which keeps it; a size of 0 is UB
   [1]
   $ ruxt realloc_zero.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Invalid allocation, wrong size or align provided at realloc_zero.rs:11:16-29, witnessed by:
   #[test]
   fn witness() {
       crate::resize(0usize);
@@ -53,7 +53,7 @@ old one, unless the allocation fails, which keeps it; a size of 0 is UB
   [1]
   $ ruxt realloc_failed.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in realloc_failed::grow, witnessed by:
   #[test]
   fn witness() {
       crate::grow(211106232532992usize);

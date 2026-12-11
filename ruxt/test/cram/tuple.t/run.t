@@ -1,7 +1,7 @@
 The components of a returned tuple are learned separately
   $ ruxt returned.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  UB: undefined behaviour trap reached at returned.rs:10:17-51, witnessed by:
   #[test]
   fn witness() {
       let v4 = crate::pair();
@@ -13,7 +13,7 @@ The components of a returned tuple are learned separately
 A tuple argument is built from the summaries of its components
   $ ruxt argument.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  UB: undefined behaviour trap reached at argument.rs:13:17-51, witnessed by:
   #[test]
   fn witness() {
       let mut v2 = crate::flag();
@@ -25,7 +25,7 @@ A tuple argument is built from the summaries of its components
 The unit type is built without summaries
   $ ruxt unit.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  UB: undefined behaviour trap reached at unit.rs:10:17-51, witnessed by:
   #[test]
   fn witness() {
       let v3 = crate::from_unit(());
@@ -36,7 +36,7 @@ The unit type is built without summaries
 The components that cannot borrow from the arguments are learned
   $ ruxt borrowed.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  UB: undefined behaviour trap reached at borrowed.rs:16:17-51, witnessed by:
   #[test]
   fn witness() {
       let v2 = crate::new();
@@ -56,7 +56,7 @@ borrow from
 Nested tuples behind mutable references are split
   $ ruxt mut_ref.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  UB: undefined behaviour trap reached at mut_ref.rs:14:17-51, witnessed by:
   #[test]
   fn witness() {
       let v3 = crate::flag();
@@ -72,7 +72,7 @@ Nested tuples behind mutable references are split
 Tuple arguments may hold references to places that we learn from
   $ ruxt ref_component.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  UB: undefined behaviour trap reached at ref_component.rs:14:17-51, witnessed by:
   #[test]
   fn witness() {
       let mut v2 = crate::flag();
@@ -84,7 +84,7 @@ Tuple arguments may hold references to places that we learn from
 References to tuples that hold references
   $ ruxt nested_ref.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  UB: undefined behaviour trap reached at nested_ref.rs:14:17-51, witnessed by:
   #[test]
   fn witness() {
       let mut v2 = crate::flag();
@@ -98,7 +98,7 @@ References to tuples that hold references
 Returned tuples may borrow from references within tuple arguments
   $ ruxt ref_returned.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  UB: undefined behaviour trap reached at ref_returned.rs:17:17-51, witnessed by:
   #[test]
   fn witness() {
       let v2 = crate::new();

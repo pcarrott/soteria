@@ -2,7 +2,7 @@ Witnesses instantiate the type variables of the functions that they call, with
 the sizes that the path needs
   $ ruxt tvar_unused.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at tvar_unused.rs:11:17-38, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;
@@ -24,7 +24,7 @@ the sizes that the path needs
 
   $ ruxt tvar_sized.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at tvar_sized.rs:11:17-38, witnessed by:
   #[test]
   fn witness() {
       static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
@@ -44,7 +44,7 @@ the sizes that the path needs
 
   $ ruxt tvar_padded.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in tvar_padded::leak, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;
@@ -77,7 +77,7 @@ the sizes that the path needs
 
   $ ruxt tvar_missing.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Missing resource in tvar_missing::double_drop, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;
@@ -103,18 +103,17 @@ the sizes that the path needs
 
   $ ruxt model_untimed.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in model_untimed::{S}::new, witnessed by:
   #[test]
   fn witness() {
-      let v1 = crate::S::new(0u8, 0u8);
-      core::mem::drop(v1);
+      crate::S::new(0u8, 0u8);
   }
   [1]
 
 Witnesses only name `core`, which `no_std` crates have too
   $ ruxt no_std.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at no_std.rs:11:17-28, witnessed by:
   #[test]
   fn witness() {
       let v1 = crate::new();

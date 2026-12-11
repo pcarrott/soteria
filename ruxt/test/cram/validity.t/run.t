@@ -1,7 +1,7 @@
 Test RUXt checks the validity of returned values
   $ ruxt dangle.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Use after free in dangle::dangle, witnessed by:
   #[test]
   fn witness() {
       crate::dangle();

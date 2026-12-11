@@ -5,7 +5,7 @@ Test RUXt in the standard library's LinkedList
 
   $ ruxt linked_list.rs --only-public --pass-fuel 2
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Use after free at linked_list.rs:135:24-33, witnessed by:
   #[test]
   fn witness() {
       static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);

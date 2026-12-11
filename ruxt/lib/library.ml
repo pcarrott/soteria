@@ -81,7 +81,7 @@ let get () =
   let wrap = List.filter_map (Wrapper.make drops copy) in
   { constructors = wrap constructors; fun_decls = wrap fun_decls }
 
-let infer_summaries ~fuel summ_ctx wrappers =
+let infer_summaries ~fuel ~on_bugs summ_ctx wrappers =
   (* Infer summaries and prune summary context *)
   let+ summ_ctx =
     Monad.ResultM.fold_list wrappers ~init:summ_ctx
@@ -98,7 +98,8 @@ let infer_summaries ~fuel summ_ctx wrappers =
           Monad.ResultM.fold_iter snapshot ~init:summ_ctx
             ~f:(fun summ_ctx inputs ->
               (* Stage update to summary context with inferred summaries *)
-              let+ outputs = Wrapper.exec ~fuel wrapper inputs in
+              let outputs, bugs = Wrapper.exec ~fuel wrapper inputs in
+              let+ () = on_bugs bugs in
               ListLabels.fold_left outputs ~init:summ_ctx
                 ~f:(fun ctx (ty, summ) -> Summary.Context.stage ty summ ctx))
         in
@@ -109,8 +110,8 @@ let infer_summaries ~fuel summ_ctx wrappers =
   (* Commit update with new summaries *)
   Summary.Context.commit summ_ctx
 
-let init_summaries ~fuel library =
-  infer_summaries ~fuel Summary.Context.empty library.constructors
+let init_summaries ~fuel ~on_bugs library =
+  infer_summaries ~fuel ~on_bugs Summary.Context.empty library.constructors
 
-let infer_summaries ~fuel summ_ctx library =
-  infer_summaries ~fuel summ_ctx library.fun_decls
+let infer_summaries ~fuel ~on_bugs summ_ctx library =
+  infer_summaries ~fuel ~on_bugs summ_ctx library.fun_decls

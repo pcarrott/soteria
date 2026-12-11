@@ -2,7 +2,7 @@ Allocations of at most 1 GiB succeed, and those of more than 128 TiB fail; in
 between, their outcome depends on the machine, and is not explored
   $ ruxt failed.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at failed.rs:9:16-22, witnessed by:
   #[test]
   fn witness() {
       crate::first(211106232532992usize);
@@ -13,7 +13,7 @@ between, their outcome depends on the machine, and is not explored
   No type unsoundness found!
   $ ruxt large.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Uninitialized memory access at large.rs:6:17-28, witnessed by:
   #[test]
   fn witness() {
       crate::large(1000usize);
@@ -24,7 +24,7 @@ Allocations of a symbolic number of elements of a type variable answer within
 the solver timeout
   $ ruxt array.rs --solver-timeout 50
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Invalid free at array.rs:10:17-55, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;

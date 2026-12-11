@@ -1,7 +1,7 @@
 Test RUXt with opaque summaries of type variables
   $ ruxt renaming.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at renaming.rs:20:8-28, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;
@@ -46,7 +46,7 @@ Test RUXt with opaque summaries of type variables
   No type unsoundness found!
   $ ruxt same_var_bug.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at same_var_bug.rs:19:8-28, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;
@@ -81,7 +81,7 @@ Test RUXt with opaque summaries of type variables
   No type unsoundness found!
   $ ruxt use_after_free.rs --ignore-leaks
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Missing resource in use_after_free::read_after_free, witnessed by:
   #[test]
   fn witness() {
       static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
@@ -109,15 +109,17 @@ Test RUXt with opaque summaries of type variables
   No type unsoundness found!
   $ ruxt double_drop.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Missing resource in double_drop::double_drop, witnessed by:
   #[test]
   fn witness() {
+      extern crate alloc;
       static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
-      struct T0;
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
       impl T0 {
           fn new() -> Self {
               T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
-              T0
+              T0(Some(alloc::boxed::Box::new(0)))
           }
       }
       impl Drop for T0 {
@@ -132,7 +134,7 @@ Test RUXt with opaque summaries of type variables
   [1]
   $ ruxt undropped.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in undropped::forget, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;
@@ -164,7 +166,7 @@ Test RUXt with opaque summaries of type variables
   [1]
   $ ruxt small_leak.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in small_leak::forget, witnessed by:
   #[test]
   fn witness() {
       static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
@@ -197,7 +199,7 @@ Test RUXt with opaque summaries of type variables
   No type unsoundness found!
   $ ruxt balanced.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Missing resource in balanced::balanced, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;
@@ -222,7 +224,7 @@ Test RUXt with opaque summaries of type variables
   [1]
   $ ruxt freed.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in freed::new, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;
@@ -249,13 +251,12 @@ Test RUXt with opaque summaries of type variables
           }
       }
       let _live = Live;
-      let v1 = crate::new::<T0>(T0::new(), T0::new());
-      core::mem::drop(v1);
+      crate::new::<T0>(T0::new(), T0::new());
   }
   [1]
   $ ruxt overwritten.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in overwritten::new, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;
@@ -282,13 +283,12 @@ Test RUXt with opaque summaries of type variables
           }
       }
       let _live = Live;
-      let v1 = crate::new::<T0>(T0::new(), T0::new());
-      core::mem::drop(v1);
+      crate::new::<T0>(T0::new(), T0::new());
   }
   [1]
   $ ruxt forgotten.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in forgotten::new, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;
@@ -315,13 +315,12 @@ Test RUXt with opaque summaries of type variables
           }
       }
       let _live = Live;
-      let v1 = crate::new::<T0>(T0::new(), T0::new());
-      core::mem::drop(v1);
+      crate::new::<T0>(T0::new(), T0::new());
   }
   [1]
   $ ruxt sized_leak.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in sized_leak::new, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;
@@ -348,8 +347,7 @@ Test RUXt with opaque summaries of type variables
           }
       }
       let _live = Live;
-      let v1 = crate::new::<T0>(T0::new(), T0::new());
-      core::mem::drop(v1);
+      crate::new::<T0>(T0::new(), T0::new());
   }
   [1]
   $ ruxt chain.rs
@@ -357,7 +355,7 @@ Test RUXt with opaque summaries of type variables
   No type unsoundness found!
   $ ruxt witness_arg.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at witness_arg.rs:10:17-49, witnessed by:
   #[test]
   fn witness() {
       let v4 = crate::mk(4u32, 8u32);

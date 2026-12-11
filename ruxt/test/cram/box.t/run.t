@@ -1,7 +1,7 @@
 The contents of a returned box are learned
   $ ruxt returned.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  UB: undefined behaviour trap reached at returned.rs:10:17-51, witnessed by:
   #[test]
   fn witness() {
       let v3 = crate::boxed();
@@ -13,7 +13,7 @@ The contents of a returned box are learned
 A box argument is built from a summary of its contents
   $ ruxt argument.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  UB: undefined behaviour trap reached at argument.rs:13:17-51, witnessed by:
   #[test]
   fn witness() {
       let mut v2 = crate::flag();
@@ -25,7 +25,7 @@ A box argument is built from a summary of its contents
 A box may hold a reference to a place that we learn from
   $ ruxt reference.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  UB: undefined behaviour trap reached at reference.rs:13:17-51, witnessed by:
   #[test]
   fn witness() {
       let mut v2 = crate::flag();
@@ -42,7 +42,7 @@ A box with unsized contents is not supported
 A value that holds a box of a trait object is analysed
   $ ruxt dyn_field.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at dyn_field.rs:13:13-21, witnessed by:
   #[test]
   fn witness() {
       let mut v2 = crate::new();
@@ -53,7 +53,7 @@ A value that holds a box of a trait object is analysed
 A value that holds a box of a trait object is dropped by its glue
   $ ruxt dyn_drop.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at dyn_drop.rs:24:17-25, witnessed by:
   #[test]
   fn witness() {
       let mut v2 = crate::new();
@@ -68,20 +68,19 @@ A value that holds a box of a trait object is dropped by its glue
 A value that holds a trait object only behind a reference is still dropped
   $ ruxt dyn_ref.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Use after free in dyn_ref::g, witnessed by:
   #[test]
   fn witness() {
       let mut v13 = crate::new();
       let v1 = crate::g(&mut v13);
       core::mem::drop(v1);
-      core::mem::drop(v13);
   }
   [1]
 
 A trait object may bind regions of its own
   $ ruxt dyn_bound_region.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at dyn_bound_region.rs:14:13-21, witnessed by:
   #[test]
   fn witness() {
       let mut v2 = crate::new();
@@ -97,7 +96,7 @@ A cycle of boxes whose drop changes nothing is dropped until the stack overflows
 The Drop impls of a cycle of boxes run again until the stack overflows
   $ ruxt cycle_drop.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Use after free at cycle_drop.rs:13:17-44, witnessed by:
   #[test]
   fn witness() {
       let mut v6 = crate::new();
@@ -108,7 +107,7 @@ The Drop impls of a cycle of boxes run again until the stack overflows
 
   $ ruxt cycle_lap3.rs --ignore-leaks
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Use after free at cycle_lap3.rs:17:16-43, witnessed by:
   #[test]
   fn witness() {
       let mut v8 = crate::new();
@@ -120,7 +119,7 @@ The Drop impls of a cycle of boxes run again until the stack overflows
 Freeing a box changes the state, so a cycle that does is dropped again
   $ ruxt cycle_free.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Use after free in cycle_free::cycle, witnessed by:
   #[test]
   fn witness() {
       let mut v6 = crate::new();
@@ -132,7 +131,7 @@ Freeing a box changes the state, so a cycle that does is dropped again
 A Drop impl is run with proofs of its clauses taken from its type
   $ ruxt vec_drop.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Use after free in vec_drop::alias, witnessed by:
   #[test]
   fn witness() {
       let mut v4 = crate::new();

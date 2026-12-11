@@ -9,7 +9,7 @@ Test RUXt in toy_linked_list example
 
   $ ruxt safe_public.rs --only-public --pass-fuel 2
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Use after free at safe_public.rs:53:24-33, witnessed by:
   #[test]
   fn witness() {
       let mut v4 = crate::LinkedList::new();
@@ -21,7 +21,7 @@ Test RUXt in toy_linked_list example
 
   $ ruxt safe_public.rs --only-public --pass-fuel 4
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Use after free at safe_public.rs:53:24-33, witnessed by:
   #[test]
   fn witness() {
       let mut v4 = crate::LinkedList::new();

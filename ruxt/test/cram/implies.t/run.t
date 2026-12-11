@@ -22,7 +22,7 @@ after the borrow of a field: no implication check fails
 The values are still compared
   $ ruxt different.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at different.rs:19:21-53, witnessed by:
   #[test]
   fn witness() {
       let mut v4 = crate::Cell::new();

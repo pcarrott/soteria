@@ -286,37 +286,77 @@ let sized_ty_vars () : Types.type_var_id list SM.t =
         (fun zero -> if zero then acc else id :: acc)
         (Rustsymex.assert_ (size ==@ Typed.Syntax.Usize.(0s))))
 
-let exec ~fuel ({ fn; name = _ } : t) summs =
+type place = At of Meta.span_data | In of Types.name
+
+let pp_place ft = function
+  | At loc ->
+      (* A place is in the crate, so its range is stable *)
+      Fmt.pf ft "at %a" Common.Charon_util.pp_span_data_with_range loc
+  | In name -> Fmt.pf ft "in %a" Crate.pp_name name
+
+type bug = {
+  leak : bool;
+  what : string;
+  where : place;
+  program : Witness.program;
+}
+
+let same_bug b b' = b.leak = b'.leak && b.where = b'.where
+
+let pp_bug ft { leak; what; where; program } =
+  Fmt.pf ft "%s %a, witnessed by:\n%a\n" what pp_place where
+    (Witness.pp_program ~leak) program
+
+(* A bug ends its path *)
+let report name (((res, (state, _)), witness), pcs) =
+  let leak, what, where, sized =
+    match res with
+    (* A call that terminates successfully is a bug only when it leaks *)
+    | Compo_res.Ok (_, _, sized) -> (true, "Memory leak", In name, sized)
+    | Missing _ -> (false, "Missing resource", In name, [])
+    | Error (e, trace) ->
+        (* An error is located by the innermost element of its trace in a file
+           of the crate, or else in the function called *)
+        let crate_name = (Crate.get_crate ()).name in
+        let in_crate Soteria.Terminal.Call_trace.{ loc = Meta.{ file; _ }; _ } =
+          file.crate_name = crate_name
+        in
+        let where =
+          match List.last_opt (List.filter in_crate trace) with
+          | Some { loc; _ } -> At loc
+          | None -> In name
+        in
+        (false, Fmt.str "%a" Error.pp e, where, [])
+  in
+  let program = Witness.program ~sized ~pcs ~layouts:(layouts state) witness in
+  { leak; what; where; program }
+
+let exec ~fuel ({ fn; name } : t) summs =
   (* Symbolically execute the wrapped function call *)
   SM.Result.run
-    (let** res = fn summs in
+    (let** ty, ret = fn summs in
      (* Only the leak check needs the sized type variables *)
      let* sized =
        if (Config.get ()).ignore_leaks then SM.return [] else sized_ty_vars ()
      in
-     SM.Result.ok (res, sized))
+     SM.Result.ok (ty, ret, sized))
   |> Rustsymex.run ~stats:Caller ~mode:UX ~fuel
-  |> Monad.ResultM.fold_list ~init:[] ~f:(fun summs -> function
-    (* Successful termination: a new summary can been inferred *)
-    | ((Compo_res.Ok ((ty, ret), sized), (state, forgotten)), witness), pcs -> (
-        match Summary.make ~ty ~sized ret witness state ~forgotten pcs with
-        | Ok summ -> Ok ((ty, summ) :: summs)
-        | Error `Static ->
-            Soteria.Stats.As_ctx.push_str Soteria.Symex.StatKeys.give_up_reasons
-              "Static in a summary";
-            Ok summs
-        | Error `MemoryLeak ->
-            Result.error
-              (`MemoryLeak
-                 (Witness.program ~sized ~pcs ~layouts:(layouts state) witness))
-        )
-    (* Panics are safe, but they do not produce a summary either *)
-    | ((Compo_res.Error (e, _), _), _), _
-      when [%matches?
-             `Panic _ | `PanicCheck _ | `FailedAssert _ | `UnwindTerminate]
-             e ->
-        Ok summs
-    (* Unsuccessful termination: found a type unsoundness *)
-    | ((Compo_res.(Error _ | Missing _), (state, _)), witness), pcs ->
-        Result.error
-          (`TypeUnsound (Witness.program ~pcs ~layouts:(layouts state) witness)))
+  |> ListLabels.fold_left ~init:([], [])
+       ~f:(fun ((summs, bugs) as acc) -> function
+       (* Panics are safe, but they do not produce a summary either *)
+       | ((Compo_res.Error (e, _), _), _), _
+         when [%matches?
+                `Panic _ | `PanicCheck _ | `FailedAssert _ | `UnwindTerminate]
+                e ->
+           acc
+       (* Successful termination: a new summary can been inferred *)
+       | (((Ok (ty, ret, sized), (st, forgotten)), witness), pcs) as path -> (
+           match Summary.make ~ty ~sized ret witness st ~forgotten pcs with
+           | Ok summ -> ((ty, summ) :: summs, bugs)
+           | Error `MemoryLeak -> (summs, report name path :: bugs)
+           | Error `Static ->
+               Soteria.Stats.As_ctx.push_str
+                 Soteria.Symex.StatKeys.give_up_reasons "Static in a summary";
+               acc)
+       (* Unsuccessful termination: found a type unsoundness *)
+       | path -> (summs, report name path :: bugs))

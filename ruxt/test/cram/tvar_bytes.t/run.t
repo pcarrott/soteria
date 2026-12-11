@@ -2,7 +2,7 @@ The bytes of a type variable may be uninitialised, so reading them at another
 type is UB, unless that type allows uninitialised bytes
   $ ruxt as_byte.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Uninitialized memory access at as_byte.rs:6:17-40, witnessed by:
   #[test]
   fn witness() {
       static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
@@ -25,7 +25,7 @@ type is UB, unless that type allows uninitialised bytes
   [1]
   $ ruxt wrapped.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Uninitialized memory access at wrapped.rs:8:17-50, witnessed by:
   #[test]
   fn witness() {
       static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
@@ -48,7 +48,7 @@ type is UB, unless that type allows uninitialised bytes
   [1]
   $ ruxt partial.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Uninitialized memory access at partial.rs:7:17-40, witnessed by:
   #[test]
   fn witness() {
       static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
@@ -71,7 +71,7 @@ type is UB, unless that type allows uninitialised bytes
   [1]
   $ ruxt partial_wrapped.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Uninitialized memory access at partial_wrapped.rs:8:17-55, witnessed by:
   #[test]
   fn witness() {
       static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
@@ -105,7 +105,7 @@ The bytes of a zeroed type variable are zeros
   No type unsoundness found!
   $ ruxt zeroed_partial.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at zeroed_partial.rs:8:31-65, witnessed by:
   #[test]
   fn witness() {
       static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
@@ -123,7 +123,7 @@ The bytes of a zeroed type variable are zeros
   [1]
   $ ruxt wrapped_zeroed.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at wrapped_zeroed.rs:9:21-53, witnessed by:
   #[test]
   fn witness() {
       static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);

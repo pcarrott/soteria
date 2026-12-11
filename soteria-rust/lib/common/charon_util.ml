@@ -267,7 +267,8 @@ let tyref_is_substituted ty =
     true
   with FoundBoundVar -> false
 
-let pp_span_data ft ({ file; beg_loc; end_loc } : Meta.span_data) =
+let pp_span_data_ ~unstable_range ft
+    ({ file; beg_loc; end_loc } : Meta.span_data) =
   let clean_filename name =
     let parts = String.split_on_char '/' name in
     if List.compare_length_with parts 3 <= 0 then name
@@ -286,9 +287,18 @@ let pp_span_data ft ({ file; beg_loc; end_loc } : Meta.span_data) =
       Fmt.pf ft "%d:%d-%d" start.line start.col stop.col
     else Fmt.pf ft "%d:%d-%d:%d" start.line start.col stop.line stop.col
   in
-  Fmt.pf ft "%a:%a" pp_filename file
-    (Soteria.Logs.Printers.pp_unstable ~name:"range" pp_range)
-    (beg_loc, end_loc)
+  let pp_range =
+    if unstable_range then
+      Soteria.Logs.Printers.pp_unstable ~name:"range" pp_range
+    else pp_range
+  in
+  Fmt.pf ft "%a:%a" pp_filename file pp_range (beg_loc, end_loc)
+
+let pp_span_data = pp_span_data_ ~unstable_range:true
+
+(** As [pp_span_data], but the range is printed even when unstable values are
+    hidden *)
+let pp_span_data_with_range = pp_span_data_ ~unstable_range:false
 
 (** The generic arguments an entry point runs with: its generic parameters, as
     free variables *)

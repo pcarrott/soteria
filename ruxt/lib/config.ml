@@ -100,6 +100,10 @@ type t = {
   only_public : bool;
       [@docs Sections.analysis] [@make.default false] [@names [ "only-public" ]]
       (** Only include public functions in the analysis *)
+  all_bugs : bool;
+      [@docs Sections.analysis] [@make.default false] [@names [ "all-bugs" ]]
+      (** Report every bug found, one for each location in the crate, instead of
+          stopping after the first call with bugs *)
   provenance :
     (Soteria_rust_lib.Config.provenance
     [@conv Soteria_rust_lib.Config.provenance_cmdliner_conv ()]);

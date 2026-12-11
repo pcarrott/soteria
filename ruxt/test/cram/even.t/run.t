@@ -1,7 +1,14 @@
 Test RUXt in even example
   $ ruxt unsafe_public.rs --only-public
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Dangling pointer at unsafe_public.rs:30:14-27, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v4 = crate::new(-738197505i32);
+      crate::succ(&mut v4);
+      crate::noop(v4);
+  }
+  Out of bounds at unsafe_public.rs:30:13-35, witnessed by:
   #[test]
   fn witness() {
       let mut v4 = crate::new(-1i32);
@@ -16,7 +23,14 @@ Test RUXt in even example
 
   $ ruxt safe_public.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Dangling pointer at safe_public.rs:30:14-27, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v4 = crate::new(-738197505i32);
+      crate::succ(&mut v4);
+      crate::noop(v4);
+  }
+  Out of bounds at safe_public.rs:30:13-35, witnessed by:
   #[test]
   fn witness() {
       let mut v4 = crate::new(-1i32);
@@ -35,7 +49,14 @@ Test RUXt in even example
 
   $ ruxt safe_reexported.rs --only-public
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Dangling pointer at safe_reexported.rs:38:14-27, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v4 = crate::new(-738197505i32);
+      crate::inner::succ(&mut v4);
+      crate::noop(v4);
+  }
+  Out of bounds at safe_reexported.rs:38:13-35, witnessed by:
   #[test]
   fn witness() {
       let mut v4 = crate::new(-1i32);

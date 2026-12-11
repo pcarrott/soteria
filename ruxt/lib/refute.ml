@@ -6,7 +6,7 @@ open Soteria.Terminal.Diagnostic
 open Syntaxes.FunctionWrap
 open Analyses.Util
 
-let exec_crate (crate : Crate.t) =
+let exec_crate ~on_bug (crate : Crate.t) =
   let@ () = Crate.with_crate crate in
   let@ () = Call_graph.with_dumped () in
   let config = Config.get () in
@@ -16,25 +16,29 @@ let exec_crate (crate : Crate.t) =
     let fuel = function None -> Fuel_value.Infinite | Some i -> Finite i in
     { steps = Finite config.step_fuel; branching = fuel config.branch_fuel }
   in
+  (* A call with bugs ends the analysis, unless every bug is reported *)
+  let on_bugs bugs =
+    List.iter on_bug bugs;
+    if config.all_bugs || List.is_empty bugs then Ok () else Error ()
+  in
   (* Fetch the library and perform a bounded number of inference passes *)
   let library = Library.get () in
   let rec find_unsoundness passes summ_ctx =
-    if passes <= 0 then Result.ok () (* Fuel exhausted, no unsoundness found *)
+    if passes <= 0 then Result.ok () (* Fuel exhausted *)
     else (* Pass over the library and update the summary context *)
-      let* summ_ctx = Library.infer_summaries ~fuel summ_ctx library in
+      let* summ_ctx = Library.infer_summaries ~fuel ~on_bugs summ_ctx library in
       find_unsoundness (passes - 1) summ_ctx
   in
   (* Collect statistics from all the runs *)
-  let res, stats =
+  let _, stats =
     let@ () = Layout.Session.with_layout_cache in
     let@ () = Soteria.Stats.As_ctx.with_ () in
     let@ () = Soteria.Stats.As_ctx.add_time_of_to "ruxt.analysis_time" in
     (* Run the algorithm starting from the base summary context *)
-    let* summ_ctx = Library.init_summaries ~fuel library in
+    let* summ_ctx = Library.init_summaries ~fuel ~on_bugs library in
     find_unsoundness config.pass_fuel summ_ctx
   in
-  Soteria.Stats.output stats;
-  res
+  Soteria.Stats.output stats
 
 let with_exn_and_config config f =
   try
@@ -57,21 +61,22 @@ let with_exn_and_config config f =
       fatal ~name:"Config" ~code:Cmdliner.Cmd.Exit.cli_error err
 
 let exec (crate : Crate.t) =
-  let outcome, msg =
-    match exec_crate crate with
-    | Ok () -> (Analyses.Outcome.Ok, "No type unsoundness found!\n")
-    | Error (`TypeUnsound witness) ->
-        ( Analyses.Outcome.Error,
-          Fmt.str "Found type unsoundness, witnessed by:\n%a\n"
-            (Witness.pp_program ~leak:false)
-            witness )
-    | Error (`MemoryLeak witness) ->
-        ( Analyses.Outcome.Error,
-          Fmt.str "Found memory leak, witnessed by:\n%a\n"
-            (Witness.pp_program ~leak:true)
-            witness )
+  (* Each bug is printed once it is found, so that a later crash or timeout does
+     not lose it; only the first bug at each place is printed, counting leaks
+     apart *)
+  let found = ref [] in
+  let on_bug bug =
+    if not (List.exists (Wrapper.same_bug bug) !found) then (
+      found := bug :: !found;
+      Fmt.pr "%a@?" Wrapper.pp_bug bug)
   in
-  Fmt.pr "%s" msg;
+  exec_crate ~on_bug crate;
+  let outcome =
+    if List.is_empty !found then (
+      Fmt.pr "No type unsoundness found!\n";
+      Analyses.Outcome.Ok)
+    else Analyses.Outcome.Error
+  in
   Analyses.Outcome.exit outcome
 
 let exec_ruxt config target =

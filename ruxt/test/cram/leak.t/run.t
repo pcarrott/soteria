@@ -1,7 +1,7 @@
 Memory leaks are reported separately from type unsoundness
   $ ruxt leak.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in leak::f, witnessed by:
   #[test]
   fn witness() {
       crate::f();
@@ -25,7 +25,7 @@ Types of other crates may free their contents in a `Drop` impl we do not have
 These leak, as nothing frees the block
   $ ruxt raw_ptr.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in raw_ptr::new, witnessed by:
   #[test]
   fn witness() {
       crate::new(0i32);
@@ -33,7 +33,7 @@ These leak, as nothing frees the block
   [1]
   $ ruxt non_null.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in non_null::new, witnessed by:
   #[test]
   fn witness() {
       crate::new(0i32);
@@ -41,7 +41,7 @@ These leak, as nothing frees the block
   [1]
   $ ruxt manually_drop.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in manually_drop::new, witnessed by:
   #[test]
   fn witness() {
       crate::new(0i32);
@@ -49,7 +49,7 @@ These leak, as nothing frees the block
   [1]
   $ ruxt noop_drop.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in noop_drop::new, witnessed by:
   #[test]
   fn witness() {
       let v1 = crate::new(0i32);
@@ -60,7 +60,7 @@ These leak, as nothing frees the block
 Dropping from the structure still finds errors
   $ ruxt aliased_boxes.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Use after free in aliased_boxes::new, witnessed by:
   #[test]
   fn witness() {
       let v1 = crate::new(0i32);
@@ -71,11 +71,10 @@ Dropping from the structure still finds errors
 A leak is still found next to a type of another crate
   $ ruxt foreign_leak.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in foreign_leak::new, witnessed by:
   #[test]
   fn witness() {
-      let v1 = crate::new(0i32);
-      core::mem::forget(v1);
+      crate::new(0i32);
   }
   [1]
 
@@ -83,7 +82,7 @@ Values of types of another crate without a Drop impl are dropped from their
 structure, even when they hold raw pointers
   $ ruxt raw_in_std.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in raw_in_std::new, witnessed by:
   #[test]
   fn witness() {
       crate::new(0i32);
@@ -98,12 +97,11 @@ The contents of a box are dropped before the box is freed
 Values whose drop cannot be run are forgotten
   $ ruxt forgotten.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in forgotten::leak, witnessed by:
   #[test]
   fn witness() {
       let v2 = crate::new();
       crate::leak(&v2);
-      core::mem::forget(v2);
   }
   [1]
 
@@ -116,7 +114,7 @@ Values of a type variable held by a forgotten value are forgotten with it
   No type unsoundness found!
   $ ruxt forgotten_opaque_leak.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in forgotten_opaque_leak::{forgotten_opaque_leak::Cell<T>[TraitClause0]}::new, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;
@@ -143,8 +141,7 @@ Values of a type variable held by a forgotten value are forgotten with it
           }
       }
       let _live = Live;
-      let v1 = crate::Cell::<T0>::new(T0::new(), T0::new());
-      core::mem::forget(v1);
+      crate::Cell::<T0>::new(T0::new(), T0::new());
   }
   [1]
 
@@ -152,7 +149,7 @@ Values replaced behind returned mutable references are forgotten when their
 drop cannot be run
   $ ruxt forgotten_write.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  Null dereference at forgotten_write.rs:24:17-25, witnessed by:
   #[test]
   fn witness() {
       let mut v2 = crate::new();
@@ -167,7 +164,7 @@ drop cannot be run
 Forgotten values do not keep the places they borrow borrowed
   $ ruxt forgotten_borrow.rs
   Compiling... done in <time>
-  Found type unsoundness, witnessed by:
+  UB: undefined behaviour trap reached at forgotten_borrow.rs:17:17-51, witnessed by:
   #[test]
   fn witness() {
       let mut v2 = crate::zero();
@@ -181,31 +178,29 @@ Reads through returned references are safe code: a copy for Copy values, and a
 retag otherwise
   $ ruxt read_copy.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in read_copy::get_p, witnessed by:
   #[test]
   fn witness() {
       let v3 = crate::new(0i32);
       let v1 = crate::get_p(&v3);
       let _v15 = *v1;
-      core::mem::drop(v3);
   }
   [1]
   $ ruxt read_ref.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in read_ref::get, witnessed by:
   #[test]
   fn witness() {
       let v5 = crate::new(0i32);
       let v1 = crate::get(&v5);
       core::hint::black_box(v1);
-      core::mem::drop(v5);
   }
   [1]
 
 Writes through returned mutable references replace the old value
   $ ruxt write.rs
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in write::get, witnessed by:
   #[test]
   fn witness() {
       let mut v6 = crate::new();
@@ -213,17 +208,15 @@ Writes through returned mutable references replace the old value
       let v19 = crate::mk();
       let v20 = core::mem::replace(v1, v19);
       core::mem::drop(v20);
-      core::mem::drop(v6);
   }
   [1]
 
 Queries over many distinct allocations answer within the solver timeout
   $ ruxt beside_rc_box.rs --solver-timeout 50
   Compiling... done in <time>
-  Found memory leak, witnessed by:
+  Memory leak in beside_rc_box::{beside_rc_box::Cell}::new, witnessed by:
   #[test]
   fn witness() {
-      let v1 = crate::Cell::new(0u8, 0u8);
-      core::mem::forget(v1);
+      crate::Cell::new(0u8, 0u8);
   }
   [1]
