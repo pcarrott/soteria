@@ -1485,3 +1485,67 @@ Result::unwrap on an Err panics; core::result::unwrap_failed is generic over the
   PC 1: empty
   
   [1]
+
+The global allocator must not be asked for zero bytes, by allocation or by
+reallocation
+  $ soteria-rust exec zero_alloc.rs
+  Compiling... done in <time>
+  => Running zero_alloc::alloc_zero...
+  error: zero_alloc::alloc_zero: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Invalid allocation, wrong size or align provided in zero_alloc::alloc_zero
+      --> $RUSTLIB/library/alloc/src/alloc.rs:157:8
+  157 |          __rust_alloc(layout.size(), layout.alignment())
+      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |         |
+      |         Triggering operation
+      |         3: Call trace
+      --> $TESTCASE_ROOT/zero_alloc.rs:7:21
+    5 |  fn alloc_zero() {
+      |  -------------- 1: Entry point
+    6 |      let lay = Layout::from_size_align(0, 1).unwrap();
+    7 |      let _ = unsafe { alloc(lay) };
+      |                      ---------- 2: Call trace
+  PC 1: empty
+  
+  => Running zero_alloc::alloc_zeroed_zero...
+  error: zero_alloc::alloc_zeroed_zero: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Invalid allocation, wrong size or align provided in zero_alloc::alloc_zeroed_zero
+      --> $RUSTLIB/library/alloc/src/alloc.rs:322:8
+  322 |          __rust_alloc_zeroed(layout.size(), layout.alignment())
+      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |         |
+      |         Triggering operation
+      |         3: Call trace
+      --> $TESTCASE_ROOT/zero_alloc.rs:13:21
+   11 |  fn alloc_zeroed_zero() {
+      |  --------------------- 1: Entry point
+   12 |      let lay = Layout::from_size_align(0, 1).unwrap();
+   13 |      let _ = unsafe { alloc_zeroed(lay) };
+      |                      ----------------- 2: Call trace
+  PC 1: empty
+  
+  => Running zero_alloc::realloc_zero...
+  error: zero_alloc::realloc_zero: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Invalid allocation, wrong size or align provided in zero_alloc::realloc_zero
+      --> $RUSTLIB/library/alloc/src/alloc.rs:259:13
+  251 |      unsafe { realloc_nonnull(NonNull::new_unchecked(ptr), layout, new_size) }
+      |              -------------------------------------------------------------- 3: Call trace
+      .  
+  259 |      unsafe { __rust_realloc(ptr, layout.size(), layout.alignment(), new_size) }
+      |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |              |
+      |              Triggering operation
+      |              4: Call trace
+      --> $TESTCASE_ROOT/zero_alloc.rs:23:20
+   18 |  fn realloc_zero() {
+      |  ---------------- 1: Entry point
+      .  
+   23 |              let q = realloc(p, lay, 0);
+      |                     ------------------ 2: Call trace
+  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffffa)
+  
+  => Running zero_alloc::alloc_one...
+  note: zero_alloc::alloc_one: done in <time>, ran 1 branch
+  PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffffd)
+  
+  [1]

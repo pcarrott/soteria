@@ -72,8 +72,11 @@ module M (StateM : State.StateM.S) = struct
     in
     let max_size = Layout.max_value_z (Signed Isize) in
     let max_size = Typed.BitVec.usize max_size in
+    (* Allocating zero bytes is undefined behaviour *)
     let* () =
-      assert_ (Usize.(1s) <=@ align &&@ (size <=@ max_size)) `InvalidAlloc
+      assert_
+        (Usize.(0s) <@ size &&@ (Usize.(1s) <=@ align) &&@ (size <=@ max_size))
+        `InvalidAlloc
     in
     with_alloc size
       ~succeed:(fun () -> State.alloc_untyped ~zeroed ~size ~align ())
@@ -119,6 +122,8 @@ module M (StateM : State.StateM.S) = struct
         (prev_align ==?@ align &&@ (prev_size ==?@ old_size))
         `InvalidAlloc
     in
+    (* Reallocating to zero bytes is undefined behaviour *)
+    let* () = assert_ (Usize.(0s) <@ size) `InvalidAlloc in
     (* On failure, the block is left as it is *)
     with_alloc size
       ~fail:(fun () -> ok (Typed.Ptr.null_f ()))

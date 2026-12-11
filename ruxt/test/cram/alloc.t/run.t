@@ -24,7 +24,7 @@ Allocations of a symbolic number of elements of a type variable answer within
 the solver timeout
   $ ruxt array.rs --solver-timeout 50
   Compiling... done in <time>
-  Invalid free at array.rs:10:17-55, witnessed by:
+  Invalid allocation, wrong size or align provided at array.rs:18:22-35, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;
@@ -39,7 +39,6 @@ the solver timeout
               }
           }
       }
-      let v1 = crate::Map::<T0>::with_capacity(0usize);
-      core::mem::drop(v1);
+      crate::Map::<T0>::with_capacity(0usize);
   }
   [1]
