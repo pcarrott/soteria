@@ -1144,6 +1144,10 @@ module Make (StateImpl : State.S) = struct
         State.with_exposed v
     | CastRawPtr to_ty -> (
         match (from_ty, to_ty) with
+        (* Charon lowers a constant pointer without provenance to a cast of its
+           address *)
+        | TScalar (TInteger _), TRawPtr _ ->
+            ok (Typed.Ptr.of_address_f (as_usize ()))
         | _, (TRef (_, to_ty, _) | TRawPtr (to_ty, _)) ->
             let+ to_ty = Layout.normalise to_ty in
             if Layout.is_dst to_ty then v
