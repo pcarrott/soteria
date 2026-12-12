@@ -70,12 +70,16 @@ module Instances = struct
 
   (* The assignments of candidate terms to all the bound variables *)
   let assignments candidates =
-    List.fold_right
-      (fun (x, cs) tails ->
-        Seq.flat_map
-          (fun c -> Seq.map (fun tail -> (x, c) :: tail) tails)
-          (List.to_seq cs))
-      candidates (Seq.return [])
+    (* Checked first, as the product of the others' candidates would otherwise
+       be enumerated before finding that it is empty *)
+    if List.exists (fun (_, cs) -> List.is_empty cs) candidates then Seq.empty
+    else
+      List.fold_right
+        (fun (x, cs) tails ->
+          Seq.flat_map
+            (fun c -> Seq.map (fun tail -> (x, c) :: tail) tails)
+            (List.to_seq cs))
+        candidates (Seq.return [])
 
   let instance binders exprs assignment =
     let eqs = List.map (fun (x, c) -> Svalue.Bool.sem_eq x c) assignment in
