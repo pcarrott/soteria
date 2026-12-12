@@ -495,10 +495,33 @@ module Adt = struct
   let as_type_var_opt v =
     match kind v with Extension (PolyVal ty_id) -> Some ty_id | _ -> None
 
+  (* Renames the type variables of the ADTs within a value's type *)
+  let rec map_poly_ty f ty =
+    let adt =
+      let visitor =
+        object
+          inherit [_] Types.map_ty
+
+          method! visit_TVar _ =
+            function Free id -> TVar (Free (f id)) | v -> TVar v
+        end
+      in
+      visitor#visit_type_decl_ref ()
+    in
+    match ty with
+    | TExtension (TEnum tref) -> TExtension (TEnum (adt tref))
+    | TExtension (TUnion tref) -> TExtension (TUnion (adt tref))
+    | TExtension (TTuple tys) ->
+        TExtension (TTuple (List.map (map_poly_ty f) tys))
+    | TExtension (TArray (ty, n)) -> TExtension (TArray (map_poly_ty f ty, n))
+    | TSeq ty -> TSeq (map_poly_ty f ty)
+    | ty -> ty
+
   let rec map_poly f v =
     match kind v with
     | Extension (PolyVal ty_id) -> mk_poly (f ty_id)
-    | Extension ext -> Ext0.mk ( <| ) (get_ty v) (Ext0.eval (map_poly f) ext)
+    | Extension ext ->
+        Ext0.mk ( <| ) (map_poly_ty f (get_ty v)) (Ext0.eval (map_poly f) ext)
     | Triop (Ite, c, a, b) ->
         Bool.ite (map_poly f c) (map_poly f a) (map_poly f b)
     | Binop (Eq, a, b) -> sem_eq_untyped (map_poly f a) (map_poly f b)
