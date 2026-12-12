@@ -687,8 +687,9 @@ module Make (Borrows : Tree_borrows.M(DecayMap.SM).S) = struct
         let* hd = scalar_to_bv hd in
         let* tl = DecayMap.SM.map_list tl ~f:scalar_to_bv in
         let bv = List.fold_left BV.concat hd tl in
-        let+ res = Value_codec.transmute_one ~to_ty:ty bv in
-        Ok res
+        let offset, len = t.range in
+        lift_miss ~offset ~len
+        @@ decode_mem_val ~ty (Scalar Typed.((bv : T.sint t :> T.scalar t)))
     | _ -> L.failwith "Impossible"
 
   let decode_tree ~ty (t : Tree.t) =
