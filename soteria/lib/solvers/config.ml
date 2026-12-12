@@ -4,6 +4,12 @@ type t = {
       [@names [ "solver-timeout" ]]
       [@env "SOTERIA_SOLVER_TIMEOUT"]
       (** Set the solver timeout in miliseconds*)
+  solver_rlimit : int option;
+      [@docs "SOLVER OPTIONS"]
+      [@names [ "solver-rlimit" ]]
+      [@env "SOTERIA_SOLVER_RLIMIT"]
+      (** Set the solver's resource limit for each query (Z3's rlimit). Unlike
+          the timeout, it does not depend on the machine's load. *)
   dump_smt_file : string option;
       [@docs "SOLVER OPTIONS"] [@names [ "dump-smt"; "dump-smt-to" ]]
       (** Dump the SMT queries to the given file*)

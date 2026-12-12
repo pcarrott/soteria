@@ -29,9 +29,13 @@ module Make (Value : Value.S) :
   let set_timeout solver timeout =
     command solver (set_option ":timeout" (string_of_int timeout))
 
+  let set_rlimit solver rlimit =
+    command solver (set_option ":rlimit" (string_of_int rlimit))
+
   let () =
     register_solver_init (fun solver ->
-        Option.iter (set_timeout solver) (Config.get ()).solver_timeout)
+        Option.iter (set_timeout solver) (Config.get ()).solver_timeout;
+        Option.iter (set_rlimit solver) (Config.get ()).solver_rlimit)
 
   let solver_log =
     let debug ~prefix thunk = [%l.smt "%s: %s" prefix (thunk ())] in
@@ -149,15 +153,20 @@ module Make (Value : Value.S) :
         [%l.info "Solver returned unknown"];
         Unknown
 
-  (* Z3 has no timeout when it is the largest unsigned 32-bit integer *)
+  (* Z3 has no timeout when it is the largest unsigned 32-bit integer, and no
+     resource limit when it is 0 *)
   let check_sat_untimed solver =
-    match (Config.get ()).solver_timeout with
-    | None -> check_sat solver
-    | Some timeout ->
-        set_timeout solver.smt 0xFFFF_FFFF;
-        Fun.protect
-          ~finally:(fun () -> set_timeout solver.smt timeout)
-          (fun () -> check_sat solver)
+    let lift set none limit k () =
+      match limit with
+      | None -> k ()
+      | Some limit ->
+          set solver.smt none;
+          Fun.protect ~finally:(fun () -> set solver.smt limit) k
+    in
+    let config = Config.get () in
+    lift set_timeout 0xFFFF_FFFF config.solver_timeout
+      (lift set_rlimit 0 config.solver_rlimit (fun () -> check_sat solver))
+      ()
 
   let push solver n =
     for _ = 1 to n do

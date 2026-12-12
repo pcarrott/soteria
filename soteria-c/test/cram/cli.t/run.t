@@ -57,6 +57,10 @@
          --dump-smt-to=VAL, --dump-smt=VAL
              Dump the SMT queries to the given file
   
+         --solver-rlimit=INT (absent SOTERIA_SOLVER_RLIMIT env)
+             Set the solver's resource limit for each query (Z3's rlimit).
+             Unlike the timeout, it does not depend on the machine's load.
+  
          --solver-timeout=INT (absent SOTERIA_SOLVER_TIMEOUT env)
              Set the solver timeout in miliseconds
   
@@ -260,6 +264,9 @@
          SOTERIA_SHOW_MANIFEST_SUMMARIES
              See option --show-manifest-summaries.
   
+         SOTERIA_SOLVER_RLIMIT
+             See option --solver-rlimit.
+  
          SOTERIA_SOLVER_TIMEOUT
              See option --solver-timeout.
   
@@ -289,6 +296,10 @@
   SOLVER OPTIONS
          --dump-smt-to=VAL, --dump-smt=VAL
              Dump the SMT queries to the given file
+  
+         --solver-rlimit=INT (absent SOTERIA_SOLVER_RLIMIT env)
+             Set the solver's resource limit for each query (Z3's rlimit).
+             Unlike the timeout, it does not depend on the machine's load.
   
          --solver-timeout=INT (absent SOTERIA_SOLVER_TIMEOUT env)
              Set the solver timeout in miliseconds
@@ -514,6 +525,9 @@
          SOTERIA_SHOW_MANIFEST_SUMMARIES
              See option --show-manifest-summaries.
   
+         SOTERIA_SOLVER_RLIMIT
+             See option --solver-rlimit.
+  
          SOTERIA_SOLVER_TIMEOUT
              See option --solver-timeout.
   
@@ -548,6 +562,10 @@
   SOLVER OPTIONS
          --dump-smt-to=VAL, --dump-smt=VAL
              Dump the SMT queries to the given file
+  
+         --solver-rlimit=INT (absent SOTERIA_SOLVER_RLIMIT env)
+             Set the solver's resource limit for each query (Z3's rlimit).
+             Unlike the timeout, it does not depend on the machine's load.
   
          --solver-timeout=INT (absent SOTERIA_SOLVER_TIMEOUT env)
              Set the solver timeout in miliseconds
@@ -755,6 +773,9 @@
          SOTERIA_SHOW_MANIFEST_SUMMARIES
              See option --show-manifest-summaries.
   
+         SOTERIA_SOLVER_RLIMIT
+             See option --solver-rlimit.
+  
          SOTERIA_SOLVER_TIMEOUT
              See option --solver-timeout.
   
@@ -785,6 +806,10 @@
   SOLVER OPTIONS
          --dump-smt-to=VAL, --dump-smt=VAL
              Dump the SMT queries to the given file
+  
+         --solver-rlimit=INT (absent SOTERIA_SOLVER_RLIMIT env)
+             Set the solver's resource limit for each query (Z3's rlimit).
+             Unlike the timeout, it does not depend on the machine's load.
   
          --solver-timeout=INT (absent SOTERIA_SOLVER_TIMEOUT env)
              Set the solver timeout in miliseconds
@@ -988,6 +1013,9 @@
   
          SOTERIA_SHOW_MANIFEST_SUMMARIES
              See option --show-manifest-summaries.
+  
+         SOTERIA_SOLVER_RLIMIT
+             See option --solver-rlimit.
   
          SOTERIA_SOLVER_TIMEOUT
              See option --solver-timeout.

@@ -29,7 +29,8 @@ module type S = sig
       satisfiability or if it times out. *)
   val check_sat : t -> Symex.Solver_result.t
 
-  (** [check_sat_untimed solver] is [check_sat solver], with no timeout. *)
+  (** [check_sat_untimed solver] is [check_sat solver], with no timeout and no
+      resource limit. *)
   val check_sat_untimed : t -> Symex.Solver_result.t
 
   (** [declare_var solver var ty] declares a variable with type [ty]. *)
