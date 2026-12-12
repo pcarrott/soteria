@@ -17,7 +17,7 @@ The field of a variant that a value does not hold is left unevaluated
           }
       }
       let mut v3 = crate::SmallVec::<T0>::new();
-      crate::SmallVec::<T0>::reserve(&mut v3, 896usize);
+      crate::SmallVec::<T0>::reserve(&mut v3, 8usize);
       core::mem::drop(v3);
   }
   [1]

@@ -1094,6 +1094,10 @@ module Make (V : Value_ext) () = struct
             in
             if fits then sem_eq x (BitVec.mk_masked sz q) else v_false
           else v_false
+      | (BitVec z, Binop (Mul ck, x, y) | Binop (Mul ck, x, y), BitVec z)
+        when Z.equal z Z.zero && is_checked ck ->
+          let z = BitVec.zero (size_of v1.node.ty) in
+          or_ (sem_eq x z) (sem_eq y z)
       (* distributing over a shared guard lets the branches cancel pairwise *)
       | Triop (Ite, b, l, r), Triop (Ite, b', l', r') when equal b b' ->
           ite b (sem_eq l l') (sem_eq r r')
