@@ -973,7 +973,14 @@ module Make (Borrows : Tree_borrows.T) = struct
   let drop_opaque ty_var (v : Typed.([< T.any ] t)) =
     [%l.debug
       "Executing Drop_opaque of %a: %a" Typed.ppa v Types.pp_type_var_id ty_var];
-    with_opaques @@ Opaque.drop ty_var (Typed.as_any v)
+    let v = Typed.as_any v in
+    if Opaque.Block.is_wildcard v then
+      let@ () = with_loc_err ~trace:"Drop of a type variable" () in
+      let** size = lift_layout @@ Layout.size_of (TVar (Free ty_var)) in
+      if%sat size ==@ Usize.(0s) then
+        with_opaques @@ Opaque.drop ~sized:false ty_var v
+      else with_opaques @@ Opaque.drop ~sized:true ty_var v
+    else with_opaques @@ Opaque.drop ~sized:false ty_var v
 
   let add_error e =
     let@ errors = with_errors_sym in

@@ -77,9 +77,18 @@ module Block = struct
 
   open SM.Syntax
 
-  let drop (v : Value.t) : (unit, 'err, syn list) SM.Result.t =
+  let drop ~sized (v : Value.t) : (unit, 'err, syn list) SM.Result.t =
     let* st = SM.get_state () in
     let owned, dropped = of_opt st in
+    (* A sized value without identity, read from bytes that no value of its type
+       variable wrote, may stand for any owned value: a witness cannot tell
+       which one its drop stands for *)
+    let*^ () =
+      if sized && is_wildcard v && not (List.is_empty owned) then
+        Rustsymex.not_impl
+          "Dropping a sized value of a type variable read from memory"
+      else Rustsymex.return ()
+    in
     let*^ owned = remove_sym v owned in
     match owned with
     | None -> SM.Result.miss [ [ owned_fix (Value.to_syn v) ] ]
@@ -126,4 +135,4 @@ include
     end)
     (Block)
 
-let drop ty_var v = wrap ty_var (Block.drop v)
+let drop ~sized ty_var v = wrap ty_var (Block.drop ~sized v)

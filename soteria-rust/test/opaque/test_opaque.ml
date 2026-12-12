@@ -25,7 +25,7 @@ let check name expected process =
   Alcotest.(check (list string)) name expected (drop_outcomes process)
 
 let drop v st =
-  let+ res, st = Opaque.drop v st in
+  let+ res, st = Opaque.drop ~sized:false v st in
   Compo_res.map (fun () -> st) res
 
 let test_drop_owned () =
@@ -104,7 +104,7 @@ let test_round_trip () =
 let test_bi_abduction () =
   (* The fix from a [drop] miss has to be enough for the retry to succeed. *)
   let results =
-    run (Bi.wrap (Opaque.drop (int 1)) None)
+    run (Bi.wrap (Opaque.drop ~sized:false (int 1)) None)
     |> List.map (fun ((res, st), _) ->
         match res with
         | Compo_res.Ok () ->

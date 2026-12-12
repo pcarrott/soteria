@@ -157,21 +157,48 @@ module Make (State : State) = struct
     in
     (owned, List.filter reached dropped)
 
-  (* Keeps only the blocks of the post state whose location is reachable, and
-     fails if any of them is leaked. *)
-  let reachable_blocks_or_leaks ~check_leaks leaks spatial =
-    Monad.ResultM.fold_list spatial ~init:[] ~f:(fun kept syn ->
+  (* Fails if the blocks [leaked] of the post state [spatial] are leaked. The
+     leak is given up on if they only hold values of type variables that the
+     value [ret] or [spatial] hold without identity: such a value is read from
+     bytes that no value of its type variable wrote, and a witness that drops it
+     cannot tell which value of the type variable its drop stands for. *)
+  let leak_error ~ret ~spatial leaked =
+    let exprs =
+      ret
+      :: List.concat_map
+           (fun syn ->
+             let ins, outs = State.ins_outs syn in
+             ins @ outs)
+           spatial
+    in
+    let without_identity id =
+      let found = ref false in
+      let see id' =
+        if Types.TypeVarId.equal_id id id' then found := true;
+        id'
+      in
+      List.iter (fun e -> ignore (Witness.Typed.rename_tvars see e)) exprs;
+      !found
+    in
+    let unwitnessable = function
+      | State.Ser_opaques (id, _) -> without_identity id
+      | State.Ser_heap _ | State.Ser_pointers _ -> false
+    in
+    match leaked with
+    | [] -> Result.ok ()
+    | _ when List.for_all unwitnessable leaked ->
+        Result.error `UnwitnessableLeak
+    | _ -> Result.error `MemoryLeak
+
+  (* Keeps only the blocks of the post state whose location is reachable. *)
+  let reachable_blocks leaks spatial =
+    ListLabels.filter_map spatial ~f:(fun syn ->
         match syn with
-        | _ when check_leaks && is_leak leaks syn -> Result.error `MemoryLeak
         | State.Ser_opaques (id, opaques) ->
-            Result.ok
-              (State.Ser_opaques (id, reachable_opaques leaks id opaques)
-              :: kept)
-        | Ser_pointers (Sptr.DecayMap.Ser_layouts _) -> Result.ok (syn :: kept)
-        | _ when reaches (Var_hashset.mem leaks.reachable) syn ->
-            Result.ok (syn :: kept)
-        | _ -> Result.ok kept)
-    |> Result.map List.rev
+            Some (State.Ser_opaques (id, reachable_opaques leaks id opaques))
+        | Ser_pointers (Sptr.DecayMap.Ser_layouts _) -> Some syn
+        | _ when reaches (Var_hashset.mem leaks.reachable) syn -> Some syn
+        | _ -> None)
 
   (* The location of each block of the post state. *)
   let locs_of_spatial spatial =
@@ -297,7 +324,9 @@ module Make (State : State) = struct
       ~(ret : Typed.Expr.t) ~(forgotten : Typed.Expr.t list)
       ~(witness : Witness.syn) ~(pcs : Typed.Expr.t list)
       (spatial : State.syn list) :
-      (State.syn list * Typed.Expr.t list, [> `MemoryLeak ]) result =
+      ( State.syn list * Typed.Expr.t list,
+        [> `MemoryLeak | `UnwitnessableLeak ] )
+      result =
     let open Result.Syntax in
     let from_graph = reachable_vars @@ var_graph ~spatial ~pcs in
     let reachable =
@@ -307,7 +336,12 @@ module Make (State : State) = struct
       from_graph Iter.(of_list forgotten >>= Typed.Svalue.iter_vars)
     in
     let leaks = { sized; reachable; forgotten } in
-    let+ spatial = reachable_blocks_or_leaks ~check_leaks leaks spatial in
+    let+ () =
+      if check_leaks then
+        leak_error ~ret ~spatial (List.filter (is_leak leaks) spatial)
+      else Result.ok ()
+    in
+    let spatial = reachable_blocks leaks spatial in
     let pure = pure_of_pcs ~reachable ~witness ~spatial pcs in
     (spatial, pure)
 end

@@ -354,6 +354,11 @@ let exec ~fuel ({ fn; name } : t) summs =
            match Summary.make ~ty ~sized ret witness st ~forgotten pcs with
            | Ok summ -> ((ty, summ) :: summs, bugs)
            | Error `MemoryLeak -> (summs, report name path :: bugs)
+           | Error `UnwitnessableLeak ->
+               Soteria.Stats.As_ctx.push_str
+                 Soteria.Symex.StatKeys.give_up_reasons
+                 "Leak beside a value of its type variable read from memory";
+               acc
            | Error `Static ->
                Soteria.Stats.As_ctx.push_str
                  Soteria.Symex.StatKeys.give_up_reasons "Static in a summary";

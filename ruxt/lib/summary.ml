@@ -39,8 +39,10 @@ module State = struct
     | Ser_heap (_, { info = Some { kind = Static _; _ }; _ }) -> true
     | _ -> false
 
-  let owns_free_tvar ~sized (ty : Types.ty) (spatial : syn list) =
-    List.exists
+  (* The owned values in [spatial] of the type variables in [sized] that [ty]
+     does not mention *)
+  let free_tvar_opaques ~sized (ty : Types.ty) (spatial : syn list) =
+    List.filter
       (function
         | Ser_opaques (id, (owned, _)) ->
             List.exists (Types.TypeVarId.equal_id id) sized
@@ -78,7 +80,8 @@ let nondet (ty : Types.ty) : t list =
 
 let make (ret : Value.t) (witness : Witness.t) (st : State.SM.st)
     (pcs : Typed.Expr.t list) ~(forgotten : Value.t list) ~(ty : Types.ty)
-    ~(sized : Types.type_var_id list) : (t, [> `MemoryLeak | `Static ]) result =
+    ~(sized : Types.type_var_id list) :
+    (t, [> `MemoryLeak | `UnwitnessableLeak | `Static ]) result =
   let open Result.Syntax in
   let ret = Value.to_syn ret in
   let spatial = State.to_syn @@ State.of_opt st in
@@ -97,9 +100,8 @@ let make (ret : Value.t) (witness : Witness.t) (st : State.SM.st)
   let+ () =
     (* Owned values of a type variable that [ty] does not mention, that may not
        be zero-sized, are leaked: the value of the summary cannot hold them. *)
-    if check_leaks && State.owns_free_tvar ~sized ty spatial then
-      Result.error `MemoryLeak
-    else Result.ok ()
+    Prune.leak_error ~ret ~spatial
+      (if check_leaks then State.free_tvar_opaques ~sized ty spatial else [])
   in
   let asrt = Logic.Asrt.make ~spatial ~pure in
   { ret; asrt; witness }
