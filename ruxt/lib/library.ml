@@ -13,6 +13,9 @@ type t = {
   fun_decls : (Wrapper.t * Types.ty list) list;
 }
 
+(* The functions left out of the library for their generics *)
+let skipped_fns = "ruxt.skipped-fns"
+
 let get () =
   let crate = Crate.get_crate () in
   (* Trait methods can be called by safe code, except for [Drop::drop]; closures
@@ -30,21 +33,32 @@ let get () =
   in
   (* Const generics and type variables with trait bounds, other than the
      implicit [Destruct] bound, are not supported yet *)
-  let is_supported_generics (generics : Types.generic_params) =
-    List.is_empty generics.const_generics
-    && List.for_all
-         (fun (clause : Types.trait_param) ->
-           let decl = Crate.get_trait_decl clause.trait.binder_value in
-           decl.item_meta.lang_item = Some RustcLangItemDestruct)
-         generics.trait_clauses
+  let unsupported_generics (generics : Types.generic_params) =
+    let bounds =
+      List.filter_map
+        (fun (clause : Types.trait_param) ->
+          let decl = Crate.get_trait_decl clause.trait.binder_value in
+          if decl.item_meta.lang_item = Some RustcLangItemDestruct then None
+          else Some (Fmt.str "%a" Crate.pp_name decl.item_meta.name))
+        generics.trait_clauses
+    in
+    (if List.is_empty generics.const_generics then [] else [ "const generics" ])
+    @ List.sort_uniq String.compare bounds
   in
   let can_infer ({ src; item_meta; signature; generics; _ } : UllbcAst.fun_decl)
       =
     is_callable src
-    && is_supported_generics generics
     && item_meta.is_local
     && (not signature.is_unsafe)
     && (item_meta.attr_info.exported || not (Config.get ()).only_public)
+    &&
+    match unsupported_generics generics with
+    | [] -> true
+    | unsupported ->
+        Soteria.Stats.As_ctx.push_str skipped_fns
+          (Fmt.str "%a: %s" Crate.pp_name item_meta.name
+             (String.concat ", " unsupported));
+        false
   in
   let is_constructor ({ signature = { inputs; _ }; _ } : UllbcAst.fun_decl) =
     List.for_all Summary.Context.is_base_ty

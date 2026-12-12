@@ -22,21 +22,21 @@ let exec_crate ~on_bug (crate : Crate.t) =
     if config.all_bugs || List.is_empty bugs then Ok () else Error ()
   in
   (* Fetch the library and perform a bounded number of inference passes *)
-  let library = Library.get () in
-  let rec find_unsoundness passes summ_ctx =
+  let rec find_unsoundness library passes summ_ctx =
     if passes <= 0 then Result.ok () (* Fuel exhausted *)
     else (* Pass over the library and update the summary context *)
       let* summ_ctx = Library.infer_summaries ~fuel ~on_bugs summ_ctx library in
-      find_unsoundness (passes - 1) summ_ctx
+      find_unsoundness library (passes - 1) summ_ctx
   in
   (* Collect statistics from all the runs *)
   let _, stats =
     let@ () = Layout.Session.with_layout_cache in
     let@ () = Soteria.Stats.As_ctx.with_ () in
+    let library = Library.get () in
     let@ () = Soteria.Stats.As_ctx.add_time_of_to "ruxt.analysis_time" in
     (* Run the algorithm starting from the base summary context *)
     let* summ_ctx = Library.init_summaries ~fuel ~on_bugs library in
-    find_unsoundness config.pass_fuel summ_ctx
+    find_unsoundness library config.pass_fuel summ_ctx
   in
   Soteria.Stats.output stats
 

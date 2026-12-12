@@ -73,3 +73,11 @@ generic arguments are substituted
       crate::after_format(true);
   }
   [1]
+Functions with trait bounds or const generics are skipped, and listed in the
+statistics
+  $ ruxt bounds.rs --stats stats.json
+  Compiling... done in <time>
+  No type unsoundness found!
+  $ grep -o '"bounds::[a-z_]*: [^"]*"' stats.json
+  "bounds::bad_clone: core::clone::Clone"
+  "bounds::bad_array: const generics"
