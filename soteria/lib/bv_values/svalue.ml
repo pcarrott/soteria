@@ -2037,10 +2037,10 @@ module Make (V : Value_ext) () = struct
 
     and shl v1 v2 =
       match (v1.node.kind, v2.node.kind) with
-      | BitVec l, BitVec r -> mk_masked (size_of v1.node.ty) Z.(l lsl to_int r)
       | _, BitVec s when Z.equal s Z.zero -> v1
       | _, BitVec s when Z.geq s (Z.of_int (size_of v1.node.ty)) ->
           zero (size_of v1.node.ty)
+      | BitVec l, BitVec r -> mk_masked (size_of v1.node.ty) Z.(l lsl to_int r)
       | Binop (Shl, v, { node = { kind = BitVec s1; _ }; _ }), BitVec s2 ->
           let n = size_of v1.node.ty in
           shl v (mk n Z.(s1 + s2))
@@ -2074,10 +2074,10 @@ module Make (V : Value_ext) () = struct
 
     and lshr v1 v2 =
       match (v1.node.kind, v2.node.kind) with
-      | BitVec l, BitVec r -> mk_masked (size_of v1.node.ty) Z.(l asr to_int r)
       | _, BitVec s when Z.equal s Z.zero -> v1
       | _, BitVec s when Z.geq s (Z.of_int (size_of v1.node.ty)) ->
           zero (size_of v1.node.ty)
+      | BitVec l, BitVec r -> mk_masked (size_of v1.node.ty) Z.(l asr to_int r)
       | Binop (LShr, v, { node = { kind = BitVec s1; _ }; _ }), BitVec s2 ->
           let n = size_of v1.node.ty in
           lshr v (mk n Z.(s1 + s2))
@@ -2099,12 +2099,12 @@ module Make (V : Value_ext) () = struct
       let size = size_of v1.node.ty in
       let size_z = Z.of_int (size_of v1.node.ty) in
       match (v1.node.kind, v2.node.kind) with
-      | BitVec l, BitVec r ->
-          let n = size_of v1.node.ty in
-          mk_masked n Z.(Z.signed_extract l 0 n asr to_int r)
       | _, BitVec s when Z.equal s Z.zero -> v1
       | _, BitVec s when Z.geq s size_z ->
           ashr v1 (mk_masked size (Z.pred size_z))
+      | BitVec l, BitVec r ->
+          let n = size_of v1.node.ty in
+          mk_masked n Z.(Z.signed_extract l 0 n asr to_int r)
       | Binop (AShr, v, { node = { kind = BitVec s1; _ }; _ }), BitVec s2 ->
           ashr v (mk size Z.(s1 + s2))
       | _ -> Binop (AShr, v1, v2) <| v1.node.ty
