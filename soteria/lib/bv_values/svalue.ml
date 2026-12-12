@@ -1572,6 +1572,8 @@ module Make (V : Value_ext) () = struct
         of the dividend [v1] if [signed]. *)
     and rem ~signed v1 v2 =
       match (v1.node.kind, v2.node.kind) with
+      (* As in SMT-LIB, the remainder of a division by zero is the dividend *)
+      | BitVec _, BitVec r when Z.equal r Z.zero -> v1
       | BitVec l, BitVec r ->
           let size = size_of v1.node.ty in
           let l = bv_to_z signed size l in
@@ -2140,6 +2142,12 @@ module Make (V : Value_ext) () = struct
     let rec div ~signed v1 v2 =
       assert (equal_ty v1.node.ty v2.node.ty);
       match (v1.node.kind, v2.node.kind) with
+      (* As in SMT-LIB, dividing by zero gives all ones, or one for a negative
+         signed dividend *)
+      | BitVec l, BitVec r when Z.equal r Z.zero ->
+          let size = size_of v1.node.ty in
+          if signed && Z.lt (bv_to_z signed size l) Z.zero then mk size Z.one
+          else mk_masked size Z.minus_one
       | BitVec l, BitVec r ->
           let size = size_of v1.node.ty in
           let l = bv_to_z signed size l in

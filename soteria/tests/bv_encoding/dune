@@ -1,4 +1,4 @@
-(test
- (name encode_udiv)
+(tests
+ (names encode_udiv fold_div_zero)
  (libraries soteria alcotest)
  (enabled_if %{bin-available:z3}))
