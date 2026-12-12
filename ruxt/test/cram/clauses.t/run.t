@@ -73,11 +73,56 @@ generic arguments are substituted
       crate::after_format(true);
   }
   [1]
-Functions with trait bounds or const generics are skipped, and listed in the
-statistics
-  $ ruxt bounds.rs --stats stats.json
+Derivable trait bounds are supported, but calling their methods is not. Other
+trait bounds and const generics are skipped, and listed in the statistics
+  $ ruxt bounds.rs --all-bugs --stats stats.json
   Compiling... done in <time>
-  No type unsoundness found!
+  Null dereference at bounds.rs:6:13-44, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      impl core::clone::Clone for T0 {
+          fn clone(&self) -> Self {
+              unreachable!()
+          }
+      }
+      impl core::cmp::Eq for T0 {}
+      impl core::cmp::Ord for T0 {
+          fn cmp(&self, _: &Self) -> core::cmp::Ordering {
+              unreachable!()
+          }
+      }
+      impl core::cmp::PartialEq for T0 {
+          fn eq(&self, _: &Self) -> bool {
+              unreachable!()
+          }
+      }
+      impl core::cmp::PartialOrd for T0 {
+          fn partial_cmp(&self, _: &Self) -> Option<core::cmp::Ordering> {
+              unreachable!()
+          }
+      }
+      crate::bad_bounded::<T0>(T0::new());
+  }
+  [1]
   $ grep -o '"bounds::[a-z_]*: [^"]*"' stats.json
-  "bounds::bad_clone: core::clone::Clone"
+  "bounds::bad_rhs: core::cmp::PartialEq"
   "bounds::bad_array: const generics"
+  $ grep -c "Trait call core::clone::Clone::clone on generic" stats.json
+  1

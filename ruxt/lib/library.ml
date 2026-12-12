@@ -32,13 +32,16 @@ let get () =
     | _ -> false
   in
   (* Const generics and type variables with trait bounds, other than the
-     implicit [Destruct] bound, are not supported yet *)
+     implicit [Destruct] bound and derivable bounds, are not supported yet *)
   let unsupported_generics (generics : Types.generic_params) =
     let bounds =
       List.filter_map
         (fun (clause : Types.trait_param) ->
           let decl = Crate.get_trait_decl clause.trait.binder_value in
-          if decl.item_meta.lang_item = Some RustcLangItemDestruct then None
+          if
+            decl.item_meta.lang_item = Some RustcLangItemDestruct
+            || Option.is_some (Bounds.derivable_bound clause)
+          then None
           else Some (Fmt.str "%a" Crate.pp_name decl.item_meta.name))
         generics.trait_clauses
     in

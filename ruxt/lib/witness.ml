@@ -658,6 +658,22 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names } : program) =
   Format.pp_set_geometry buf_ft ~max_indent:9998 ~margin:9999;
   (* The structs of type variables without values are never constructed *)
   let constructed = ty_vars ~in_calls:false witness in
+  (* The derivable traits that the calls need each type variable to implement *)
+  let bounds id =
+    List.concat_map
+      (fun { callee = (fun_decl : UllbcAst.fun_decl), ty_args; _ } ->
+        List.filter_map
+          (fun clause ->
+            match Bounds.derivable_bound clause with
+            | Some (param, name)
+              when Types.TypeVarId.equal_id id
+                     (List.nth ty_args (Types.TypeVarId.to_int param)) ->
+                Some name
+            | _ -> None)
+          fun_decl.generics.trait_clauses)
+      (calls witness)
+    |> Bounds.with_supertraits
+  in
   let pp_struct ft (id, n) =
     let is_constructed =
       List.exists (Types.TypeVarId.equal_id id) constructed
@@ -714,7 +730,8 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names } : program) =
        }@]@,\
        }@]@,\
        }"
-      pp_ty_var id pp_ty_var id
+      pp_ty_var id pp_ty_var id;
+    List.iter (fun name -> Bounds.pp_impl pp_ty_var ft (id, name)) (bounds id)
   in
   (* Bound first, it is dropped last, once the witness has dropped all it holds:
      the values made by then that are still live are leaked *)
