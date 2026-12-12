@@ -146,12 +146,17 @@ let dummy_decl_ref =
   }
 
 (* ADTs are compared up to regions, which can differ between the instantiations
-   of a same type *)
+   of a same type, and up to trait references, which refer to the same impls by
+   coherence, even when they refer to them differently, e.g. by clauses of
+   different functions *)
 let erase_regions =
   let visitor =
     object
       inherit [_] Types.map_ty as super
       method! visit_region _ _ = RErased
+
+      method! visit_generic_args env generics =
+        super#visit_generic_args env { generics with trait_refs = [] }
 
       (* The names of bound regions do not change the type *)
       method! visit_region_param _ p = { p with name = None }
