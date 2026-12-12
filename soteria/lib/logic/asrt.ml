@@ -52,9 +52,27 @@ module M (Symex : Symex.Base) = struct
     let ins_outs (a : B.syn atom) =
       match a with Spatial p -> B.ins_outs p | Pure f -> ([ f ], [])
 
+    (** The sides [(known, learned)] of the equality [f], if its variables are
+        not all covered by the substitution, but those of [known] are and those
+        of [learned] can be learned from the value of [known] *)
+    let learnable_eq (subst : Value.Expr.Subst.t) f =
+      let learnable syn =
+        (* This value is toxic, do not use it in the symex! *)
+        let dummy_value = Value.mk_var (Var.of_int 0) (Value.Expr.ty syn) in
+        Option.is_some (Value.Expr.Subst.learn subst syn dummy_value)
+      in
+      match Value.Expr.as_eq f with
+      | Some _ when subst_covers subst f -> None
+      | Some (l, r) when subst_covers subst l && learnable r -> Some (l, r)
+      | Some (l, r) when subst_covers subst r && learnable l -> Some (r, l)
+      | _ -> None
+
     (** Returns whether the atom can be consumed. This is true only if
         - The substitution covers all in-parameters
-        - All out-parameters are either known or can be learned *)
+        - All out-parameters are either known or can be learned
+
+        or if the atom is an equality from which the variables it does not cover
+        can be learned *)
     let is_consumable (subst : Value.Expr.Subst.t) (atom : B.syn atom) : bool =
       let ins, outs = ins_outs atom in
       let learnable_pairs =
@@ -67,21 +85,33 @@ module M (Symex : Symex.Base) = struct
             (syn, dummy_value))
           outs
       in
-      List.for_all (subst_covers subst) ins
+      (List.for_all (subst_covers subst) ins
       && List.for_all
            (fun (syn, v) ->
              (* Syn.learn returns [Some _] if we can learn everything *)
              Option.is_some (Value.Expr.Subst.learn subst syn v))
-           learnable_pairs
+           learnable_pairs)
+      ||
+      match atom with
+      | Pure f -> Option.is_some (learnable_eq subst f)
+      | Spatial _ -> false
 
     let consume_atom atom st =
       let open Consumer.Syntax in
       [%l.debug "@[Consuming atom:@ %a@]" (pp_atom B.pp_syn) atom];
       match atom with
       | Spatial pred -> B.consume pred st
-      | Pure f ->
-          let+ () = Symex.Consumer.consume_pure f in
-          st
+      | Pure f -> (
+          let* subst = Consumer.expose_subst () in
+          match learnable_eq subst f with
+          | Some (known, learned) ->
+              (* Learning checks the equality *)
+              let* v = Consumer.apply_subst Fun.id known in
+              let+ () = Consumer.learn_eq learned v in
+              st
+          | None ->
+              let+ () = Symex.Consumer.consume_pure f in
+              st)
 
     let consume_partial (asrt : B.syn t) (st : B.t option) :
         (B.syn t * B.t option, B.syn list) Consumer.t =

@@ -28,6 +28,11 @@ module type Expr = sig
   (** Convenience function *)
   val subst : (t -> 'a v) -> t -> 'b v
 
+  (** [as_eq e] is [Some (l, r)] if [e] is the equality [l = r]. Returning
+      [None] is always sound: it only prevents consumption from learning the
+      variables of one side of the equality from the value of the other. *)
+  val as_eq : t -> (t * t) option
+
   (** A susbtitution projects the syntactic to the semantic world. *)
   module Subst : sig
     type expr := t

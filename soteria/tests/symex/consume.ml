@@ -52,6 +52,14 @@ let asrt_lfail =
 let expected_lfail_reason = "(0 == V|1|)"
 let asrt_missing = (x @-> y) * (y @-> z) * (y @-> t)
 
+(* The location [t] is only known through the equality [t == y] *)
+let asrt_learn_eq =
+  let open Svalue.Infix in
+  (x @-> y) * p (t ==@ y) * (t @-> z) * p (z ==@ one)
+
+let expected_learn_eq_subst =
+  {s|{V|1996| -> V|2|; V|1337| -> V|1|; V|67| -> V|2|; V|42| -> V|3|}|s}
+
 let first_and_heap () =
   let open Heap.SM.Syntax in
   let* c = Heap.SM.nondet Typed.t_int in
@@ -127,6 +135,22 @@ let test_consume_missing () =
   | Error _ -> Alcotest.fail "Consumption should hit a miss"
   | Missing _ -> () (* Expected outcome *)
 
+let test_consume_learns_from_eq () =
+  let open Compo_res in
+  let res = Symex.run ~mode:OX (run_asrt asrt_learn_eq) in
+  let res, _ =
+    match res with
+    | [ one_result ] -> one_result
+    | _ -> Alcotest.fail "Expected exactly one result"
+  in
+  match res with
+  | Ok (heap_is_empty, subst_str) ->
+      Alcotest.(check bool) "heap is empty after consumption" true heap_is_empty;
+      Alcotest.(check string)
+        "substitution matches expected" expected_learn_eq_subst subst_str
+  | Error _ -> Alcotest.fail "Consumption should be successful!"
+  | Missing _ -> Alcotest.fail "This test shouldn't have a missing error"
+
 (* ============================================================================
    Test Runner
    ============================================================================ *)
@@ -143,5 +167,7 @@ let () =
             test_consume_lfail;
           Alcotest.test_case "consume fails with Missing error" `Quick
             test_consume_missing;
+          Alcotest.test_case "consume learns from an equality" `Quick
+            test_consume_learns_from_eq;
         ] );
     ]

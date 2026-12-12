@@ -7,6 +7,9 @@ let ty (s : t) : ty = s.node.ty
 let[@inline] of_value v = v
 let subst f v = f v
 
+let as_eq (e : t) =
+  match e.node.kind with Binop (Eq, l, r) -> Some (l, r) | _ -> None
+
 module Subst = struct
   module Raw_map = PatriciaTree.MakeMap (struct
     type t = Svalue.t
