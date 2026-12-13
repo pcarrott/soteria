@@ -174,6 +174,28 @@ struct
           if is_known s e1 then learn s e2 (BitVec.sub e1 v)
           else if is_known s e2 then learn s e1 (BitVec.add v e2)
           else None
+      (* Multiplication by a known factor, against a product with the same
+         factor: e1 * c = v1 * c => e1 = v1 (or symmetrically). This is one
+         solution among others when the product overflows: [learn_eq] checks the
+         equality. *)
+      | Binop (Binop.Mul _, e1, e2) -> (
+          let value_of e =
+            fst (apply ~missing_var:(fun _ _ -> assert false) s e)
+          in
+          match v.node.kind with
+          | Binop (Binop.Mul _, v1, v2) ->
+              if is_known s e2 then
+                let c = value_of e2 in
+                if Svalue.equal c v2 then learn s e1 v1
+                else if Svalue.equal c v1 then learn s e1 v2
+                else None
+              else if is_known s e1 then
+                let c = value_of e1 in
+                if Svalue.equal c v2 then learn s e2 v1
+                else if Svalue.equal c v1 then learn s e2 v2
+                else None
+              else None
+          | _ -> None)
       (* XOR with a constant is self-inverse: e1 ^ c = v => e1 = v ^ c *)
       | Binop (Binop.BitXor, e1, e2) ->
           if is_known s e1 then learn s e2 (BitVec.xor v e1)
