@@ -248,6 +248,23 @@ let learn build learn s (x : 'g t) (v : 'g sv) =
       let part p = thin_ptr_part ~build p v in
       learn_all s [ ptr; size; align ]
         [ part PtrInner; part PtrSize; part PtrAlign ]
+  (* A union is learned block by block from a union of the same blocks *)
+  | Union bs -> (
+      let same_kind b b' =
+        match (b.value, b'.value) with
+        | Scalar _, Scalar _ -> true
+        | Aggregate (_, ty), Aggregate (_, ty') -> Types.equal_ty ty ty'
+        | _ -> false
+      in
+      let parts { value = Scalar v | Aggregate (v, _); offset; size } =
+        [ v; offset; size ]
+      in
+      match v.node.kind with
+      | Extension (Union bs')
+        when List.compare_lengths bs bs' = 0 && List.for_all2 same_kind bs bs'
+        ->
+          learn_all s (List.concat_map parts bs) (List.concat_map parts bs')
+      | _ -> None)
   | _ -> None
 
 let encode_ty = Encoding.encode_ty

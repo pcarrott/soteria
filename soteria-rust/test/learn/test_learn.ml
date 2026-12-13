@@ -64,6 +64,30 @@ let test_array () =
     (Typed.Adt.mk_array usize_ty (Iarray.of_list [ usize_var 1; usize_var 2 ]))
     (Typed.Adt.mk_array usize_ty (Iarray.of_list [ usize 3; usize 4 ]))
 
+let union blocks =
+  Typed.Adt.mk_union adt
+    (List.map
+       (fun (value, offset, size) ->
+         Typed.
+           {
+             value = Scalar (cast value);
+             offset;
+             size = BitVec.cast_nonzero size;
+           })
+       blocks)
+
+let test_union () =
+  check "values, offsets and sizes of the blocks of a union"
+    (union [ (usize_var 1, usize 0, usize_var 2) ])
+    (union [ (usize 3, usize 0, usize 8) ])
+
+let test_union_blocks_mismatch () =
+  Alcotest.(check (option string))
+    "a union of other blocks cannot be learned" None
+    (learn
+       (union [ (usize_var 1, usize 0, usize_var 2) ])
+       (union [ (usize 3, usize 0, usize 8); (usize 4, usize 8, usize 8) ]))
+
 let () =
   Alcotest.run "Learn"
     [
@@ -74,5 +98,8 @@ let () =
             test_enum_variant_mismatch;
           Alcotest.test_case "pointer" `Quick test_ptr;
           Alcotest.test_case "array" `Quick test_array;
+          Alcotest.test_case "union" `Quick test_union;
+          Alcotest.test_case "union blocks mismatch" `Quick
+            test_union_blocks_mismatch;
         ] );
     ]
