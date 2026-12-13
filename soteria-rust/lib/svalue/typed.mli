@@ -284,6 +284,10 @@ module Adt : sig
   (** Renames the type variables of the polymorphic values within a value. *)
   val map_poly : (Types.type_var_id -> Types.type_var_id) -> 'a t -> 'a t
 
+  (** Whether a polymorphic value within a value has a type variable satisfying
+      the predicate. *)
+  val exists_poly : (Types.type_var_id -> bool) -> 'a t -> bool
+
   (** Whether the enum value is of the given variant. *)
   val is_variant : Types.variant_id -> [< T.enum ] t -> [> T.sbool ] t
 

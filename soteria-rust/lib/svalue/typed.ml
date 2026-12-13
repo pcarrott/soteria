@@ -530,6 +530,19 @@ module Adt = struct
     | Unop (Not, a) -> Bool.not (map_poly f a)
     | _ -> v
 
+  let rec exists_poly f v =
+    match kind v with
+    | Extension (PolyVal ty_id) -> f ty_id
+    | Extension ext ->
+        let found = ref false in
+        Ext0.iter_vars (fun v -> found := !found || exists_poly f v) ext;
+        !found
+    | Triop (Ite, c, a, b) ->
+        exists_poly f c || exists_poly f a || exists_poly f b
+    | Binop ((Eq | And | Or), a, b) -> exists_poly f a || exists_poly f b
+    | Unop (Not, a) -> exists_poly f a
+    | _ -> false
+
   module Checked = struct
     let mk_enum tref variant vs =
       let variant =

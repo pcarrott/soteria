@@ -196,13 +196,8 @@ module Make (State : State) = struct
            spatial
     in
     let without_identity id =
-      let found = ref false in
-      let see id' =
-        if Types.TypeVarId.equal_id id id' then found := true;
-        id'
-      in
-      List.iter (fun e -> ignore (Witness.Typed.rename_tvars see e)) exprs;
-      !found
+      ListLabels.exists exprs ~f:(fun e ->
+          Typed.(Adt.exists_poly (Types.TypeVarId.equal_id id) (type_ e)))
     in
     let unwitnessable = function
       | State.Ser_opaques (id, _) -> without_identity id
