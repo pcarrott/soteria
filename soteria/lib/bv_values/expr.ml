@@ -221,4 +221,41 @@ struct
   end
 
   let subst (f : t -> t) (s : t) : t = f s
+
+  (* Replaces the variables fixed to a constant by an atom with the constant in
+     the other atoms, until no atom fixes a new variable *)
+  let simplify_conj atoms =
+    let is_const (v : t) =
+      match v.node.kind with BitVec _ | Bool _ | Float _ -> true | _ -> false
+    in
+    let fixes (e : t) =
+      match as_eq e with
+      | Some (({ node = { kind = Var _; _ }; _ } as x), c) when is_const c ->
+          Some (x, c)
+      | Some (c, ({ node = { kind = Var _; _ }; _ } as x)) when is_const c ->
+          Some (x, c)
+      | _ -> None
+    in
+    let rec loop s atoms =
+      let s' =
+        List.fold_left
+          (fun s' e ->
+            match fixes e with
+            | Some (x, c) when not (Subst.Raw_map.mem x s') ->
+                Subst.Raw_map.add x c s'
+            | _ -> s')
+          s atoms
+      in
+      if s' == s then atoms
+      else
+        let apply e =
+          match fixes e with
+          | Some (x, c) when Svalue.equal (Subst.Raw_map.find x s') c -> e
+          | _ -> fst (Subst.apply ~missing_var:mk_var s' e)
+        in
+        List.map apply atoms
+        |> List.filter (fun e -> not (Svalue.equal e Svalue.Bool.v_true))
+        |> loop s'
+    in
+    loop Subst.empty atoms
 end

@@ -10,6 +10,8 @@ let subst f v = f v
 let as_eq (e : t) =
   match e.node.kind with Binop (Eq, l, r) -> Some (l, r) | _ -> None
 
+let simplify_conj atoms = atoms
+
 module Subst = struct
   module Raw_map = PatriciaTree.MakeMap (struct
     type t = Svalue.t

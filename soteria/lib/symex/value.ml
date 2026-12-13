@@ -33,6 +33,12 @@ module type Expr = sig
       variables of one side of the equality from the value of the other. *)
   val as_eq : t -> (t * t) option
 
+  (** [simplify_conj atoms] is a conjunction equivalent to [atoms], for instance
+      where the variables that [atoms] fix to a constant are replaced with it.
+      Returning [atoms] is always sound: it only leaves the simplification to
+      the solver, each time the atoms are assumed. *)
+  val simplify_conj : t list -> t list
+
   (** A susbtitution projects the syntactic to the semantic world. *)
   module Subst : sig
     type expr := t
