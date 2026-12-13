@@ -146,28 +146,6 @@ let branch drops copy lifetimes ty wrapper =
           Interp.exec_forget_in_place ~var ty ptr
         else Interp.exec_drop_in_place drops ty ~var ptr)
   in
-  (* The inferred safe value, whose validity has been checked, constrains the
-     allocation information of its pointers. When implications between summaries
-     can learn all of its variables, it is kept as is, so that its structure,
-     and the locations of the blocks it points to, can be learned. Otherwise, it
-     is tied to a fresh symbolic value, which can always be learned.
-
-     This is decided for the whole value: a value that points to blocks of the
-     heap but also holds a part that cannot be learned is tied to a fresh value,
-     which hides the locations of its blocks, so implications that consume them
-     fail. *)
-  let assume_valid ty ret =
-    (* The layouts of the type variables are learned before the value *)
-    let* st = SM.get_heap () in
-    let known = List.map snd (layouts st) in
-    if Summary.Value.is_learnable ~known ret then
-      let* () = SM.lift @@ Summary.Value.assume_valid ty ret in
-      SM.Result.ok (ty, ret)
-    else
-      let* nondet = SM.lift @@ Summary.Value.nondet ty in
-      let* () = SM.assume [ Summary.Value.sem_eq nondet ret ] in
-      SM.Result.ok (ty, nondet)
-  in
   (* The parts of a value of type [ty] that we can learn from: the value itself,
      or, for a tuple or a box, the learnable parts of its components. Each part
      is given as a function [move_out ~var v], which moves the part out of the
@@ -211,16 +189,21 @@ let branch drops copy lifetimes ty wrapper =
         @@ ListLabels.mapi tys ~f:(fun i ty ->
             List.map (move_out_of i) (learnable_parts ty))
   in
+  (* Ends a branch by learning the part [move_out] of the value [v], named
+     [var]: the places [ptrs] are dropped after the parts of [v] that are not
+     learned, as these may borrow from them *)
+  let learn_part ~var move_out v ptrs =
+    let** ty, v = move_out ~var v in
+    let** () = drop_ptrs ptrs in
+    let* () = SM.lift @@ Summary.Value.assume_valid ty v in
+    SM.Result.ok (ty, v)
+  in
   (* Case 0: we learn from a part of the return value, and drop the rest *)
   let from_ret =
     learnable_parts ty
     |> List.map (fun move_out () ->
-        (* The reference arguments are dropped after the parts of the return
-           value that are not learned, as these may borrow from them *)
         let* var = SM.ret_var in
-        let** ty, v = move_out ~var ret in
-        let** () = drop_ptrs arg_ptrs in
-        assume_valid ty v)
+        learn_part ~var move_out ret arg_ptrs)
   in
   (* Case 0': we drop everything and learn the unit value, which checks that the
      return value can be dropped without leaking *)
@@ -240,19 +223,14 @@ let branch drops copy lifetimes ty wrapper =
           learnable_parts ty
           |> List.map (fun move_out () ->
               (* The return value and the places dropped before this one may
-                 borrow from it, so they are dropped before its value is moved
-                 out; the places dropped after it, which it may borrow from, are
-                 dropped after the parts of it that are not learned *)
+                 borrow from it, so they are dropped first *)
               let** () =
                 let** () = drop_ret () in
                 drop_ptrs (List.take i arg_ptrs)
               in
               let* () = SM.set_result var in
               let** v = SM.unbox ty ptr in
-              (* Move out the relevant component of [v] for this branch *)
-              let** ty, v = move_out ~var v in
-              let** () = drop_ptrs (List.drop (i + 1) arg_ptrs) in
-              assume_valid ty v))
+              learn_part ~var move_out v (List.drop (i + 1) arg_ptrs)))
   in
   SM.branches ((drop_all :: from_ret) @ from_ptrs)
 

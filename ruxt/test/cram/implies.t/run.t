@@ -30,3 +30,353 @@ The values are still compared
       crate::Cell::check(&v4);
   }
   [1]
+
+A summary keeps the structure of a value holding a union of a type variable
+  $ ruxt union_tvar.rs --all-bugs
+  Compiling... done in <time>
+  Memory leak in union_tvar::new, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
+      crate::new::<T0>(T0::new());
+  }
+  Null dereference at union_tvar.rs:18:13-35, witnessed by:
+  #[test]
+  fn witness() {
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      struct T0;
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+              T0
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      let v4 = crate::new::<T0>(T0::new());
+      crate::next::<T0>(&v4);
+  }
+  [1]
+  $ ruxt union_enum.rs --all-bugs
+  Compiling... done in <time>
+  Memory leak in union_enum::new, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
+      crate::new::<T0>(T0::new());
+  }
+  Null dereference at union_enum.rs:18:13-35, witnessed by:
+  #[test]
+  fn witness() {
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      struct T0;
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+              T0
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      let v4 = crate::new::<T0>(T0::new());
+      crate::next::<T0>(&v4);
+  }
+  [1]
+
+Implications learn a capacity from a size that it multiplies, so the summaries
+of a map stop growing
+  $ ruxt emap_keys.rs --all-bugs --pass-fuel 3 --solver-rlimit 200000
+  Compiling... done in <time>
+  Invalid allocation, wrong size or align provided at emap_keys.rs:33:22-35, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      #[allow(dead_code)]
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      impl core::clone::Clone for T0 {
+          fn clone(&self) -> Self {
+              unreachable!()
+          }
+      }
+      crate::Map::<T0>::with_capacity_none(0usize);
+  }
+  Memory leak in emap_keys::{emap_keys::Map<V>[TraitClause1]}::insert, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      impl core::clone::Clone for T0 {
+          fn clone(&self) -> Self {
+              unreachable!()
+          }
+      }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
+      let mut v5 = crate::Map::<T0>::with_capacity(1usize);
+      crate::Map::<T0>::insert(&mut v5, 0usize, T0::new());
+      core::mem::drop(v5);
+  }
+  Memory leak in emap_keys::{emap_keys::Map<V>[TraitClause1]}::keys, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      impl core::clone::Clone for T0 {
+          fn clone(&self) -> Self {
+              unreachable!()
+          }
+      }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
+      let mut v7 = crate::Map::<T0>::with_capacity_none(1usize);
+      crate::Map::<T0>::insert(&mut v7, 0usize, T0::new());
+      crate::Map::<T0>::keys(&v7);
+      core::mem::drop(v7);
+  }
+  Memory leak in emap_keys::{emap_keys::Map<V>[TraitClause1]}::remove, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      impl core::clone::Clone for T0 {
+          fn clone(&self) -> Self {
+              unreachable!()
+          }
+      }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
+      let mut v7 = crate::Map::<T0>::with_capacity_none(1usize);
+      crate::Map::<T0>::insert(&mut v7, 0usize, T0::new());
+      crate::Map::<T0>::remove(&mut v7, 0usize);
+  }
+  Memory leak in emap_keys::{emap_keys::Map<V>[TraitClause1]}::assert_boundaries, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      impl core::clone::Clone for T0 {
+          fn clone(&self) -> Self {
+              unreachable!()
+          }
+      }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
+      let mut v7 = crate::Map::<T0>::with_capacity_none(1usize);
+      crate::Map::<T0>::insert(&mut v7, 0usize, T0::new());
+      crate::Map::<T0>::assert_boundaries(&v7, 0usize);
+      core::mem::drop(v7);
+  }
+  Memory leak in emap_keys::{emap_keys::Map<V>[TraitClause1]}::capacity, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      impl core::clone::Clone for T0 {
+          fn clone(&self) -> Self {
+              unreachable!()
+          }
+      }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
+      let mut v7 = crate::Map::<T0>::with_capacity_none(1usize);
+      crate::Map::<T0>::insert(&mut v7, 0usize, T0::new());
+      crate::Map::<T0>::capacity(&v7);
+      core::mem::drop(v7);
+  }
+  Use after free at emap_keys.rs:72:31-65, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      impl core::clone::Clone for T0 {
+          fn clone(&self) -> Self {
+              unreachable!()
+          }
+      }
+      let mut v6 = crate::Map::<T0>::with_capacity_none(1usize);
+      crate::Map::<T0>::insert(&mut v6, 0usize, T0::new());
+      let mut v9 = crate::Map::<T0>::keys(&v6);
+      core::mem::drop(v6);
+      <crate::Keys<T0> as std::iter::Iterator>::next(&mut v9);
+  }
+  [1]
