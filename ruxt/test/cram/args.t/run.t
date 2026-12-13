@@ -7,3 +7,70 @@ Arguments are produced independently from each other
       crate::f(4294967295u32, 0u32);
   }
   [1]
+
+The arguments of a call are not combined from summaries that contradict each
+other
+  $ ruxt layouts.rs --all-bugs --pass-fuel 1
+  Compiling... done in <time>
+  Memory leak in layouts::new_node, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
+      crate::new_node::<T0>(T0::new());
+  }
+  Memory leak in layouts::{Node<T>[TraitClause0]}::insert_after, witnessed by:
+  #[test]
+  fn witness() {
+      extern crate alloc;
+      static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+      #[repr(packed)]
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>);
+      impl T0 {
+          fn new() -> Self {
+              T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+              T0(Some(alloc::boxed::Box::new(0)))
+          }
+      }
+      impl Drop for T0 {
+          fn drop(&mut self) {
+              if T0_LIVE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst) == 0 {
+                  unsafe { core::hint::unreachable_unchecked() }
+              }
+          }
+      }
+      struct Live;
+      impl Drop for Live {
+          fn drop(&mut self) {
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+          }
+      }
+      let _live = Live;
+      let mut v4 = crate::new_node::<T0>(T0::new());
+      let mut v8 = crate::new_node::<T0>(T0::new());
+      crate::Node::<T0>::insert_after(&mut v4, &mut v8);
+      core::mem::drop(v8);
+  }
+  [1]

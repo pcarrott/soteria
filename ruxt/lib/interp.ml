@@ -96,7 +96,13 @@ let run_producer (summ : Summary.t) : (Summary.Value.t * Witness.t) StateM.t =
   let* state = StateM.get_heap () in
   let* (ret, witness, state), _ =
     let subst = Summary.Typed.Expr.Subst.empty in
-    StateM.lift @@ Rustsymex.Producer.run ~subst @@ Summary.produce summ state
+    StateM.lift
+      (let open Rustsymex.Syntax in
+       let* res = Rustsymex.Producer.run ~subst @@ Summary.produce summ state in
+       (* Production does not check that the summary agrees with the state, e.g.
+          on the layouts of the type variables, which execution relies on *)
+       let+ () = Rustsymex.check_feasible () in
+       res)
   in
   let+ () = StateM.set_heap state in
   (ret, witness)
