@@ -38,17 +38,6 @@ module State = struct
   let is_static : syn -> bool = function
     | Ser_heap (_, { info = Some { kind = Static _; _ }; _ }) -> true
     | _ -> false
-
-  (* The owned values in [spatial] of the type variables in [sized] that [ty]
-     does not mention *)
-  let free_tvar_opaques ~sized (ty : Types.ty) (spatial : syn list) =
-    List.filter
-      (function
-        | Ser_opaques (id, (owned, _)) ->
-            List.exists (Types.TypeVarId.equal_id id) sized
-            && not (List.is_empty owned || Types.mentions id ty)
-        | Ser_heap _ | Ser_pointers _ -> false)
-      spatial
 end
 
 module Prune = Prune.Make (State)
@@ -78,33 +67,34 @@ let nondet (ty : Types.ty) : t list =
       let witness = Witness.Value (ty, ret) in
       { ret; asrt; witness })
 
+(* What becomes of a path that terminates successfully *)
+type outcome =
+  | Made of t  (** Its summary: the path leaks nothing *)
+  | Leaks of t option
+      (** The path leaks, which is reported; the summary of the rest, if it can
+          be summarised *)
+  | Gives_up of string  (** The path cannot be summarised, for this reason *)
+
 let make (ret : Value.t) (witness : Witness.t) (st : State.SM.st)
     (pcs : Typed.Expr.t list) ~(forgotten : Value.t list) ~(ty : Types.ty)
-    ~(sized : Types.type_var_id list) :
-    (t, [> `MemoryLeak | `UnwitnessableLeak | `Static ]) result =
-  let open Result.Syntax in
+    ~(sized : Types.type_var_id list) : outcome =
   let ret = Value.to_syn ret in
   let spatial = State.to_syn @@ State.of_opt st in
   let forgotten = List.map Value.to_syn forgotten in
   let witness = Witness.to_syn witness in
   let check_leaks = not (Config.get ()).ignore_leaks in
-  let* spatial, pure =
-    Prune.prune ~check_leaks ~sized ~ret ~forgotten ~witness ~pcs spatial
+  let spatial, pure, leak =
+    Prune.prune ~check_leaks ~ty ~sized ~ret ~forgotten ~witness ~pcs spatial
   in
   (* A static has a single address, but each execution allocates its own copy: a
      summary that holds one would let it differ from the static *)
-  let* () =
-    if List.exists State.is_static spatial then Result.error `Static
-    else Result.ok ()
-  in
-  let+ () =
-    (* Owned values of a type variable that [ty] does not mention, that may not
-       be zero-sized, are leaked: the value of the summary cannot hold them. *)
-    Prune.leak_error ~ret ~spatial
-      (if check_leaks then State.free_tvar_opaques ~sized ty spatial else [])
-  in
-  let asrt = Logic.Asrt.make ~spatial ~pure in
-  { ret; asrt; witness }
+  let static = List.exists State.is_static spatial in
+  let summ = { ret; asrt = Logic.Asrt.make ~spatial ~pure; witness } in
+  match leak with
+  | Some Unwitnessable -> Gives_up "Unwitnessable leak"
+  | Some Forgotten -> Leaks (if static then None else Some summ)
+  | Some Held -> Leaks None
+  | None -> if static then Gives_up "Static in a summary" else Made summ
 
 let produce (summ : t) (st : State.SM.st) :
     (Value.t * Witness.t * State.SM.st) Rustsymex.Producer.t =

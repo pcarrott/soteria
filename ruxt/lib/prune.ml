@@ -134,8 +134,9 @@ module Make (State : State) = struct
      unreachable value can never be used again: a dropped one is forgotten, an
      owned one that only a forgotten value reaches is forgotten with it, and an
      owned one of a zero-sized type variable, whose identity is lost, stands for
-     any value of its type variable. *)
-  let reachable_opaques leaks id (owned, dropped) =
+     any value of its type variable. With [check_leaks], a leaked one, which is
+     reported, is forgotten. *)
+  let reachable_opaques ~check_leaks leaks id (owned, dropped) =
     let reached_from set v =
       Iter.exists
         (fun (x, _) -> Var_hashset.mem set x)
@@ -148,8 +149,9 @@ module Make (State : State) = struct
       ListLabels.filter_map owned ~f:(fun v ->
           if reached_from leaks.reachable v then Some v
           else if reached_from leaks.forgotten v then None
-          else if zero_sized then
-            Some (Typed.Expr.of_value (Typed.Adt.mk_poly id))
+          else if zero_sized then Some Typed.(Expr.of_value (Adt.mk_poly id))
+          else if check_leaks && not (Iter.is_empty (Typed.Svalue.iter_vars v))
+          then None
           else Some v)
     in
     let reached v =
@@ -157,12 +159,34 @@ module Make (State : State) = struct
     in
     (owned, List.filter reached dropped)
 
-  (* Fails if the blocks [leaked] of the post state [spatial] are leaked. The
-     leak is given up on if they only hold values of type variables that the
-     value [ret] or [spatial] hold without identity: such a value is read from
-     bytes that no value of its type variable wrote, and a witness that drops it
-     cannot tell which value of the type variable its drop stands for. *)
-  let leak_error ~ret ~spatial leaked =
+  (* The owned values in [spatial] of the type variables in [sized] that [ty]
+     does not mention *)
+  let free_tvar_opaques ~sized (ty : Types.ty) (spatial : State.syn list) =
+    List.filter
+      (function
+        | State.Ser_opaques (id, (owned, _)) ->
+            List.exists (Types.TypeVarId.equal_id id) sized
+            && not (List.is_empty owned || Types.mentions id ty)
+        | Ser_heap _ | Ser_pointers _ -> false)
+      spatial
+
+  (** The leaks of a post state *)
+  type leak =
+    | Forgotten
+        (** Unreachable values are leaked: the pruned post state forgets them *)
+    | Held
+        (** Owned values of type variables that the type of the summary does not
+            mention are leaked: no summary can hold them *)
+    | Unwitnessable
+        (** The leaked values are values of type variables that are also held
+            without identity: a witness cannot show the leak *)
+
+  (* Whether the leak of the blocks [leaked] of the post state [spatial] is
+     unwitnessable: they only hold values of type variables that the value [ret]
+     or [spatial] hold without identity. Such a value is read from bytes that no
+     value of its type variable wrote, and a witness that drops it cannot tell
+     which value of the type variable its drop stands for. *)
+  let unwitnessable ~ret ~spatial leaked =
     let exprs =
       ret
       :: List.concat_map
@@ -184,18 +208,15 @@ module Make (State : State) = struct
       | State.Ser_opaques (id, _) -> without_identity id
       | State.Ser_heap _ | State.Ser_pointers _ -> false
     in
-    match leaked with
-    | [] -> Result.ok ()
-    | _ when List.for_all unwitnessable leaked ->
-        Result.error `UnwitnessableLeak
-    | _ -> Result.error `MemoryLeak
+    List.for_all unwitnessable leaked
 
   (* Keeps only the blocks of the post state whose location is reachable. *)
-  let reachable_blocks leaks spatial =
+  let reachable_blocks ~check_leaks leaks spatial =
     ListLabels.filter_map spatial ~f:(fun syn ->
         match syn with
         | State.Ser_opaques (id, opaques) ->
-            Some (State.Ser_opaques (id, reachable_opaques leaks id opaques))
+            let opaques = reachable_opaques ~check_leaks leaks id opaques in
+            Some (State.Ser_opaques (id, opaques))
         | Ser_pointers (Sptr.DecayMap.Ser_layouts _) -> Some syn
         | _ when reaches (Var_hashset.mem leaks.reachable) syn -> Some syn
         | _ -> None)
@@ -318,16 +339,13 @@ module Make (State : State) = struct
 
   (* Prunes the post state [spatial] and the path condition [pcs] of a summary
      whose value is [ret], keeping only what is reachable from [ret], and the
-     constraints on the values of its witness [witness]; if [check_leaks], fails
-     if this drops a leaked value. *)
-  let prune ~(check_leaks : bool) ~(sized : Types.type_var_id list)
-      ~(ret : Typed.Expr.t) ~(forgotten : Typed.Expr.t list)
-      ~(witness : Witness.syn) ~(pcs : Typed.Expr.t list)
-      (spatial : State.syn list) :
-      ( State.syn list * Typed.Expr.t list,
-        [> `MemoryLeak | `UnwitnessableLeak ] )
-      result =
-    let open Result.Syntax in
+     constraints on the values of its witness [witness]; if [check_leaks], also
+     returns the leak of the post state, for a summary of type [ty], if any. *)
+  let prune ~(check_leaks : bool) ~(ty : Types.ty)
+      ~(sized : Types.type_var_id list) ~(ret : Typed.Expr.t)
+      ~(forgotten : Typed.Expr.t list) ~(witness : Witness.syn)
+      ~(pcs : Typed.Expr.t list) (spatial : State.syn list) :
+      State.syn list * Typed.Expr.t list * leak option =
     let from_graph = reachable_vars @@ var_graph ~spatial ~pcs in
     let reachable =
       from_graph Iter.(Typed.Svalue.iter_vars ret <+> iter_layout_vars spatial)
@@ -336,12 +354,18 @@ module Make (State : State) = struct
       from_graph Iter.(of_list forgotten >>= Typed.Svalue.iter_vars)
     in
     let leaks = { sized; reachable; forgotten } in
-    let+ () =
-      if check_leaks then
-        leak_error ~ret ~spatial (List.filter (is_leak leaks) spatial)
-      else Result.ok ()
+    let pruned = reachable_blocks ~check_leaks leaks spatial in
+    let pure = pure_of_pcs ~reachable ~witness ~spatial:pruned pcs in
+    let leak =
+      if not check_leaks then None
+      else
+        let leaked = List.filter (is_leak leaks) spatial in
+        let held = free_tvar_opaques ~sized ty pruned in
+        if List.is_empty leaked && List.is_empty held then None
+        else if unwitnessable ~ret ~spatial (leaked @ held) then
+          Some Unwitnessable
+        else if List.is_empty held then Some Forgotten
+        else Some Held
     in
-    let spatial = reachable_blocks leaks spatial in
-    let pure = pure_of_pcs ~reachable ~witness ~spatial pcs in
-    (spatial, pure)
+    (pruned, pure, leak)
 end

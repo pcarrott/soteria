@@ -352,16 +352,15 @@ let exec ~fuel ({ fn; name } : t) summs =
        (* Successful termination: a new summary can been inferred *)
        | (((Ok (ty, ret, sized), (st, forgotten)), witness), pcs) as path -> (
            match Summary.make ~ty ~sized ret witness st ~forgotten pcs with
-           | Ok summ -> ((ty, summ) :: summs, bugs)
-           | Error `MemoryLeak -> (summs, report name path :: bugs)
-           | Error `UnwitnessableLeak ->
-               Soteria.Stats.As_ctx.push_str
-                 Soteria.Symex.StatKeys.give_up_reasons
-                 "Leak beside a value of its type variable read from memory";
-               acc
-           | Error `Static ->
-               Soteria.Stats.As_ctx.push_str
-                 Soteria.Symex.StatKeys.give_up_reasons "Static in a summary";
+           | Made summ -> ((ty, summ) :: summs, bugs)
+           | Leaks summ ->
+               (* A leak is not undefined behaviour: the path goes on without
+                  what it leaked *)
+               let summ = Option.(to_list @@ map (fun s -> (ty, s)) summ) in
+               (summ @ summs, report name path :: bugs)
+           | Gives_up reason ->
+               let open Soteria in
+               Stats.As_ctx.push_str Symex.StatKeys.give_up_reasons reason;
                acc)
        (* Unsuccessful termination: found a type unsoundness *)
        | path -> (summs, report name path :: bugs))
