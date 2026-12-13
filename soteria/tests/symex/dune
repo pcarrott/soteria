@@ -7,7 +7,8 @@
   fail_fast
   consume
   model
-  slice_closure)
+  slice_closure
+  check_feasible)
  (libraries soteria alcotest)
  (enabled_if %{bin-available:z3})
  (flags :standard -open Soteria.Tiny_values)

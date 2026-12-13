@@ -98,6 +98,12 @@ module type Core = sig
   val assume : sbool v list -> unit t
   val vanish : unit -> 'a t
 
+  (** [check_feasible ()] drops the current path if its path condition is not
+      admissible in the current mode, as is done at the end of a run. [assume]
+      does not check the path condition, so a path may otherwise go on with
+      unsatisfiable assumptions until its next branch. *)
+  val check_feasible : unit -> unit t
+
   (** Assert is a symbolic process that does not branch but tests for the
       feasibility of the input symbolic value.
 
@@ -741,6 +747,10 @@ module Make_core (Sol : Solver.Mutable_incremental) = struct
   let vanish () _f =
     Flamegraph.checkpoint ();
     ()
+
+  let check_feasible () f =
+    let mode = if Approx.As_ctx.is_ux () then Approx.UX else OX in
+    if Solver_result.admissible ~mode (Solver.sat ()) then f () else vanish () f
 
   let give_up reason _f =
     (* The bind ensures that the side effect will not be enacted before the
