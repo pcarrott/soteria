@@ -2159,6 +2159,12 @@ module Make (V : Value_ext) () = struct
           let res = Z.(l / r) in
           mk_masked size res
       | _, BitVec r when Z.equal r Z.one -> v1
+      (* (x * y) / y = x for an exact product, unless y is zero *)
+      | Binop (Mul { unsigned = true; _ }, x, y), _
+        when Stdlib.not signed && (equal y v2 || equal x v2) ->
+          let size = size_of v1.node.ty in
+          let x = if equal y v2 then x else y in
+          Bool.ite (Bool.sem_eq v2 (zero size)) (mk_masked size Z.minus_one) x
       (* this case shouldn't happen but it avoids conflicts for the next two
          patterns *)
       | ( Binop
