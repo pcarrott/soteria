@@ -95,7 +95,7 @@ let get () =
   in
   let drops = Drop.get tys in
   let copy = Copy.get tys in
-  let wrap = List.filter_map (Wrapper.make drops copy) in
+  let wrap = List.map (Wrapper.make drops copy) in
   { constructors = wrap constructors; fun_decls = wrap fun_decls }
 
 let infer_summaries ~fuel ~on_bugs summ_ctx wrappers =

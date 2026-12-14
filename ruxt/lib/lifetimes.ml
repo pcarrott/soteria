@@ -188,14 +188,11 @@ let drop_order lifetimes places =
   in
   aux [] (List.rev places) @ self_borrowed
 
-(* There is no [t] when a safe client cannot dispose of the values behind the
-   reference arguments. A value that borrows from itself and needs drop is
-   dropped at the end of its block, after the places it may borrow from, unless
-   it is [undroppable]: it is then wrapped in [ManuallyDrop] in its block. When
-   the function outputs a mutable reference, the values written behind it are
-   bound after the call, so those that borrow from themselves cannot be moved
-   into the block. *)
-let make drops (fun_decl : UllbcAst.fun_decl) : t option =
+(* A value behind a reference argument, or written behind a mutable reference
+   output, that borrows from itself and needs drop is dropped at the end of its
+   block, after the places it may borrow from, unless it is [undroppable]: it is
+   then wrapped in [ManuallyDrop] in its block. *)
+let make (fun_decl : UllbcAst.fun_decl) : t =
   let Types.{ inputs; output; _ } = fun_decl.signature in
   let edges =
     declared fun_decl @ List.concat_map implied (output :: inputs)
@@ -224,11 +221,7 @@ let make drops (fun_decl : UllbcAst.fun_decl) : t option =
   in
   let places = arg_places @ written_places in
   let borrowed = union (List.map (fun (r, _) -> closure r) places) in
-  let lifetimes = { outlived = closure; borrowed } in
-  let is_scoped (r, ty) =
-    self_borrows lifetimes r ty && Drop.needs_drop drops ty <> Drop.No
-  in
-  if List.exists is_scoped written_places then None else Some lifetimes
+  { outlived = closure; borrowed }
 
 (* Whether the value of type [ty] in the place of a reference argument, which
    may borrow from itself, cannot be dropped: its drop may use the lifetimes of

@@ -327,6 +327,44 @@ the lender
   Compiling... done in <time>
   No type unsoundness found!
 
+Values written behind mutable reference outputs that borrow from themselves are
+dropped at the end of a block of their own, or wrapped in ManuallyDrop there
+  $ ruxt written_self.rs
+  Compiling... done in <time>
+  Memory leak in written_self::get, witnessed by:
+  #[test]
+  fn witness() {
+      {
+          let v14;
+          {
+              let mut v2;
+              v2 = crate::new();
+              let v1 = crate::get(&mut v2);
+              v14 = crate::d();
+              let _v16 = core::mem::replace(v1, &v14);
+          }
+      }
+  }
+  [1]
+
+  $ ruxt written_forget.rs
+  Compiling... done in <time>
+  Memory leak in written_forget::get, witnessed by:
+  #[test]
+  fn witness() {
+      {
+          let v14;
+          {
+              let mut v2;
+              v2 = crate::new();
+              let v1 = crate::get(&mut v2);
+              v14 = core::mem::ManuallyDrop::new(crate::d());
+              let _v16 = core::mem::replace(v1, &*v14);
+          }
+      }
+  }
+  [1]
+
 The place of a reference argument ends before the places it outlives, in a
 block of its own
   $ ruxt dangling_place.rs

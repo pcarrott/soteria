@@ -227,10 +227,8 @@ let branch drops lifetimes ty wrapper =
   in
   SM.branches ((drop_all :: from_ret) @ from_ptrs)
 
-(* Functions that [Lifetimes.make] rejects are not run *)
-let make drops copy fun_decl : (t * Types.ty list) option =
-  let open Option.Syntax in
-  let+ lifetimes = Lifetimes.make drops fun_decl in
+let make drops copy fun_decl : t * Types.ty list =
+  let lifetimes = Lifetimes.make fun_decl in
   let Types.{ inputs; output = ty; _ } = fun_decl.signature in
   (* The summaries are given for the leaves of the types *)
   let written_tys =
