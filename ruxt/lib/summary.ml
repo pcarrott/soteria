@@ -38,6 +38,22 @@ module State = struct
   let is_static : syn -> bool = function
     | Ser_heap (_, { info = Some { kind = Static _; _ }; _ }) -> true
     | _ -> false
+
+  (* The layouts of the type variables in the heap state [st] *)
+  let layouts st =
+    Sptr.DecayMap.get_layouts (of_opt st).pointers
+    |> Layout.Ctx.of_opt
+    |> Layout.Ctx.syntactic_bindings
+    |> List.of_seq
+
+  (* The type variables whose layout in the heap state [st] may not be
+     zero-sized on the current path *)
+  let sized_ty_vars st : Types.type_var_id list Rustsymex.t =
+    let open Typed.Infix in
+    Rustsymex.fold_list ~init:[] (layouts st) ~f:(fun acc (id, size) ->
+        Rustsymex.map
+          (fun zero -> if zero then acc else id :: acc)
+          (Rustsymex.assert_ (size ==@ Typed.Syntax.Usize.(0s))))
 end
 
 module Prune = Prune.Make (State)

@@ -115,13 +115,6 @@ let return drops copy ty summs wrapper =
   in
   (ret, arg_ptrs @ places)
 
-(* The layouts of the type variables in the heap state [st] *)
-let layouts st =
-  Sptr.DecayMap.get_layouts (State.of_opt st).pointers
-  |> Layout.Ctx.of_opt
-  |> Layout.Ctx.syntactic_bindings
-  |> List.of_seq
-
 let branch drops copy lifetimes ty wrapper =
   (* Obtain the result from the executing the function call *)
   let** ret, arg_ptrs = wrapper in
@@ -252,18 +245,6 @@ let make drops copy fun_decl : (t * Types.ty list) option =
   in
   ({ name = fun_decl.item_meta.name; fn }, tys)
 
-(* The type variables whose layout may not be zero-sized on the current path.
-   Values of a type variable only lose their identity in memory on paths where
-   its size is zero. *)
-let sized_ty_vars () : Types.type_var_id list SM.t =
-  let open Typed.Infix in
-  let* st = SM.get_heap () in
-  SM.lift
-  @@ Rustsymex.fold_list ~init:[] (layouts st) ~f:(fun acc (id, size) ->
-      Rustsymex.map
-        (fun zero -> if zero then acc else id :: acc)
-        (Rustsymex.assert_ (size ==@ Typed.Syntax.Usize.(0s))))
-
 type place = At of Meta.span_data | In of Types.name
 
 let pp_place ft = function
@@ -306,7 +287,8 @@ let report name (((res, (state, _)), witness), pcs) =
         in
         (false, Fmt.str "%a" Error.pp e, where, [])
   in
-  let program = Witness.program ~sized ~pcs ~layouts:(layouts state) witness in
+  let layouts = State.layouts state in
+  let program = Witness.program ~sized ~pcs ~layouts witness in
   { leak; what; where; program }
 
 let exec ~fuel ({ fn; name } : t) summs =
@@ -315,7 +297,10 @@ let exec ~fuel ({ fn; name } : t) summs =
     (let** ty, ret = fn summs in
      (* Only the leak check needs the sized type variables *)
      let* sized =
-       if (Config.get ()).ignore_leaks then SM.return [] else sized_ty_vars ()
+       if (Config.get ()).ignore_leaks then SM.return []
+       else
+         let* st = SM.get_heap () in
+         SM.lift (State.sized_ty_vars st)
      in
      SM.Result.ok (ty, ret, sized))
   |> Rustsymex.run ~stats:Caller ~mode:UX ~fuel
