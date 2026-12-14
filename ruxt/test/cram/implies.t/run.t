@@ -206,6 +206,18 @@ encode them
   }
   [1]
 
+A part of a value that implications cannot learn stays tied to it by an
+equation in the summary
+  $ ruxt square.rs --all-bugs
+  Compiling... done in <time>
+  Null dereference at square.rs:21:21-43, witnessed by:
+  #[test]
+  fn witness() {
+      let v4 = crate::new(2u16);
+      crate::W::four(&v4);
+  }
+  [1]
+
 Implications learn a capacity from a size that it multiplies, so the summaries
 of a map stop growing
   $ ruxt emap_keys.rs --all-bugs --pass-fuel 3 --solver-rlimit 200000
