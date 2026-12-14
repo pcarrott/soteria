@@ -123,6 +123,7 @@ module type S = sig
 
   val sem_eq : 'a t -> 'b t -> sbool t
   val sem_eq_untyped : 'a t -> 'b t -> sbool t
+  val sem_eq_parts : 'a t -> 'b t -> sbool t
 
   (** Boolean operations *)
 

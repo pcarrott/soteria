@@ -100,6 +100,11 @@ module type S = sig
   val ppa : Format.formatter -> 'a t -> unit
   val sem_eq_untyped : 'a t -> 'b t -> sbool t
 
+  (** [sem_eq_parts v1 v2] implies [sem_eq_untyped v1 v2], and may be stronger
+      than it, for instance by equating the matching parts of structured values:
+      it must only be asserted or assumed, never negated. *)
+  val sem_eq_parts : 'a t -> 'b t -> sbool t
+
   (** [mk_var var ty] creates a symbolic variable with name [var] and type [ty].
   *)
   val mk_var : Var.t -> 'a ty -> 'a t

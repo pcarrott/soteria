@@ -497,6 +497,8 @@ let rec sem_eq v1 v2 =
 let sem_eq_untyped v1 v2 =
   if equal_ty v1.node.ty v2.node.ty then sem_eq v1 v2 else v_false
 
+let sem_eq_parts = sem_eq_untyped
+
 (** {2 General constructors} *)
 
 let mk_unop : Unop.t -> t -> t = function Not -> not

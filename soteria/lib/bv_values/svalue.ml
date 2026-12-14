@@ -381,6 +381,11 @@ module type Value_ext = sig
     'g super_t ->
     'subst option
 
+  (** [eq_parts x1 x2] are pairs of svalues nested in [x1] and [x2] whose
+      equalities together imply that [x1] and [x2] are equal, or [None]. They
+      may be stronger than the equality of [x1] and [x2]. *)
+  val eq_parts : 'g t -> 'g t -> ('g super_t * 'g super_t) list option
+
   (** [encode_ty encode_ty ty] is the SMT-LIB sort representing [ty];
       [encode_ty] encodes the types nested inside it. The encoder may use
       {{!Soteria.Solvers.Decls.declare}[Solvers.Decls.declare]} to introduce
@@ -419,6 +424,7 @@ module Dummy_ext : Value_ext = struct
   let eval _ (x : _ t) = match x with _ -> .
   let apply_subst _ ~missing_var:_ _ (x : _ t) = match x with _ -> .
   let learn _ _ _ (x : _ t) _ = match x with _ -> .
+  let eq_parts (x : _ t) _ = match x with _ -> .
   let encode_ty _ (x : _ ty) = match x with _ -> .
   let encode_value _ _ ~ty:_ (x : _ t) = match x with _ -> .
 end
@@ -671,6 +677,12 @@ module Make (V : Value_ext) () = struct
     val exists_3 : not_in:t -> ty -> ty -> ty -> (t -> t -> t -> t) -> t
     val sem_eq : t -> t -> t
     val sem_eq_untyped : t -> t -> t
+
+    (** [sem_eq_parts v1 v2] implies [sem_eq_untyped v1 v2]: the equalities of
+        the matching parts of [v1] and [v2], as given by {!Value_ext.eq_parts}.
+        It may be stronger than the equality, so it must only be asserted or
+        assumed, never negated. *)
+    val sem_eq_parts : t -> t -> t
   end
 
   module type BitVec = sig
@@ -1264,6 +1276,17 @@ module Make (V : Value_ext) () = struct
       match v1.node.kind with Bool true -> v_true | _ -> or_ v1 (v2 ())
 
     let conj l = List.fold_left and_ v_true l
+
+    let rec sem_eq_parts v1 v2 =
+      if Stdlib.not (equal_ty v1.node.ty v2.node.ty) then v_false
+      else
+        match (v1.node.kind, v2.node.kind) with
+        | Extension x1, Extension x2 -> (
+            match Ext.eq_parts x1 x2 with
+            | Some pairs ->
+                conj (List.map (fun (a, b) -> sem_eq_parts a b) pairs)
+            | None -> sem_eq v1 v2)
+        | _ -> sem_eq v1 v2
 
     let rec split_ands (sv : t) (f : t -> unit) : unit =
       match sv.node.kind with

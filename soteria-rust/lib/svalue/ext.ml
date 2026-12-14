@@ -267,5 +267,40 @@ let learn build learn s (x : 'g t) (v : 'g sv) =
       | _ -> None)
   | _ -> None
 
+let eq_parts (x1 : 'g t) (x2 : 'g t) : ('g sv * 'g sv) list option =
+  let zip vs1 vs2 =
+    if List.compare_lengths vs1 vs2 = 0 then Some (List.combine vs1 vs2)
+    else None
+  in
+  (* The values of aggregates of different types may be laid out differently
+     even when their svalue types agree, while scalars with the same svalue type
+     and value have the same bytes, which [sem_eq_parts] checks *)
+  let same_kind b b' =
+    match (b.value, b'.value) with
+    | Scalar _, Scalar _ -> true
+    | Aggregate (_, ty), Aggregate (_, ty') -> Types.equal_ty ty ty'
+    | _ -> false
+  in
+  let parts { value = Scalar v | Aggregate (v, _); offset; size } =
+    [ v; offset; size ]
+  in
+  match (x1, x2) with
+  | Tuple vs1, Tuple vs2 -> zip vs1 vs2
+  | Enum (var1, vs1), Enum (var2, vs2) when Types.equal_variant_id var1 var2 ->
+      zip vs1 vs2
+  | Ptr (p1, m1), Ptr (p2, m2) -> Some [ (p1, p2); (m1, m2) ]
+  | Array es1, Array es2 -> zip (Iarray.to_list es1) (Iarray.to_list es2)
+  | ThinPtr p1, ThinPtr p2 when Option.equal Ptr_tag.equal p1.tag p2.tag ->
+      Some [ (p1.ptr, p2.ptr); (p1.size, p2.size); (p1.align, p2.align) ]
+  | PtrMeta MetaUnit, PtrMeta MetaUnit -> Some []
+  | PtrMeta (MetaLen l1), PtrMeta (MetaLen l2)
+  | PtrMeta (MetaVTable l1), PtrMeta (MetaVTable l2) ->
+      Some [ (l1, l2) ]
+  (* Unions with the same blocks are equal, but not only them *)
+  | Union bs1, Union bs2
+    when List.compare_lengths bs1 bs2 = 0 && List.for_all2 same_kind bs1 bs2 ->
+      zip (List.concat_map parts bs1) (List.concat_map parts bs2)
+  | _ -> None
+
 let encode_ty = Encoding.encode_ty
 let encode_value = Encoding.encode_value

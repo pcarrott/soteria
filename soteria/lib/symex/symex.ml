@@ -1024,7 +1024,7 @@ module Base_extension (Core : Core) = struct
                    free variables.")
               subst expr
           in
-          assert_pure (Value.sem_eq_untyped v v') subst
+          assert_pure (Value.sem_eq_parts v v') subst
 
     let expose_subst () : (subst, 'fix) t = fun subst -> Result.ok (subst, subst)
     let from_raw_UNSAFE x = x
