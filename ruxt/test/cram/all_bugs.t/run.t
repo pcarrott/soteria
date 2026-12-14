@@ -84,10 +84,15 @@ free in [get] is only reached once the holder is dropped, which leaks its value
           }
       }
       let _live = Live;
-      {
+      let v1 = {
           let v6;
           v6 = crate::Holder::<T0>::new(T0::new());
-          crate::Holder::<T0>::handle(&v6);
+          let v1 = crate::Holder::<T0>::handle(&v6);
+          v1
+      };
+      {
+          static KEEP: core::sync::atomic::AtomicPtr<()> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+          KEEP.store(alloc::boxed::Box::into_raw(alloc::boxed::Box::new(v1)) as *mut (), core::sync::atomic::Ordering::SeqCst);
       }
   }
   Use after free at past_leak.rs:34:17-26, witnessed by:

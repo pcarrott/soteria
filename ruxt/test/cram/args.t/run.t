@@ -64,11 +64,11 @@ other
       struct Live;
       impl Drop for Live {
           fn drop(&mut self) {
-              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 1, "a T0 is leaked");
           }
       }
       let _live = Live;
-      {
+      let v4 = {
           let mut v4;
           {
               let mut v8;
@@ -76,6 +76,11 @@ other
               v8 = crate::new_node::<T0>(T0::new());
               crate::Node::<T0>::insert_after(&mut v4, &mut v8);
           }
+          v4
+      };
+      {
+          static KEEP: core::sync::atomic::AtomicPtr<()> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+          KEEP.store(alloc::boxed::Box::into_raw(alloc::boxed::Box::new(v4)) as *mut (), core::sync::atomic::Ordering::SeqCst);
       }
   }
   [1]

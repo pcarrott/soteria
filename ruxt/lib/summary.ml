@@ -86,9 +86,10 @@ let nondet (ty : Types.ty) : t list =
 (* What becomes of a path that terminates successfully *)
 type outcome =
   | Made of t  (** Its summary: the path leaks nothing *)
-  | Leaks of t option
-      (** The path leaks, which is reported; the summary of the rest, if it can
-          be summarised *)
+  | Leaks of t option * (Types.type_var_id * int) list
+      (** The path leaks, which is reported, with the number of values of each
+          type variable live at the end of its witness; the summary of the rest,
+          if it can be summarised *)
   | Gives_up of string  (** The path cannot be summarised, for this reason *)
 
 let make (ret : Value.t) (witness : Witness.t) (st : State.SM.st)
@@ -107,9 +108,9 @@ let make (ret : Value.t) (witness : Witness.t) (st : State.SM.st)
   let static = List.exists State.is_static spatial in
   let summ = { ret; asrt = Logic.Asrt.make ~spatial ~pure; witness } in
   match leak with
-  | Some Unwitnessable -> Gives_up "Unwitnessable leak"
-  | Some Forgotten -> Leaks (if static then None else Some summ)
-  | Some Held -> Leaks None
+  | Some (Unwitnessable, _) -> Gives_up "Unwitnessable leak"
+  | Some (Forgotten, live) -> Leaks ((if static then None else Some summ), live)
+  | Some (Held, live) -> Leaks (None, live)
   | None -> if static then Gives_up "Static in a summary" else Made summ
 
 let produce (summ : t) (st : State.SM.st) :

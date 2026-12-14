@@ -265,7 +265,7 @@ let pp_bug ft { leak; what; where; program } =
     (Witness.pp_program ~leak) program
 
 (* A bug ends its path *)
-let report name (((res, (state, _)), witness), pcs) =
+let report ?live name (((res, (state, _)), witness), pcs) =
   let leak, what, where, sized =
     match res with
     (* A call that terminates successfully is a bug only when it leaks *)
@@ -285,8 +285,15 @@ let report name (((res, (state, _)), witness), pcs) =
         in
         (false, Fmt.str "%a" Error.pp e, where, [])
   in
+  (* A leak is reported at the end of a path that may have learned a value *)
+  let witness =
+    match res with
+    | Ok (ty, _, _) when not (Types.equal_ty ty TypesUtils.mk_unit_ty) ->
+        Witness.keep_result witness
+    | _ -> witness
+  in
   let layouts = State.layouts state in
-  let program = Witness.program ~sized ~pcs ~layouts witness in
+  let program = Witness.program ~sized ?live ~pcs ~layouts witness in
   { leak; what; where; program }
 
 let exec ~fuel ({ fn; name } : t) summs =
@@ -314,11 +321,11 @@ let exec ~fuel ({ fn; name } : t) summs =
        | (((Ok (ty, ret, sized), (st, forgotten)), witness), pcs) as path -> (
            match Summary.make ~ty ~sized ret witness st ~forgotten pcs with
            | Made summ -> ((ty, summ) :: summs, bugs)
-           | Leaks summ ->
+           | Leaks (summ, live) ->
                (* A leak is not undefined behaviour: the path goes on without
                   what it leaked *)
                let summ = Option.(to_list @@ map (fun s -> (ty, s)) summ) in
-               (summ @ summs, report name path :: bugs)
+               (summ @ summs, report ~live name path :: bugs)
            | Gives_up reason ->
                let open Soteria in
                Stats.As_ctx.push_str Symex.StatKeys.give_up_reasons reason;

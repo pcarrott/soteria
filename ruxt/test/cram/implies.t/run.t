@@ -199,11 +199,11 @@ encode them
       struct Live;
       impl Drop for Live {
           fn drop(&mut self) {
-              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 1, "a T0 is leaked");
           }
       }
       let _live = Live;
-      {
+      let v4 = {
           let mut v4;
           {
               let mut v8;
@@ -211,6 +211,11 @@ encode them
               v8 = crate::new_node::<T0>(T0::new());
               crate::Node::<T0>::insert_after(&mut v4, &mut v8);
           }
+          v4
+      };
+      {
+          static KEEP: core::sync::atomic::AtomicPtr<()> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+          KEEP.store(alloc::boxed::Box::into_raw(alloc::boxed::Box::new(v4)) as *mut (), core::sync::atomic::Ordering::SeqCst);
       }
   }
   [1]
@@ -323,7 +328,7 @@ of a map stop growing
           }
       }
       let _live = Live;
-      {
+      let v1 = {
           let mut v7;
           v7 = {
               let mut v7;
@@ -331,7 +336,12 @@ of a map stop growing
               crate::Map::<T0>::insert(&mut v7, 0usize, T0::new());
               v7
           };
-          crate::Map::<T0>::keys(&v7);
+          let v1 = crate::Map::<T0>::keys(&v7);
+          v1
+      };
+      {
+          static KEEP: core::sync::atomic::AtomicPtr<()> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+          KEEP.store(alloc::boxed::Box::into_raw(alloc::boxed::Box::new(v1)) as *mut (), core::sync::atomic::Ordering::SeqCst);
       }
   }
   Memory leak in emap_keys::{emap_keys::Map<V>[TraitClause1]}::remove, witnessed by:
@@ -366,7 +376,7 @@ of a map stop growing
           }
       }
       let _live = Live;
-      {
+      let v7 = {
           let mut v7;
           v7 = {
               let mut v7;
@@ -375,6 +385,11 @@ of a map stop growing
               v7
           };
           crate::Map::<T0>::remove(&mut v7, 0usize);
+          v7
+      };
+      {
+          static KEEP: core::sync::atomic::AtomicPtr<()> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+          KEEP.store(alloc::boxed::Box::into_raw(alloc::boxed::Box::new(v7)) as *mut (), core::sync::atomic::Ordering::SeqCst);
       }
   }
   Memory leak in emap_keys::{emap_keys::Map<V>[TraitClause1]}::assert_boundaries, witnessed by:
@@ -452,7 +467,7 @@ of a map stop growing
           }
       }
       let _live = Live;
-      {
+      let v1 = {
           let mut v7;
           v7 = {
               let mut v7;
@@ -460,7 +475,12 @@ of a map stop growing
               crate::Map::<T0>::insert(&mut v7, 0usize, T0::new());
               v7
           };
-          crate::Map::<T0>::capacity(&v7);
+          let v1 = crate::Map::<T0>::capacity(&v7);
+          v1
+      };
+      {
+          static KEEP: core::sync::atomic::AtomicPtr<()> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+          KEEP.store(alloc::boxed::Box::into_raw(alloc::boxed::Box::new(v1)) as *mut (), core::sync::atomic::Ordering::SeqCst);
       }
   }
   Use after free at emap_keys.rs:72:31-65, witnessed by:

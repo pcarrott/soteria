@@ -106,7 +106,12 @@ the sizes that the path needs
   Memory leak in model_untimed::{S}::new, witnessed by:
   #[test]
   fn witness() {
-      crate::S::new(0u8, 0u8);
+      extern crate alloc;
+      let v1 = crate::S::new(0u8, 0u8);
+      {
+          static KEEP: core::sync::atomic::AtomicPtr<()> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+          KEEP.store(alloc::boxed::Box::into_raw(alloc::boxed::Box::new(v1)) as *mut (), core::sync::atomic::Ordering::SeqCst);
+      }
   }
   [1]
 

@@ -247,11 +247,15 @@ Test RUXt with opaque summaries of type variables
       struct Live;
       impl Drop for Live {
           fn drop(&mut self) {
-              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 1, "a T0 is leaked");
           }
       }
       let _live = Live;
-      crate::new::<T0>(T0::new(), T0::new());
+      let v1 = crate::new::<T0>(T0::new(), T0::new());
+      {
+          static KEEP: core::sync::atomic::AtomicPtr<()> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+          KEEP.store(alloc::boxed::Box::into_raw(alloc::boxed::Box::new(v1)) as *mut (), core::sync::atomic::Ordering::SeqCst);
+      }
   }
   [1]
   $ ruxt overwritten.rs
@@ -279,11 +283,15 @@ Test RUXt with opaque summaries of type variables
       struct Live;
       impl Drop for Live {
           fn drop(&mut self) {
-              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 1, "a T0 is leaked");
           }
       }
       let _live = Live;
-      crate::new::<T0>(T0::new(), T0::new());
+      let v1 = crate::new::<T0>(T0::new(), T0::new());
+      {
+          static KEEP: core::sync::atomic::AtomicPtr<()> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+          KEEP.store(alloc::boxed::Box::into_raw(alloc::boxed::Box::new(v1)) as *mut (), core::sync::atomic::Ordering::SeqCst);
+      }
   }
   [1]
   $ ruxt forgotten.rs
@@ -311,11 +319,15 @@ Test RUXt with opaque summaries of type variables
       struct Live;
       impl Drop for Live {
           fn drop(&mut self) {
-              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 1, "a T0 is leaked");
           }
       }
       let _live = Live;
-      crate::new::<T0>(T0::new(), T0::new());
+      let v1 = crate::new::<T0>(T0::new(), T0::new());
+      {
+          static KEEP: core::sync::atomic::AtomicPtr<()> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+          KEEP.store(alloc::boxed::Box::into_raw(alloc::boxed::Box::new(v1)) as *mut (), core::sync::atomic::Ordering::SeqCst);
+      }
   }
   [1]
   $ ruxt sized_leak.rs
@@ -343,11 +355,15 @@ Test RUXt with opaque summaries of type variables
       struct Live;
       impl Drop for Live {
           fn drop(&mut self) {
-              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, "a T0 is leaked");
+              assert_eq!(T0_LIVE.load(core::sync::atomic::Ordering::SeqCst), 1, "a T0 is leaked");
           }
       }
       let _live = Live;
-      crate::new::<T0>(T0::new(), T0::new());
+      let v1 = crate::new::<T0>(T0::new(), T0::new());
+      {
+          static KEEP: core::sync::atomic::AtomicPtr<()> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+          KEEP.store(alloc::boxed::Box::into_raw(alloc::boxed::Box::new(v1)) as *mut (), core::sync::atomic::Ordering::SeqCst);
+      }
   }
   [1]
   $ ruxt chain.rs

@@ -122,12 +122,14 @@ and 'v arg = {
 }
 
 and 'v stmt =
-  | Drop of 'v * [ `Value of drop | `Place of [ drop | `Moved ] ]
+  | Drop of 'v * [ `Value of [ drop | `Keep ] | `Place of [ drop | `Moved ] ]
       (** [Drop (var, how)] disposes of the value [var], or of the place [var]
           of a reference argument or of a value written behind a reference
           output. A place is declared in its own block, which ends here: its
           value is dropped at the end of the block, or it is wrapped in
-          [ManuallyDrop] when forgotten, or it was moved out of the place. *)
+          [ManuallyDrop] when forgotten, or it was moved out of the place. A
+          [`Keep] value is neither dropped nor leaked: it is kept in a static
+          until the end of the witness. *)
   | Read of 'v * 'v option
       (** Reads through a shared reference: the value is copied to the given
           variable, or the reference is retagged when the value is not [Copy] *)
@@ -168,6 +170,13 @@ let iter_values w f = ignore (map_values Fun.id (fun v -> Fun.const v (f v)) w)
 let to_syn : t -> syn = map_values Fun.id Value.to_syn
 let subst : (Value.syn -> Value.t) -> syn -> t = map_values Fun.id
 let rename_tvars f : syn -> syn = map_values f Fun.id
+
+(* Keeps the result of the call of [w] at its end: the result was learned, so
+   the analysed path never drops it, nor leaks what it holds *)
+let keep_result = function
+  | Call c ->
+      Call { c with stmts = c.stmts @ [ Drop (c.result, `Value `Keep) ] }
+  | w -> w
 
 (** {2 The witness monad}
 
@@ -248,6 +257,9 @@ type program = {
           that the witness shows the bugs of dropping their values twice, or
           never, with the bytes that pad it to their size *)
   fun_names : ((Types.FunDeclId.id * Types.type_var_id list) * string) list;
+  live : (Types.TypeVarId.id * int) list;
+      (** The number of values of each type variable that are live at the end of
+          the witness of a leak; any other value left is leaked *)
 }
 
 (* A type variable is instantiated by a local struct of this name, with the size
@@ -297,9 +309,9 @@ let rec ty_vars ?(in_calls = true) = function
 
 (** Instantiates the witness [w] with a model of the path condition [pcs], and
     type variables of the sizes in [layouts] in that model. The type variables
-    of [sized] are those that the witness needs to be sized, if [pcs] allows it.
-*)
-let program ?(sized = []) ~pcs ~layouts (w : t) : program =
+    of [sized] are those that the witness needs to be sized, if [pcs] allows it,
+    and [live] gives the number of their values live at its end. *)
+let program ?(sized = []) ?(live = []) ~pcs ~layouts (w : t) : program =
   let w = to_syn w in
   let ids = List.sort_uniq Types.TypeVarId.compare_id (ty_vars w) in
   (* Type variables are of the size of a box, which owns memory, or else larger,
@@ -367,6 +379,7 @@ let program ?(sized = []) ~pcs ~layouts (w : t) : program =
           if Z.geq padding Z.zero then Some (id, padding) else None)
         ids;
     fun_names = fun_names w;
+    live;
   }
 
 (** {2 Printing}
@@ -698,6 +711,17 @@ and pp_stmt ~pp_fun ~var ~pp_value ~muts ~used ~declared ft stmt =
         vars pp_var v
   | Drop (v, `Value `Run) -> Fmt.pf ft "@,core::mem::drop(%a);" pp_var v
   | Drop (v, `Value `Forget) -> Fmt.pf ft "@,core::mem::forget(%a);" pp_var v
+  (* Memory reachable from a static is not leaked *)
+  | Drop (v, `Value `Keep) ->
+      Fmt.pf ft
+        "@,\
+         @[<v 4>{@,\
+         static KEEP: core::sync::atomic::AtomicPtr<()> = \
+         core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());@,\
+         KEEP.store(alloc::boxed::Box::into_raw(alloc::boxed::Box::new(%a)) as \
+         *mut (), core::sync::atomic::Ordering::SeqCst);@]@,\
+         }"
+        pp_var v
   | Drop (_, `Place _) ->
       failwith "Expected the end of a block instead of the drop of a place"
   | Read (v, Some copy) -> Fmt.pf ft "@,let _%a = *%a;" pp_var copy pp_var v
@@ -720,7 +744,7 @@ let pp_syn ft (w : syn) =
 (** Prints the program [p] as a test running the statements of its witness; a
     witness of a [leak] checks that the values that it makes of type variables
     are dropped *)
-let pp_program ~leak ft ({ witness; sizes; boxed; fun_names } : program) =
+let pp_program ~leak ft ({ witness; sizes; boxed; fun_names; live } : program) =
   let module Sv = Typed.Svalue in
   let size id = List.assoc id sizes in
   let padding id = List.assoc_opt id boxed in
@@ -851,14 +875,16 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names } : program) =
     List.iter (fun name -> Bounds.pp_impl pp_ty_var ft (id, name)) (bounds id)
   in
   (* Bound first, it is dropped last, once the witness has dropped all it holds:
-     the values made by then that are still live are leaked *)
+     the values made by then that are still live, other than those it keeps or
+     forgets, are leaked *)
   let pp_live_check ft ids =
     let pp_assert ft id =
+      let n = Option.value ~default:0 (List.assoc_opt id live) in
       Fmt.pf ft
         "@,\
-         assert_eq!(%a_LIVE.load(core::sync::atomic::Ordering::SeqCst), 0, \"a \
-         %a is leaked\");"
-        pp_ty_var id pp_ty_var id
+         assert_eq!(%a_LIVE.load(core::sync::atomic::Ordering::SeqCst), %d, \
+         \"a %a is leaked\");"
+        pp_ty_var id n pp_ty_var id
     in
     if leak && not (List.is_empty ids) then
       Fmt.pf ft
@@ -872,9 +898,14 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names } : program) =
         (Fmt.list ~sep:Fmt.nop pp_assert)
         ids
   in
+  let keeps =
+    match witness with
+    | Call { stmts; _ } -> List.exists [%matches? Drop (_, `Value `Keep)] stmts
+    | Value _ | Build _ -> false
+  in
   (* A test in a [no_std] crate can still name [alloc] *)
   let pp_alloc ft boxed =
-    if not (List.is_empty boxed) then Fmt.pf ft "@,extern crate alloc;"
+    if keeps || not (List.is_empty boxed) then Fmt.pf ft "@,extern crate alloc;"
   in
   let var = fst in
   (* Zero-sized values are not leaked *)
