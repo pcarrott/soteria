@@ -52,7 +52,13 @@ module Make (StateImpl : State.S) = struct
         match zst_dangling with
         | Some ptr -> ok (Typed.Ptr.of_ptr_t ptr)
         | None ->
-            let* ptr = State.alloc_ty binding.ty in
+            (* The locals of a global's initialiser keep the global's kind, as
+               the global may point to them *)
+            let*^ kind = Rustsymex.get_alloc_kind () in
+            let kind : Alloc_kind.t = if kind = Heap then Stack else kind in
+            let* ptr =
+              with_alloc_kind ~kind @@ fun () -> State.alloc_ty binding.ty
+            in
             let* () =
               match binding.kind with
               | Value v -> State.store ptr binding.ty v

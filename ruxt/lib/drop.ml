@@ -266,7 +266,9 @@ module Make (M : sig
     (Summary.Value.t, Error.with_trace, State.syn list) Result.t
 
   val free :
-    Summary.Value.t -> (unit, Error.with_trace, State.syn list) Result.t
+    ?heap:bool ->
+    Summary.Value.t ->
+    (unit, Error.with_trace, State.syn list) Result.t
 
   val exec_fn_ptr :
     Types.fn_ptr ->
@@ -419,7 +421,7 @@ struct
         let** effects =
           drop_place ~boxes:((ptr, effects) :: boxes) ~effects drops ty ptr
         in
-        let++ () = M.free ptr in
+        let++ () = M.free ~heap:true ptr in
         effects + 1)
 
   let drop_place drops ty ptr =

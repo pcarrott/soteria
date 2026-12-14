@@ -894,6 +894,56 @@ Test that it's UB to write to a const (regardless of aliasing checks), and that 
   
   [1]
 
+Test that freeing a local variable with the heap allocator is UB
+  $ soteria-rust exec stack_free.rs
+  Compiling... done in <time>
+  => Running stack_free::box_from_local...
+  error: stack_free::box_from_local: found issues in <time>, errors in 1 branch (out of 1)
+  bug: Invalid free in stack_free::box_from_local
+       --> $RUSTLIB/library/alloc/src/alloc.rs:204:13
+   204 |        unsafe { __rust_dealloc(ptr, layout.size(), layout.alignment()) }
+       |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |                |
+       |                Freeing memory
+       |                9: Call trace
+       .    
+   353 |                unsafe { dealloc_nonnull(ptr, layout) }
+       |                        ---------------------------- 8: Call trace
+       .    
+   467 |        const unsafe fn deallocate_impl(&self, ptr: NonNull<u8>, layout: Layout) {
+   468 | /          core::intrinsics::const_eval_select(
+   469 | |              (ptr, layout),
+   470 | |              Global::deallocate_impl_const,
+   471 | |              Global::deallocate_impl_runtime,
+   472 | |          )
+       | \---------' 7: Call trace
+   473 |        }
+       .    
+   587 |            unsafe { self.deallocate_impl(ptr, layout) }
+       |                    --------------------------------- 6: Call trace
+       --> $RUSTLIB/library/alloc/src/boxed.rs:2142:16
+  2142 |                    self.1.deallocate(From::from(ptr.cast()), layout);
+       |                   ------------------------------------------------- 5: Call trace
+       --> $RUSTLIB/library/core/src/mem/mod.rs:1051:1
+  1051 |    }
+       |    - 3: Call trace
+       --> $RUSTLIB/library/core/src/ptr/mod.rs:853:1
+   852 |    #[lang = "drop_glue"]
+   853 | /  pub(crate) const unsafe fn drop_glue<T: PointeeSized>(_: &mut T)
+   854 | |  where
+   855 | |      T: [const] Destruct,
+       | \------------------------' 4: Call trace
+   856 |    {
+       --> $TESTCASE_ROOT/stack_free.rs:5:13
+     2 |    fn box_from_local() {
+       |    ------------------ 1: Entry point
+       .    
+     5 |        unsafe { drop(Box::from_raw(p)) };
+       |                ---------------------- 2: Call trace
+  PC 1: empty
+  
+  [1]
+
 Ensure we implement the caller_location intrinsic correctly; this used to cause a null pointer deref, rather than a proper panic from the handler.
   $ soteria-rust exec unreachable.rs
   Compiling... done in <time>

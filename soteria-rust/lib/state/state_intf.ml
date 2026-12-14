@@ -69,7 +69,10 @@ module type S = sig
     [> sptr_f ] v ret
 
   val alloc_ty : ?span:Meta.span_data -> Types.ty -> [> sptr_f ] v ret
-  val free : [< sptr_f ] v -> unit ret
+
+  (** [free ?heap ptr] frees the allocation of [ptr]; with [~heap:true], it is
+      freed by the heap allocator, so it must be a heap allocation. *)
+  val free : ?heap:bool -> [< sptr_f ] v -> unit ret
 
   val size_and_align_of_val :
     Types.ty -> [< sptr_f ] v -> ([> sint ] v * [> nonzero ] v) ret

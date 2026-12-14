@@ -23,7 +23,9 @@ type assert_msg =
 
 type t =
   [ `DoubleFree  (** Tried freeing the same allocation twice *)
-  | `InvalidFree  (** Tried freeing memory at a non-0 offset *)
+  | `InvalidFree
+    (** Tried freeing memory at a non-0 offset, or freeing memory that was not
+        allocated on the heap with the heap allocator *)
   | `MemoryLeak  (** Dynamically allocated memory was not freed *)
   | `MisalignedPointer of
     Typed.(T.nonzero t) * Typed.(T.nonzero t) * Typed.(T.sint t)

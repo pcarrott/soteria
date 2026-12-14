@@ -824,7 +824,7 @@ module Make (Borrows : Tree_borrows.T) = struct
     let** layout = lift_layout @@ Layout.layout_of ty in
     alloc ?span layout.size layout.align
 
-  let free (ptr : Typed.([< T.sptr_f ] t)) =
+  let free ?(heap = false) (ptr : Typed.([< T.sptr_f ] t)) =
     [%l.debug "Executing Free with pointer %a" Typed.ppa ptr];
     let@ () = with_loc_err ~trace:"Freeing memory" () in
     let ptr = Typed.Ptr.ptr_of ptr in
@@ -848,7 +848,15 @@ module Make (Borrows : Tree_borrows.T) = struct
     in
     [%l.debug "Freeing pointer %a" Sptr.pp ptr];
     with_heap
-      (Heap.wrap loc (Freeable_block_with_meta.wrap (Freeable_block.free ())))
+      (Heap.wrap loc
+         (let open Freeable_block_with_meta in
+          let open SM.Syntax in
+          let* block = SM.get_state () in
+          match block with
+          | Some { node = Alive _; info = Some { kind; _ } }
+            when heap && kind <> Heap ->
+              SM.Result.error `InvalidFree
+          | _ -> wrap (Freeable_block.free ())))
 
   let zeros (ptr : Typed.([< T.sptr_f ] t)) size =
     [%l.debug

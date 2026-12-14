@@ -29,8 +29,8 @@ let composite (ty : Types.ty) =
 
 (* Produces a value of type [ty], along with its witness as an argument, from
    the summaries [summs] of types [Types.leaves ty]. A reference points to a
-   fresh place holding its pointee: these places are returned with the lifetimes
-   of their references, along with the remaining summaries. *)
+   fresh place on the stack holding its pointee: these places are returned with
+   the lifetimes of their references, along with the remaining summaries. *)
 let rec produce (ty : Types.ty) summs =
   match (composite ty, ty, summs) with
   | Some (kind, tys), _, _ ->
@@ -53,7 +53,7 @@ let rec produce (ty : Types.ty) summs =
   | None, TRef (r, pointee, ref_kind), _ ->
       let** (v, warg), places, summs = produce pointee summs in
       let* src = SM.lift @@ Witness.of_arg warg in
-      let** ptr = SM.box pointee v in
+      let** ptr = SM.place pointee v in
       let var = Witness.result src in
       let warg = Witness.{ ref_kind = Some ref_kind; value = src } in
       SM.Result.ok ((ptr, warg), places @ [ (r, pointee, (ptr, var)) ], summs)

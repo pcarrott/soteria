@@ -65,7 +65,7 @@ module M (StateM : State.StateM.S) = struct
           let* () =
             State.copy_nonoverlapping ~src:ptr ~dst:new_ptr ~size:copy_size
           in
-          let+ () = State.free ptr in
+          let+ () = State.free ~heap:true ptr in
           new_ptr)
 
   let free args =
@@ -76,7 +76,7 @@ module M (StateM : State.StateM.S) = struct
         let ptr_in = Typed.Ptr.ptr_of ptr in
         if%sat Typed.Ptr.is_null ptr_in then ok Typed.Adt.unit
         else
-          let+ () = State.free ptr in
+          let+ () = State.free ~heap:true ptr in
           Typed.Adt.unit
     | _ -> failwith "free: invalid arguments"
 

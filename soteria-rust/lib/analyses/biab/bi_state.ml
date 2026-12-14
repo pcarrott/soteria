@@ -33,7 +33,7 @@ let[@inline] copy_nonoverlapping ~src ~dst ~size =
 
 let[@inline] transmute ~from ~to_ v = wrap (transmute ~from ~to_ v)
 let[@inline] transmute_raw ~to_ v = wrap (transmute_raw ~to_ v)
-let[@inline] free ptr = wrap (free ptr)
+let[@inline] free ?heap ptr = wrap (free ?heap ptr)
 let[@inline] borrow ?protect ptr ty = wrap (borrow ?protect ptr ty)
 let[@inline] unprotect ptr ty = wrap (unprotect ptr ty)
 let[@inline] with_exposed addr = wrap (with_exposed addr)

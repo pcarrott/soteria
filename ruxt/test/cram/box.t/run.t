@@ -22,6 +22,17 @@ A box argument is built from a summary of its contents
   }
   [1]
 
+Freeing the place behind a reference argument with the heap allocator is UB
+  $ ruxt stack_place.rs
+  Compiling... done in <time>
+  Invalid free at stack_place.rs:10:13-48, witnessed by:
+  #[test]
+  fn witness() {
+      let mut v2 = crate::node();
+      crate::free(&mut v2);
+  }
+  [1]
+
 A box may hold a reference to a place that we learn from
   $ ruxt reference.rs
   Compiling... done in <time>

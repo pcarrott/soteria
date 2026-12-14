@@ -55,18 +55,28 @@ module StateM = struct
   open Syntax
 
   (* Zero-sized values are not allocated: their pointers are dangling *)
-  let free ptr =
+  let free ?heap ptr =
     let ptr = Summary.Value.as_ptr ptr in
     match
       Typed.Svalue.Bool.to_bool
         (Typed.Expr.of_value (Typed.Ptr.has_provenance (Typed.Ptr.ptr_of ptr)))
     with
     | Some false -> Result.ok ()
-    | _ -> lift_state @@ State.free ptr
+    | _ -> lift_state @@ State.free ?heap ptr
 
   (* Allocates a pointer and stores [v] inside *)
   let box ty v =
     let**^ ptr = State.alloc_ty ty in
+    let++^ () = State.store (Summary.Value.as_ptr ptr) ty v in
+    ptr
+
+  (* Allocates a place on the stack and stores [v] inside, for a value that the
+     witness keeps in a local variable *)
+  let place ty v =
+    let**^ ptr =
+      State.with_alloc_kind Common.Alloc_kind.Stack (fun () ->
+          State.alloc_ty ty)
+    in
     let++^ () = State.store (Summary.Value.as_ptr ptr) ty v in
     ptr
 

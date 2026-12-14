@@ -98,7 +98,7 @@ module M (StateM : State.StateM.S) = struct
     let* () =
       assert_ (alloc_align ==?@ align &&@ (alloc_size ==?@ size)) `InvalidFree
     in
-    let+ () = State.free ptr in
+    let+ () = State.free ~heap:true ptr in
     Typed.Adt.unit
 
   let realloc (fn_sig : Charon.Types.fun_sig) args =
@@ -133,7 +133,7 @@ module M (StateM : State.StateM.S) = struct
         let* () =
           State.copy_nonoverlapping ~src:ptr ~dst:new_ptr ~size:copy_size
         in
-        let+ () = State.free ptr in
+        let+ () = State.free ~heap:true ptr in
         Typed.as_any new_ptr)
 
   let no_alloc_shim_is_unstable _ = ok Typed.Adt.unit
