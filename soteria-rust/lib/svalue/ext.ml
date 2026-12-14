@@ -222,6 +222,25 @@ let apply_subst apply ~missing_var s = function
       let v, s = apply ~missing_var s v in
       (Unop (op, v), s)
 
+(* Unions are learned, and checked equal, block by block from unions of the same
+   blocks. The values of aggregates of different types may be laid out
+   differently even when their svalue types agree, while scalars with the same
+   svalue type and value have the same bytes, which [sem_eq_parts] checks *)
+let same_blocks bs bs' =
+  let same_kind b b' =
+    match (b.value, b'.value) with
+    | Scalar _, Scalar _ -> true
+    | Aggregate (_, ty), Aggregate (_, ty') -> Types.equal_ty ty ty'
+    | _ -> false
+  in
+  List.compare_lengths bs bs' = 0 && List.for_all2 same_kind bs bs'
+
+let block_parts bs =
+  List.concat_map
+    (fun { value = Scalar v | Aggregate (v, _); offset; size } ->
+      [ v; offset; size ])
+    bs
+
 let learn build learn s (x : 'g t) (v : 'g sv) =
   let learn_all s es vs =
     Monad.OptionM.fold_iter
@@ -248,22 +267,10 @@ let learn build learn s (x : 'g t) (v : 'g sv) =
       let part p = thin_ptr_part ~build p v in
       learn_all s [ ptr; size; align ]
         [ part PtrInner; part PtrSize; part PtrAlign ]
-  (* A union is learned block by block from a union of the same blocks *)
   | Union bs -> (
-      let same_kind b b' =
-        match (b.value, b'.value) with
-        | Scalar _, Scalar _ -> true
-        | Aggregate (_, ty), Aggregate (_, ty') -> Types.equal_ty ty ty'
-        | _ -> false
-      in
-      let parts { value = Scalar v | Aggregate (v, _); offset; size } =
-        [ v; offset; size ]
-      in
       match v.node.kind with
-      | Extension (Union bs')
-        when List.compare_lengths bs bs' = 0 && List.for_all2 same_kind bs bs'
-        ->
-          learn_all s (List.concat_map parts bs) (List.concat_map parts bs')
+      | Extension (Union bs') when same_blocks bs bs' ->
+          learn_all s (block_parts bs) (block_parts bs')
       | _ -> None)
   | _ -> None
 
@@ -273,30 +280,13 @@ let parts (x : 'g t) : 'g sv list option =
   | Ptr (p, m) -> Some [ p; m ]
   | Array es -> Some (Iarray.to_list es)
   | ThinPtr { ptr; size; align; tag = _ } -> Some [ ptr; size; align ]
-  | Union bs ->
-      Some
-        (List.concat_map
-           (fun { value = Scalar v | Aggregate (v, _); offset; size } ->
-             [ v; offset; size ])
-           bs)
+  | Union bs -> Some (block_parts bs)
   | _ -> None
 
 let eq_parts (x1 : 'g t) (x2 : 'g t) : ('g sv * 'g sv) list option =
   let zip vs1 vs2 =
     if List.compare_lengths vs1 vs2 = 0 then Some (List.combine vs1 vs2)
     else None
-  in
-  (* The values of aggregates of different types may be laid out differently
-     even when their svalue types agree, while scalars with the same svalue type
-     and value have the same bytes, which [sem_eq_parts] checks *)
-  let same_kind b b' =
-    match (b.value, b'.value) with
-    | Scalar _, Scalar _ -> true
-    | Aggregate (_, ty), Aggregate (_, ty') -> Types.equal_ty ty ty'
-    | _ -> false
-  in
-  let parts { value = Scalar v | Aggregate (v, _); offset; size } =
-    [ v; offset; size ]
   in
   match (x1, x2) with
   | Tuple vs1, Tuple vs2 -> zip vs1 vs2
@@ -311,9 +301,8 @@ let eq_parts (x1 : 'g t) (x2 : 'g t) : ('g sv * 'g sv) list option =
   | PtrMeta (MetaVTable l1), PtrMeta (MetaVTable l2) ->
       Some [ (l1, l2) ]
   (* Unions with the same blocks are equal, but not only them *)
-  | Union bs1, Union bs2
-    when List.compare_lengths bs1 bs2 = 0 && List.for_all2 same_kind bs1 bs2 ->
-      zip (List.concat_map parts bs1) (List.concat_map parts bs2)
+  | Union bs1, Union bs2 when same_blocks bs1 bs2 ->
+      zip (block_parts bs1) (block_parts bs2)
   | _ -> None
 
 let encode_ty = Encoding.encode_ty
