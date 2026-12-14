@@ -23,9 +23,15 @@ Test RUXt in the standard library's LinkedList
               }
           }
       }
-      let mut v5 = crate::LinkedList::<T0>::new();
-      <crate::LinkedList<T0> as std::iter::Extend<T0>>::extend_one(&mut v5, T0::new());
-      crate::LinkedList::<T0>::cycle(&mut v5);
-      core::mem::drop(v5);
+      {
+          let mut v5;
+          v5 = {
+              let mut v5;
+              v5 = crate::LinkedList::<T0>::new();
+              <crate::LinkedList<T0> as std::iter::Extend<T0>>::extend_one(&mut v5, T0::new());
+              v5
+          };
+          crate::LinkedList::<T0>::cycle(&mut v5);
+      }
   }
   [1]

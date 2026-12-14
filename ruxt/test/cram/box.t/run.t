@@ -16,8 +16,12 @@ A box argument is built from a summary of its contents
   UB: undefined behaviour trap reached at argument.rs:13:17-51, witnessed by:
   #[test]
   fn witness() {
-      let mut v2 = crate::flag();
-      crate::set(&mut v2);
+      let v2 = {
+          let mut v2;
+          v2 = crate::flag();
+          crate::set(&mut v2);
+          v2
+      };
       crate::check(Box::new(v2));
   }
   [1]
@@ -39,8 +43,12 @@ A box may hold a reference to a place that we learn from
   UB: undefined behaviour trap reached at reference.rs:13:17-51, witnessed by:
   #[test]
   fn witness() {
-      let mut v2 = crate::flag();
-      crate::set(Box::new(&mut v2));
+      let v2 = {
+          let mut v2;
+          v2 = crate::flag();
+          crate::set(Box::new(&mut v2));
+          v2
+      };
       crate::check(v2);
   }
   [1]
@@ -67,11 +75,15 @@ A value that holds a box of a trait object is dropped by its glue
   Null dereference at dyn_drop.rs:24:17-25, witnessed by:
   #[test]
   fn witness() {
-      let mut v2 = crate::new();
-      let v5 = crate::f(&mut v2);
-      let v4 = crate::none();
-      let v3 = core::mem::replace(v5, v4);
-      core::mem::drop(v3);
+      let mut v2 = {
+          let mut v2;
+          v2 = crate::new();
+          let v5 = crate::f(&mut v2);
+          let v4 = crate::none();
+          let v3 = core::mem::replace(v5, v4);
+          core::mem::drop(v3);
+          v2
+      };
       crate::set(&mut v2);
   }
   [1]
@@ -82,9 +94,12 @@ A value that holds a trait object only behind a reference is still dropped
   Use after free in dyn_ref::g, witnessed by:
   #[test]
   fn witness() {
-      let mut v13 = crate::new();
-      let v1 = crate::g(&mut v13);
-      core::mem::drop(v1);
+      {
+          let mut v13;
+          v13 = crate::new();
+          let v1 = crate::g(&mut v13);
+          core::mem::drop(v1);
+      }
   }
   [1]
 
@@ -110,9 +125,11 @@ The Drop impls of a cycle of boxes run again until the stack overflows
   Use after free at cycle_drop.rs:13:17-44, witnessed by:
   #[test]
   fn witness() {
-      let mut v6 = crate::new();
-      crate::cycle(&mut v6);
-      core::mem::drop(v6);
+      {
+          let mut v6;
+          v6 = crate::new();
+          crate::cycle(&mut v6);
+      }
   }
   [1]
 
@@ -121,9 +138,11 @@ The Drop impls of a cycle of boxes run again until the stack overflows
   Use after free at cycle_lap3.rs:17:16-43, witnessed by:
   #[test]
   fn witness() {
-      let mut v8 = crate::new();
-      crate::cycle(&mut v8);
-      core::mem::drop(v8);
+      {
+          let mut v8;
+          v8 = crate::new();
+          crate::cycle(&mut v8);
+      }
   }
   [1]
 
@@ -133,9 +152,11 @@ Freeing a box changes the state, so a cycle that does is dropped again
   Use after free in cycle_free::cycle, witnessed by:
   #[test]
   fn witness() {
-      let mut v6 = crate::new();
-      crate::cycle(&mut v6);
-      core::mem::drop(v6);
+      {
+          let mut v6;
+          v6 = crate::new();
+          crate::cycle(&mut v6);
+      }
   }
   [1]
 
@@ -145,8 +166,10 @@ A Drop impl is run with proofs of its clauses taken from its type
   Use after free in vec_drop::alias, witnessed by:
   #[test]
   fn witness() {
-      let mut v4 = crate::new();
-      crate::alias(&mut v4);
-      core::mem::drop(v4);
+      {
+          let mut v4;
+          v4 = crate::new();
+          crate::alias(&mut v4);
+      }
   }
   [1]

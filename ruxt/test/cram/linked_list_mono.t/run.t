@@ -8,11 +8,19 @@ Test RUXt in a monomorphised version of the standard library's LinkedList
   Use after free at linked_list.rs:131:24-33, witnessed by:
   #[test]
   fn witness() {
-      let mut v5 = crate::LinkedList::new();
-      let v4 = 0u32;
-      <crate::LinkedList as std::iter::Extend<&u32>>::extend_one(&mut v5, &v4);
-      let _v6 = v4;
-      crate::LinkedList::cycle(&mut v5);
-      core::mem::drop(v5);
+      {
+          let mut v5;
+          v5 = {
+              let mut v5;
+              {
+                  let v4;
+                  v5 = crate::LinkedList::new();
+                  v4 = 0u32;
+                  <crate::LinkedList as std::iter::Extend<&u32>>::extend_one(&mut v5, &v4);
+              }
+              v5
+          };
+          crate::LinkedList::cycle(&mut v5);
+      }
   }
   [1]

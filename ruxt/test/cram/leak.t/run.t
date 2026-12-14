@@ -100,8 +100,11 @@ Values whose drop cannot be run are forgotten
   Memory leak in forgotten::leak, witnessed by:
   #[test]
   fn witness() {
-      let v2 = crate::new();
-      crate::leak(&v2);
+      {
+          let v2;
+          v2 = crate::new();
+          crate::leak(&v2);
+      }
   }
   [1]
 
@@ -188,11 +191,15 @@ drop cannot be run
   Null dereference at forgotten_write.rs:24:17-25, witnessed by:
   #[test]
   fn witness() {
-      let mut v2 = crate::new();
-      let v5 = crate::f(&mut v2);
-      let v4 = crate::empty();
-      let v3 = core::mem::replace(v5, v4);
-      core::mem::forget(v3);
+      let mut v2 = {
+          let mut v2;
+          v2 = crate::new();
+          let v5 = crate::f(&mut v2);
+          let v4 = crate::empty();
+          let v3 = core::mem::replace(v5, v4);
+          core::mem::forget(v3);
+          v2
+      };
       crate::set(&mut v2);
   }
   [1]
@@ -203,9 +210,13 @@ Forgotten values do not keep the places they borrow borrowed
   UB: undefined behaviour trap reached at forgotten_borrow.rs:17:17-51, witnessed by:
   #[test]
   fn witness() {
-      let mut v2 = crate::zero();
-      let v3 = crate::new(&v2);
-      core::mem::forget(v3);
+      let mut v2 = {
+          let v2;
+          v2 = crate::zero();
+          let v3 = crate::new(&v2);
+          core::mem::forget(v3);
+          v2
+      };
       crate::check(&mut v2);
   }
   [1]
@@ -217,9 +228,12 @@ retag otherwise
   Memory leak in read_copy::get_p, witnessed by:
   #[test]
   fn witness() {
-      let v3 = crate::new(0i32);
-      let v1 = crate::get_p(&v3);
-      let _v15 = *v1;
+      {
+          let v3;
+          v3 = crate::new(0i32);
+          let v1 = crate::get_p(&v3);
+          let _v15 = *v1;
+      }
   }
   [1]
   $ ruxt read_ref.rs
@@ -227,9 +241,12 @@ retag otherwise
   Memory leak in read_ref::get, witnessed by:
   #[test]
   fn witness() {
-      let v5 = crate::new(0i32);
-      let v1 = crate::get(&v5);
-      core::hint::black_box(v1);
+      {
+          let v5;
+          v5 = crate::new(0i32);
+          let v1 = crate::get(&v5);
+          core::hint::black_box(v1);
+      }
   }
   [1]
 
@@ -239,11 +256,14 @@ Writes through returned mutable references replace the old value
   Memory leak in write::get, witnessed by:
   #[test]
   fn witness() {
-      let mut v6 = crate::new();
-      let v1 = crate::get(&mut v6);
-      let v19 = crate::mk();
-      let v20 = core::mem::replace(v1, v19);
-      core::mem::drop(v20);
+      {
+          let mut v6;
+          v6 = crate::new();
+          let v1 = crate::get(&mut v6);
+          let v19 = crate::mk();
+          let v20 = core::mem::replace(v1, v19);
+          core::mem::drop(v20);
+      }
   }
   [1]
 

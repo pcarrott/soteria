@@ -12,10 +12,16 @@ Test RUXt in toy_linked_list example
   Use after free at safe_public.rs:53:24-33, witnessed by:
   #[test]
   fn witness() {
-      let mut v4 = crate::LinkedList::new();
-      crate::LinkedList::push_front(&mut v4);
-      crate::LinkedList::cycle(&mut v4);
-      core::mem::drop(v4);
+      {
+          let mut v4;
+          v4 = {
+              let mut v4;
+              v4 = crate::LinkedList::new();
+              crate::LinkedList::push_front(&mut v4);
+              v4
+          };
+          crate::LinkedList::cycle(&mut v4);
+      }
   }
   [1]
 
@@ -24,9 +30,15 @@ Test RUXt in toy_linked_list example
   Use after free at safe_public.rs:53:24-33, witnessed by:
   #[test]
   fn witness() {
-      let mut v4 = crate::LinkedList::new();
-      crate::LinkedList::push_front(&mut v4);
-      crate::LinkedList::cycle(&mut v4);
-      core::mem::drop(v4);
+      {
+          let mut v4;
+          v4 = {
+              let mut v4;
+              v4 = crate::LinkedList::new();
+              crate::LinkedList::push_front(&mut v4);
+              v4
+          };
+          crate::LinkedList::cycle(&mut v4);
+      }
   }
   [1]

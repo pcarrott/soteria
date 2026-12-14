@@ -84,9 +84,11 @@ free in [get] is only reached once the holder is dropped, which leaks its value
           }
       }
       let _live = Live;
-      let v6 = crate::Holder::<T0>::new(T0::new());
-      crate::Holder::<T0>::handle(&v6);
-      core::mem::drop(v6);
+      {
+          let v6;
+          v6 = crate::Holder::<T0>::new(T0::new());
+          crate::Holder::<T0>::handle(&v6);
+      }
   }
   Use after free at past_leak.rs:34:17-26, witnessed by:
   #[test]
@@ -108,9 +110,12 @@ free in [get] is only reached once the holder is dropped, which leaks its value
               }
           }
       }
-      let v6 = crate::Holder::<T0>::new(T0::new());
-      let v7 = crate::Holder::<T0>::handle(&v6);
-      core::mem::drop(v6);
+      let v7 = {
+          let v6;
+          v6 = crate::Holder::<T0>::new(T0::new());
+          let v7 = crate::Holder::<T0>::handle(&v6);
+          v7
+      };
       crate::Handle::<T0>::get(&v7);
   }
   [1]

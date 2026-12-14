@@ -80,6 +80,10 @@ type split = [ `Tuple | `Box ]
     and references, whose single component is the borrowed argument *)
 type kind = [ split | `Ref ]
 
+(** How a value is disposed of: its drop is run, or it is forgotten and never
+    dropped *)
+type drop = [ `Run | `Forget ]
+
 (** A witness is either a primitive value, a value built from witnesses, or a
     function call preceded by the witnesses of its arguments and followed by a
     sequence of drops and memory accesses. The witness is safe code, and each
@@ -109,12 +113,6 @@ and 'v call = {
   ret : 'v;
   stmts : 'v stmt list;
   result : 'v;
-  scoped : ('v * [ `Drop | `Forget ]) list;
-      (** The places of reference arguments that are moved into a block around
-          the call, in the order of their declaration: they borrow from
-          themselves, so they cannot be moved again. They are dropped at the end
-          of the block, or wrapped in [ManuallyDrop] and never dropped, when
-          their drop cannot be run. *)
 }
 
 and 'v arg = {
@@ -124,11 +122,12 @@ and 'v arg = {
 }
 
 and 'v stmt =
-  | Drop of 'v
-  | Keep of 'v * 'v
-      (** [Keep (keep, var)] moves [var] to [keep], which is only dropped at the
-          end of the witness *)
-  | Forget of 'v  (** Forgets the value, which is never dropped *)
+  | Drop of 'v * [ `Value of drop | `Place of [ drop | `Moved ] ]
+      (** [Drop (var, how)] disposes of the value [var], or of the place [var]
+          of a reference argument or of a value written behind a reference
+          output. A place is declared in its own block, which ends here: its
+          value is dropped at the end of the block, or it is wrapped in
+          [ManuallyDrop] when forgotten, or it was moved out of the place. *)
   | Read of 'v * 'v option
       (** Reads through a shared reference: the value is copied to the given
           variable, or the reference is retagged when the value is not [Copy] *)
@@ -151,19 +150,16 @@ let rec map_values r f = function
   | Value (ty, v) -> Value (Types.map_ty r ty, f v)
   | Build (kind, v, values) ->
       Build (kind, f v, List.map (map_values_arg r f) values)
-  | Call { callee = fun_decl, ty_args; args; ret; stmts; result; scoped } ->
+  | Call { callee = fun_decl, ty_args; args; ret; stmts; result } ->
       let callee = (fun_decl, List.map r ty_args) in
       let args = List.map (map_values_arg r f) args in
       let stmts = List.map (map_values_stmt r f) stmts in
-      let scoped = List.map (fun (v, how) -> (f v, how)) scoped in
-      Call { callee; args; ret = f ret; stmts; result = f result; scoped }
+      Call { callee; args; ret = f ret; stmts; result = f result }
 
 and map_values_arg r f arg = { arg with value = map_values r f arg.value }
 
 and map_values_stmt r f = function
-  | Drop var -> Drop (f var)
-  | Keep (keep, var) -> Keep (f keep, f var)
-  | Forget var -> Forget (f var)
+  | Drop (var, how) -> Drop (f var, how)
   | Read (var, copy) -> Read (f var, Option.map f copy)
   | Write (var, value, old) -> Write (f var, map_values r f value, f old)
   | Split (kind, var, vars) -> Split (kind, f var, List.map f vars)
@@ -221,8 +217,7 @@ module WM = struct
       List.map (fun (p : Types.type_param) -> p.index) fun_decl.generics.types
     in
     let callee = (fun_decl, ty_args) in
-    set_state
-      (Some { callee; args = []; ret; stmts = []; result = ret; scoped = [] })
+    set_state (Some { callee; args = []; ret; stmts = []; result = ret })
 
   let add_arg arg : unit t = update (fun c -> { c with args = arg :: c.args })
 
@@ -230,11 +225,6 @@ module WM = struct
     update (fun c -> { c with stmts = stmt :: c.stmts })
 
   let set_result result : unit t = update (fun c -> { c with result })
-
-  (* The places are added in the order in which they are dropped, the reverse of
-     the order of their declaration *)
-  let add_scoped var how : unit t =
-    update (fun c -> { c with scoped = (var, how) :: c.scoped })
 
   let run_with_witness ~witness (x : 'a t) : ('a * result) Rustsymex.t =
     let open Rustsymex.Syntax in
@@ -411,8 +401,8 @@ let rec used_vars ~var = function
       List.concat_map (used_arg_vars ~var) args
       @ List.concat_map
           (function
-            | Drop v | Keep (_, v) | Forget v | Read (v, _) | Split (_, v, _) ->
-                [ var v ]
+            | Drop (v, `Value _) | Read (v, _) | Split (_, v, _) -> [ var v ]
+            | Drop (_, `Place _) -> []
             | Write (v, value, _) ->
                 var v :: used_arg_vars ~var { ref_kind = None; value })
           stmts
@@ -424,18 +414,7 @@ and used_arg_vars ~var { ref_kind; value } =
   | _ -> var (result value) :: vars
 
 let stmt_var = function
-  | Drop var
-  | Keep (_, var)
-  | Forget var
-  | Read (var, _)
-  | Write (var, _, _)
-  | Split (_, var, _) ->
-      var
-
-(* The variables that the statements [stmts] keep until the end of the witness:
-   in a block, they are declared before it *)
-let kept_vars stmts =
-  List.filter_map (function Keep (keep, _) -> Some keep | _ -> None) stmts
+  | Drop (var, _) | Read (var, _) | Write (var, _, _) | Split (_, var, _) -> var
 
 (* Prints a tuple of the elements [l], where a single element is followed by a
    comma *)
@@ -443,101 +422,240 @@ let pp_tuple pp ft = function
   | [ x ] -> Fmt.pf ft "(%a,)" pp x
   | l -> Fmt.pf ft "(%a)" (Fmt.list ~sep:(Fmt.any ", ") pp) l
 
-(* Prints the statements running the witness [w], whose variables are given by
-   [var]; [top] holds if nothing refers to the result of [w] *)
-let rec pp_stmts ~pp_fun ~var ~pp_value ~muts ~used ~top ft w =
-  let module Sv = Typed.Svalue in
-  let pp_var ft v = pp_var ft (var v) in
-  let pp_let_in muts ft v =
-    let mut_ = if List.exists (Sv.equal (var v)) muts then "mut " else "" in
-    Fmt.pf ft "let %s%a = " mut_ pp_var v
+(* The places of the reference arguments in [arg], at any depth of the values
+   that it builds from their components *)
+let rec arg_places ~var { ref_kind; value } =
+  let inner =
+    match value with
+    | Build (_, _, values) -> List.concat_map (arg_places ~var) values
+    | Value _ | Call _ -> []
   in
-  let pp_let = pp_let_in muts in
+  if Option.is_some ref_kind then var (result value) :: inner else inner
+
+(* The variables that the statement [stmt] binds *)
+let bound_vars = function
+  | Split (_, _, vars) -> vars
+  | Write (_, _, old) -> [ old ]
+  | Read (_, copy) -> Option.to_list copy
+  | Drop _ -> []
+
+(* The variables that the statement [stmt] uses *)
+let stmt_used_vars ~var = function
+  | Drop (_, `Place _) -> []
+  | Write (v, value, _) ->
+      var v :: used_arg_vars ~var { ref_kind = None; value }
+  | stmt -> [ var (stmt_var stmt) ]
+
+(* Prints the statements running the witness [w], whose variables are given by
+   [var]; [top] holds if nothing refers to the result of [w]. The places of
+   [declared] are declared before their values are built, which are then
+   assigned to them, in [ManuallyDrop] when they are never dropped. *)
+let rec pp_stmts ~pp_fun ~var ~pp_value ~muts ~used ~declared ~top ft w =
+  let module Sv = Typed.Svalue in
+  let pp_name = pp_var in
+  let pp_var ft v = pp_var ft (var v) in
+  let mem v = List.exists (Sv.equal (var v)) in
+  let pp_let_in muts ft v =
+    Fmt.pf ft "let %s%a = " (if mem v muts then "mut " else "") pp_var v
+  in
   let result_of = result in
+  let manually_dropped =
+    List.filter_map (function v, `Forget -> Some v | _ -> None) declared
+  in
+  (* How the result of [w] is assigned, when it is a declared place *)
+  let assigned =
+    List.find_map
+      (fun (v, how) ->
+        if Sv.equal v (var (result_of w)) then Some how else None)
+      declared
+  in
+  (* Binds the result of [w] to the value printed by [pp] *)
+  let pp_bind_result muts ft pp =
+    match assigned with
+    | None -> Fmt.pf ft "%a%t;" (pp_let_in muts) (result_of w) pp
+    | Some `Forget ->
+        Fmt.pf ft "%a = core::mem::ManuallyDrop::new(%t);" pp_var (result_of w)
+          pp
+    | Some (`Run | `Moved) -> Fmt.pf ft "%a = %t;" pp_var (result_of w) pp
+  in
   match w with
-  | Value (ty, v) -> Fmt.pf ft "@,%a%a;" pp_let v pp_value (ty, v)
-  | Build (_, v, _) ->
+  | Value (ty, v) ->
+      Fmt.pf ft "@,";
+      pp_bind_result muts ft (fun ft -> pp_value ft (ty, v))
+  | Build _ ->
       let arg = { ref_kind = None; value = w } in
-      pp_arg_stmts ~pp_fun ~var ~pp_value ~muts ~used ft arg;
-      Fmt.pf ft "@,%a%a;" pp_let v
-        (pp_arg ~manually_dropped:[] ~var ~pp_value)
-        arg
-  | Call { callee; args; ret; stmts; result; scoped } ->
-      (* A place moved into the block is only borrowed mutably by the call
-         there *)
-      let rec remove_one v = function
-        | [] -> []
-        | v' :: l -> if Sv.equal v v' then l else v' :: remove_one v l
+      pp_arg_stmts ~pp_fun ~var ~pp_value ~muts ~used ~declared ft arg;
+      Fmt.pf ft "@,";
+      pp_bind_result muts ft (fun ft ->
+          pp_arg ~manually_dropped ~var ~pp_value ft arg)
+  | Call { callee; args; ret; stmts; result } ->
+      (* Each place freed by the statements is declared in its own block, which
+         ends where it is freed: the place freed first is declared last *)
+      let frees =
+        List.filter_map
+          (function Drop (v, `Place how) -> Some (var v, how) | _ -> None)
+          stmts
       in
-      let outer_muts =
-        List.fold_left
-          (fun muts { ref_kind; value } ->
-            let v = var (result_of value) in
-            if
-              ref_kind = Some Types.RMut
-              && List.exists (fun (s, _) -> Sv.equal (var s) v) scoped
-            then remove_one v muts
-            else muts)
-          muts args
+      (* When the path ends before a place is freed, it is declared before the
+         blocks, as it outlives the places that are freed *)
+      let unfreed =
+        if List.is_empty frees then []
+        else
+          List.concat_map (arg_places ~var) args
+          @ List.concat_map
+              (function
+                | Write (_, value, _) ->
+                    arg_places ~var { ref_kind = None; value }
+                | _ -> [])
+              stmts
+          |> List.filter (fun v ->
+              not (List.exists (fun (f, _) -> Sv.equal f v) frees))
       in
-      List.iter
-        (pp_arg_stmts ~pp_fun ~var ~pp_value ~muts:outer_muts ~used ft)
-        args;
+      let declared = frees @ List.map (fun v -> (v, `Run)) unfreed @ declared in
+      let manually_dropped =
+        List.filter_map (function v, `Forget -> Some v | _ -> None) declared
+      in
       let is_bound =
         ((not top) && Sv.equal (var ret) (var result))
         || List.exists
              (fun stmt -> Sv.equal (var ret) (var (stmt_var stmt)))
              stmts
       in
-      let manually_dropped =
-        List.filter_map
-          (function v, `Forget -> Some (var v) | _, `Drop -> None)
-          scoped
+      (* The statements before the first place is freed, and after each *)
+      let segments =
+        List.fold_left
+          (fun segs stmt ->
+            match (stmt, segs) with
+            | Drop (_, `Place _), _ -> [] :: segs
+            | _, seg :: segs -> (stmt :: seg) :: segs
+            | _, [] -> assert false)
+          [ [] ] stmts
+        |> List.rev_map List.rev
       in
-      let pp_call ~muts ~kept =
-        Fmt.pf ft "@,";
-        if is_bound then pp_let_in muts ft ret;
-        Fmt.pf ft "%a(%a);" pp_fun callee
-          (Fmt.list ~sep:(Fmt.any ", ")
-             (pp_arg ~manually_dropped ~var ~pp_value))
-          args;
-        List.iter (pp_stmt ~pp_fun ~var ~pp_value ~muts ~used ~kept ft) stmts
+      (* The variable that the block of the [i]-th place freed (from 1) binds,
+         and that is used after it: the result, or a place moved out of *)
+      let escaping i =
+        let places = List.map fst (List.take i frees) in
+        let bound =
+          places
+          @ (if is_bound then [ var ret ] else [])
+          @ List.concat_map
+              (fun seg -> List.map var (List.concat_map bound_vars seg))
+              (List.take i segments)
+        in
+        let used =
+          (if top then [] else [ var result ])
+          @ List.concat_map
+              (fun seg -> List.concat_map (stmt_used_vars ~var) seg)
+              (List.drop i segments)
+        in
+        match List.filter (fun v -> List.exists (Sv.equal v) used) bound with
+        | [] -> None
+        | v :: vs when List.for_all (Sv.equal v) vs -> Some v
+        | _ -> failwith "Expected at most one value to outlive a block"
       in
-      if List.is_empty scoped then pp_call ~muts ~kept:false
+      let n = List.length frees in
+      (* The result of [w] is bound by the outermost block, or by the call when
+         no place is freed *)
+      let binds_result =
+        if n = 0 then is_bound && Sv.equal (var ret) (var result)
+        else
+          match escaping n with
+          | Some v -> Sv.equal v (var result)
+          | None -> false
+      in
+      if Option.is_some assigned && not binds_result then (
+        (* The result is assigned the value of a block that binds it *)
+        let declared =
+          List.filter (fun (v, _) -> not (Sv.equal v (var result))) declared
+        in
+        let forget = assigned = Some `Forget in
+        Fmt.pf ft "@,@[<v 4>%a = %s{" pp_var result
+          (if forget then "core::mem::ManuallyDrop::new(" else "");
+        pp_stmts ~pp_fun ~var ~pp_value ~muts ~used ~declared ~top:false ft w;
+        Fmt.pf ft "@,%a@]@,}%s;" pp_var result (if forget then ")" else ""))
       else
-        (* The block evaluates to the result, and the values that are kept
-           outlive it. Within the block, only the variables that the call and
-           its statements borrow mutably are mutable, and the result is mutable
-           if it is borrowed mutably after the block. *)
-        let inner_muts = mut_vars ~var w in
+        (* Within the blocks, only the variables that the call and its
+           statements borrow mutably are mutable, and the result is mutable if
+           it is borrowed mutably after the blocks *)
+        let inner_muts = if n = 0 then muts else mut_vars ~var w in
         let count l = List.length (List.filter (Sv.equal (var result)) l) in
         let result_muts =
           if count muts > count inner_muts then [ var result ] else []
         in
-        List.iter (fun v -> Fmt.pf ft "@,let _%a;" pp_var v) (kept_vars stmts);
-        Fmt.pf ft "@,@[<v 4>";
-        if not top then pp_let_in result_muts ft result;
-        Fmt.pf ft "{";
         List.iter
-          (fun (v, how) ->
-            match how with
-            | `Drop -> Fmt.pf ft "@,%a%a;" (pp_let_in inner_muts) v pp_var v
-            | `Forget ->
-                Fmt.pf ft "@,%acore::mem::ManuallyDrop::new(%a);"
-                  (pp_let_in inner_muts) v pp_var v)
-          scoped;
-        pp_call ~muts:inner_muts ~kept:true;
-        if not top then Fmt.pf ft "@,%a" pp_var result;
-        Fmt.pf ft "@]@,}%s" (if top then "" else ";")
+          (fun v ->
+            Fmt.pf ft "@,let %s%a;"
+              (if List.exists (Sv.equal v) inner_muts then "mut " else "")
+              pp_name v)
+          unfreed;
+        ListLabels.iteri (List.rev frees) ~f:(fun j (v, _) ->
+            let i = n - j in
+            Fmt.pf ft "@,@[<v 4>";
+            (match escaping i with
+            | Some e when i = n && Sv.equal e (var result) && assigned <> None
+              ->
+                Fmt.pf ft "%a = %s" pp_var result
+                  (if assigned = Some `Forget then
+                     "core::mem::ManuallyDrop::new("
+                   else "")
+            | Some e ->
+                let muts =
+                  if i = n && Sv.equal e (var result) then result_muts else []
+                in
+                Fmt.pf ft "let %s%a = "
+                  (if List.exists (Sv.equal e) muts then "mut " else "")
+                  pp_name e
+            | None -> ());
+            Fmt.pf ft "{@,let %s%a;"
+              (if List.exists (Sv.equal v) inner_muts then "mut " else "")
+              pp_name v);
+        List.iter
+          (pp_arg_stmts ~pp_fun ~var ~pp_value ~muts ~used ~declared ft)
+          args;
+        Fmt.pf ft "@,";
+        if is_bound then
+          if n = 0 && Sv.equal (var ret) (var result) then
+            match assigned with
+            | None -> pp_let_in muts ft ret
+            | Some `Forget ->
+                Fmt.pf ft "%a = core::mem::ManuallyDrop::new(" pp_var ret
+            | Some (`Run | `Moved) -> Fmt.pf ft "%a = " pp_var ret
+          else pp_let_in inner_muts ft ret;
+        Fmt.pf ft "%a(%a)%s;" pp_fun callee
+          (Fmt.list ~sep:(Fmt.any ", ")
+             (pp_arg ~manually_dropped ~var ~pp_value))
+          args
+          (if is_bound && n = 0 && assigned = Some `Forget then ")" else "");
+        let pp_seg seg =
+          List.iter
+            (pp_stmt ~pp_fun ~var ~pp_value ~muts ~used ~declared ft)
+            seg
+        in
+        List.iteri
+          (fun i seg ->
+            if i > 0 then (
+              (match escaping i with
+              | Some e -> Fmt.pf ft "@,%a" pp_name e
+              | None -> ());
+              Fmt.pf ft "@]@,}";
+              match escaping i with
+              | Some _ when i = n && assigned = Some `Forget -> Fmt.pf ft ");"
+              | Some _ -> Fmt.pf ft ";"
+              | None -> ());
+            pp_seg seg)
+          segments
 
 (* Prints the statements binding an argument, unless it is a primitive value
    passed directly *)
-and pp_arg_stmts ~pp_fun ~var ~pp_value ~muts ~used ft = function
+and pp_arg_stmts ~pp_fun ~var ~pp_value ~muts ~used ~declared ft = function
   | { ref_kind = None; value = Value _ } -> ()
   | { ref_kind = None; value = Build (_, _, values) } ->
-      List.iter (pp_arg_stmts ~pp_fun ~var ~pp_value ~muts ~used ft) values
+      List.iter
+        (pp_arg_stmts ~pp_fun ~var ~pp_value ~muts ~used ~declared ft)
+        values
   | { value; _ } ->
-      pp_stmts ~pp_fun ~var ~pp_value ~muts ~used ~top:false ft value
+      pp_stmts ~pp_fun ~var ~pp_value ~muts ~used ~declared ~top:false ft value
 
 (* [manually_dropped] holds the places wrapped in [ManuallyDrop], which
    references point to through it *)
@@ -559,14 +677,16 @@ and pp_arg ~manually_dropped ~var ~pp_value ft { ref_kind; value } =
   | Some RMut, _ -> Fmt.pf ft "&mut %a" pp_place (result value)
   | None, _ -> pp_var ft (var (result value))
 
-(* [kept] holds if the variables that keep values are already declared *)
-and pp_stmt ~pp_fun ~var ~pp_value ~muts ~used ~kept ft stmt =
+and pp_stmt ~pp_fun ~var ~pp_value ~muts ~used ~declared ft stmt =
   let pp_var ft v = pp_var ft (var v) in
   (* A component that is not used is only dropped at the end of the witness *)
   let pp_bind ft v =
     let mem = List.exists (Typed.Svalue.equal (var v)) in
     if not (mem used) then Fmt.pf ft "_%a" pp_var v
     else Fmt.pf ft "%s%a" (if mem muts then "mut " else "") pp_var v
+  in
+  let manually_dropped =
+    List.filter_map (function v, `Forget -> Some v | _ -> None) declared
   in
   match stmt with
   | Split (`Tuple, v, vars) ->
@@ -576,26 +696,24 @@ and pp_stmt ~pp_fun ~var ~pp_value ~muts ~used ~kept ft stmt =
       Fmt.pf ft "@,let %a = *{ %a };"
         (Fmt.list ~sep:(Fmt.any ", ") pp_bind)
         vars pp_var v
-  | Drop v -> Fmt.pf ft "@,core::mem::drop(%a);" pp_var v
-  | Keep (keep, v) ->
-      Fmt.pf ft "@,%s_%a = %a;"
-        (if kept then "" else "let ")
-        pp_var keep pp_var v
-  | Forget v -> Fmt.pf ft "@,core::mem::forget(%a);" pp_var v
+  | Drop (v, `Value `Run) -> Fmt.pf ft "@,core::mem::drop(%a);" pp_var v
+  | Drop (v, `Value `Forget) -> Fmt.pf ft "@,core::mem::forget(%a);" pp_var v
+  | Drop (_, `Place _) ->
+      failwith "Expected the end of a block instead of the drop of a place"
   | Read (v, Some copy) -> Fmt.pf ft "@,let _%a = *%a;" pp_var copy pp_var v
   | Read (v, None) -> Fmt.pf ft "@,core::hint::black_box(%a);" pp_var v
   | Write (v, value, old) ->
       let arg = { ref_kind = None; value } in
-      pp_arg_stmts ~pp_fun ~var ~pp_value ~muts ~used ft arg;
+      pp_arg_stmts ~pp_fun ~var ~pp_value ~muts ~used ~declared ft arg;
       Fmt.pf ft "@,let %a = core::mem::replace(%a, %a);" pp_bind old pp_var v
-        (pp_arg ~manually_dropped:[] ~var ~pp_value)
+        (pp_arg ~manually_dropped ~var ~pp_value)
         arg
 
 let pp_syn ft (w : syn) =
   let var = Fun.id in
   let pp_value ft (_, v) = Value.pp_syn ft v in
   Fmt.pf ft "@[<v>%a@]"
-    (pp_stmts ~pp_fun ~var ~pp_value ~muts:(mut_vars ~var w)
+    (pp_stmts ~pp_fun ~var ~pp_value ~declared:[] ~muts:(mut_vars ~var w)
        ~used:(used_vars ~var w) ~top:true)
     w
 
@@ -768,7 +886,7 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names } : program) =
     boxed
     (Fmt.list ~sep:Fmt.nop pp_struct)
     sizes pp_live_check sized
-    (pp_stmts ~pp_fun ~var ~pp_value ~muts:(mut_vars ~var witness)
+    (pp_stmts ~pp_fun ~var ~pp_value ~declared:[] ~muts:(mut_vars ~var witness)
        ~used:(used_vars ~var witness) ~top:true)
     witness;
   Fmt.string ft (Buffer.contents buf)

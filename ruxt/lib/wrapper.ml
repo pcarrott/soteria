@@ -109,13 +109,13 @@ let return drops copy ty summs wrapper =
            are dropped like those of the reference arguments. *)
         let** (rv, src), places, _ = produce ty summs in
         let* src = SM.lift @@ Witness.of_arg src in
-        let++ () = Interp.exec_write drops copy ty ret rv src in
+        let++ () = Interp.exec_write drops ty ret rv src in
         places
     | _ -> SM.Result.ok []
   in
   (ret, arg_ptrs @ places)
 
-let branch drops copy lifetimes ty wrapper =
+let branch drops lifetimes ty wrapper =
   (* Obtain the result from the executing the function call *)
   let** ret, arg_ptrs = wrapper in
   (* The places of the reference arguments, in the order in which they are
@@ -126,17 +126,16 @@ let branch drops copy lifetimes ty wrapper =
         (Lifetimes.self_borrows lifetimes r ty, (ty, ptr, var)))
   in
   (* Drop the return value *)
-  let drop_ret () = Interp.exec_drop drops copy ty (`Value ret) in
-  (* Drop the reference arguments. The witness cannot move a value that may
-     borrow from itself: it is dropped in place, or forgotten in place when its
-     drop cannot be run. *)
+  let drop_ret () = Interp.exec_drop drops ty ret in
+  (* Drop the reference arguments in place, like variables at the end of their
+     scope, or forget them in place when their drop cannot be run *)
   let drop_ptrs ptrs =
     SM.Result.fold_list ptrs ~init:()
       ~f:(fun () (self_borrowed, (ty, ptr, var)) ->
-        if not self_borrowed then
-          Interp.exec_drop drops copy ty ~var (`Place ptr)
-        else if Lifetimes.undroppable drops lifetimes ty then
-          Interp.exec_forget_in_place ~var ty ptr
+        if
+          (self_borrowed && Lifetimes.undroppable drops lifetimes ty)
+          || [%matches? Drop.Unknown] (Drop.needs_drop drops ty)
+        then Interp.exec_forget_in_place ~var ty ptr
         else Interp.exec_drop_in_place drops ty ~var ptr)
   in
   (* The parts of a value of type [ty] that we can learn from: the value itself,
@@ -174,7 +173,7 @@ let branch drops copy lifetimes ty wrapper =
           let* () = SM.set_result var in
           let** () =
             SM.Result.fold_list components ~init:() ~f:(fun () (ty, v, var) ->
-                Interp.exec_drop drops copy ty ~var (`Value v))
+                Interp.exec_drop drops ty ~var v)
           in
           move_out ~var v
         in
@@ -222,6 +221,7 @@ let branch drops copy lifetimes ty wrapper =
                 drop_ptrs (List.take i arg_ptrs)
               in
               let* () = SM.set_result var in
+              let* () = SM.add_stmt (Witness.Drop (var, `Place `Moved)) in
               let** v = SM.unbox ty ptr in
               learn_part ~var move_out v (List.drop (i + 1) arg_ptrs)))
   in
@@ -241,7 +241,7 @@ let make drops copy fun_decl : (t * Types.ty list) option =
     let n = List.length written_tys in
     call fun_decl (List.drop n summs)
     |> return drops copy ty (List.take n summs)
-    |> branch drops copy lifetimes ty
+    |> branch drops lifetimes ty
   in
   ({ name = fun_decl.item_meta.name; fn }, tys)
 

@@ -16,9 +16,11 @@ The field of a variant that a value does not hold is left unevaluated
               }
           }
       }
-      let mut v3 = crate::SmallVec::<T0>::new();
-      crate::SmallVec::<T0>::reserve(&mut v3, 8usize);
-      core::mem::drop(v3);
+      {
+          let mut v3;
+          v3 = crate::SmallVec::<T0>::new();
+          crate::SmallVec::<T0>::reserve(&mut v3, 8usize);
+      }
   }
   [1]
 The type variables of the enums within a summary are renamed with the summary

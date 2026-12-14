@@ -68,9 +68,14 @@ other
           }
       }
       let _live = Live;
-      let mut v4 = crate::new_node::<T0>(T0::new());
-      let mut v8 = crate::new_node::<T0>(T0::new());
-      crate::Node::<T0>::insert_after(&mut v4, &mut v8);
-      core::mem::drop(v8);
+      {
+          let mut v4;
+          {
+              let mut v8;
+              v4 = crate::new_node::<T0>(T0::new());
+              v8 = crate::new_node::<T0>(T0::new());
+              crate::Node::<T0>::insert_after(&mut v4, &mut v8);
+          }
+      }
   }
   [1]

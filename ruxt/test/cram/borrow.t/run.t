@@ -14,12 +14,22 @@ We still learn from the values that cannot borrow from the arguments
   UB: undefined behaviour trap reached at other_arg.rs:18:17-51, witnessed by:
   #[test]
   fn witness() {
-      let mut v2 = crate::none();
-      let v3 = 0u32;
-      let mut v4 = crate::flag();
-      crate::link(&mut v2, &v3, &mut v4);
-      let _v5 = v2;
-      let _v6 = v3;
+      let v4 = {
+          let v3;
+          let v4 = {
+              let mut v2;
+              let v4 = {
+                  let mut v4;
+                  v2 = crate::none();
+                  v3 = 0u32;
+                  v4 = crate::flag();
+                  crate::link(&mut v2, &v3, &mut v4);
+                  v4
+              };
+              v4
+          };
+          v4
+      };
       crate::check(v4);
   }
   [1]
@@ -29,10 +39,13 @@ We still learn from the values that cannot borrow from the arguments
   UB: undefined behaviour trap reached at unrelated.rs:16:17-51, witnessed by:
   #[test]
   fn witness() {
-      let v2 = crate::new();
-      let v4 = crate::rewrap(&v2);
-      let _v3 = v2;
-      crate::check(v4);
+      let v3 = {
+          let v2;
+          v2 = crate::new();
+          let v3 = crate::rewrap(&v2);
+          v3
+      };
+      crate::check(v3);
   }
   [1]
 
@@ -47,8 +60,11 @@ Returned values that may borrow are still dropped and checked for leaks
   Memory leak in ret_leak::mk, witnessed by:
   #[test]
   fn witness() {
-      let mut v2 = crate::none();
-      crate::mk(&mut v2);
+      {
+          let mut v2;
+          v2 = crate::none();
+          crate::mk(&mut v2);
+      }
   }
   [1]
 
@@ -75,11 +91,15 @@ ManuallyDrop in the block around the call
   UB: undefined behaviour trap reached at self_manually_drop.rs:29:17-51, witnessed by:
   #[test]
   fn witness() {
-      let v2 = crate::new();
-      let mut v3 = crate::flag();
       let mut v3 = {
-          let mut v2 = core::mem::ManuallyDrop::new(v2);
-          crate::set(&mut *v2, &mut v3);
+          let mut v2;
+          let v3 = {
+              let mut v3;
+              v2 = core::mem::ManuallyDrop::new(crate::new());
+              v3 = crate::flag();
+              crate::set(&mut *v2, &mut v3);
+              v3
+          };
           v3
       };
       crate::check(&mut v3);
@@ -91,11 +111,15 @@ ManuallyDrop in the block around the call
   UB: undefined behaviour trap reached at self_manually_drop_shared.rs:27:17-51, witnessed by:
   #[test]
   fn witness() {
-      let v2 = crate::new();
-      let mut v3 = crate::flag();
       let mut v3 = {
-          let v2 = core::mem::ManuallyDrop::new(v2);
-          crate::set(&*v2, &mut v3);
+          let v2;
+          let v3 = {
+              let mut v3;
+              v2 = core::mem::ManuallyDrop::new(crate::new());
+              v3 = crate::flag();
+              crate::set(&*v2, &mut v3);
+              v3
+          };
           v3
       };
       crate::check(&mut v3);
@@ -107,12 +131,14 @@ ManuallyDrop in the block around the call
   Use after free at self_manually_drop_mixed.rs:15:17-44, witnessed by:
   #[test]
   fn witness() {
-      let v4 = crate::new();
-      let v8 = crate::enew();
       {
-          let mut v8 = v8;
-          let mut v4 = core::mem::ManuallyDrop::new(v4);
-          crate::set(&mut *v4, &mut v8);
+          let mut v8;
+          {
+              let mut v4;
+              v4 = core::mem::ManuallyDrop::new(crate::new());
+              v8 = crate::enew();
+              crate::set(&mut *v4, &mut v8);
+          }
       }
   }
   [1]
@@ -124,9 +150,9 @@ call, when their drop does not use their lifetimes
   Use after free at self_glue.rs:9:17-44, witnessed by:
   #[test]
   fn witness() {
-      let v4 = crate::new();
       {
-          let mut v4 = v4;
+          let mut v4;
+          v4 = crate::new();
           crate::set(&mut v4);
       }
   }
@@ -137,10 +163,14 @@ call, when their drop does not use their lifetimes
   Use after free at self_glue_mut.rs:8:17-44, witnessed by:
   #[test]
   fn witness() {
-      let mut v4 = crate::new();
-      crate::touch(&mut v4);
       {
-          let mut v4 = v4;
+          let mut v4;
+          v4 = {
+              let mut v4;
+              v4 = crate::new();
+              crate::touch(&mut v4);
+              v4
+          };
           crate::set(&mut v4);
       }
   }
@@ -153,12 +183,16 @@ the block
   UB: undefined behaviour trap reached at self_forgotten.rs:33:17-51, witnessed by:
   #[test]
   fn witness() {
-      let v2 = crate::new();
-      let mut v3 = crate::flag();
       let mut v3 = {
-          let mut v2 = v2;
-          let v4 = crate::get(&mut v2, &mut v3);
-          core::mem::forget(v4);
+          let mut v2;
+          let v3 = {
+              let mut v3;
+              v2 = crate::new();
+              v3 = crate::flag();
+              let v4 = crate::get(&mut v2, &mut v3);
+              core::mem::forget(v4);
+              v3
+          };
           v3
       };
       crate::check(&mut v3);
@@ -176,9 +210,9 @@ Drop impls do not use the lifetimes in the arguments they mark #[may_dangle]
   Use after free at may_dangle.rs:11:17-44, witnessed by:
   #[test]
   fn witness() {
-      let v4 = crate::new();
       {
-          let mut v4 = v4;
+          let mut v4;
+          v4 = crate::new();
           crate::set(&mut v4);
       }
   }
@@ -191,9 +225,9 @@ in another order
   Use after free at may_dangle_reorder.rs:13:17-44, witnessed by:
   #[test]
   fn witness() {
-      let v4 = crate::new();
       {
-          let mut v4 = v4;
+          let mut v4;
+          v4 = crate::new();
           crate::set(&mut v4);
       }
   }
@@ -210,9 +244,9 @@ macro, as may_dangle.rs
   Use after free at may_dangle_macro.rs:17:0-17, witnessed by:
   #[test]
   fn witness() {
-      let v4 = crate::new();
       {
-          let mut v4 = v4;
+          let mut v4;
+          v4 = crate::new();
           crate::set(&mut v4);
       }
   }
@@ -224,9 +258,17 @@ Values that borrow from themselves do not prevent learning from other arguments
   UB: undefined behaviour trap reached at self_lender.rs:18:17-51, witnessed by:
   #[test]
   fn witness() {
-      let mut v2 = crate::none();
-      let mut v3 = crate::flag();
-      crate::link(&mut v2, &mut v3);
+      let v3 = {
+          let mut v2;
+          let v3 = {
+              let mut v3;
+              v2 = crate::none();
+              v3 = crate::flag();
+              crate::link(&mut v2, &mut v3);
+              v3
+          };
+          v3
+      };
       crate::check(v3);
   }
   [1]
@@ -237,10 +279,16 @@ References to references point to places holding references
   UB: undefined behaviour trap reached at ref_ref.rs:14:17-51, witnessed by:
   #[test]
   fn witness() {
-      let mut v2 = crate::flag();
-      let mut v3 = &mut v2;
-      crate::set(&mut v3);
-      let _v4 = v3;
+      let v2 = {
+          let mut v2;
+          {
+              let mut v3;
+              v2 = crate::flag();
+              v3 = &mut v2;
+              crate::set(&mut v3);
+          }
+          v2
+      };
       crate::check(v2);
   }
   [1]
@@ -264,14 +312,36 @@ the lender
   UB: undefined behaviour trap reached at written.rs:10:21-55, witnessed by:
   #[test]
   fn witness() {
-      let mut v3 = crate::new();
-      let v1 = crate::r_mut(&mut v3);
-      let v5 = 4294967294u32;
-      let _v8 = core::mem::replace(v1, &v5);
-      core::mem::drop(v3);
+      let v5;
+      {
+          let mut v3;
+          v3 = crate::new();
+          let v1 = crate::r_mut(&mut v3);
+          v5 = 4294967294u32;
+          let _v8 = core::mem::replace(v1, &v5);
+      }
   }
   [1]
 
   $ ruxt written_alive.rs
   Compiling... done in <time>
   No type unsoundness found!
+
+The place of a reference argument ends before the places it outlives, in a
+block of its own
+  $ ruxt dangling_place.rs
+  Compiling... done in <time>
+  Use after free at dangling_place.rs:24:21-62, witnessed by:
+  #[test]
+  fn witness() {
+      {
+          let mut v2;
+          {
+              let mut v4;
+              v2 = crate::list();
+              v4 = crate::node();
+              crate::List::prepend(&mut v2, &mut v4);
+          }
+      }
+  }
+  [1]

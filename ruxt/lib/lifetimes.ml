@@ -190,11 +190,11 @@ let drop_order lifetimes places =
 
 (* There is no [t] when a safe client cannot dispose of the values behind the
    reference arguments. A value that borrows from itself and needs drop is
-   dropped at the end of a block around the call, after the places it may borrow
-   from, unless it is [undroppable]: it is then wrapped in [ManuallyDrop] in the
-   block. When the function outputs a mutable reference, the values written
-   behind it are bound after the call, so those that borrow from themselves
-   cannot be moved into the block. *)
+   dropped at the end of its block, after the places it may borrow from, unless
+   it is [undroppable]: it is then wrapped in [ManuallyDrop] in its block. When
+   the function outputs a mutable reference, the values written behind it are
+   bound after the call, so those that borrow from themselves cannot be moved
+   into the block. *)
 let make drops (fun_decl : UllbcAst.fun_decl) : t option =
   let Types.{ inputs; output; _ } = fun_decl.signature in
   let edges =

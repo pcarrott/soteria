@@ -25,8 +25,12 @@ The values are still compared
   Null dereference at different.rs:19:21-53, witnessed by:
   #[test]
   fn witness() {
-      let mut v4 = crate::Cell::new();
-      crate::Cell::set(&mut v4);
+      let v4 = {
+          let mut v4;
+          v4 = crate::Cell::new();
+          crate::Cell::set(&mut v4);
+          v4
+      };
       crate::Cell::check(&v4);
   }
   [1]
@@ -199,10 +203,15 @@ encode them
           }
       }
       let _live = Live;
-      let mut v4 = crate::new_node::<T0>(T0::new());
-      let mut v8 = crate::new_node::<T0>(T0::new());
-      crate::Node::<T0>::insert_after(&mut v4, &mut v8);
-      core::mem::drop(v8);
+      {
+          let mut v4;
+          {
+              let mut v8;
+              v4 = crate::new_node::<T0>(T0::new());
+              v8 = crate::new_node::<T0>(T0::new());
+              crate::Node::<T0>::insert_after(&mut v4, &mut v8);
+          }
+      }
   }
   [1]
 
@@ -276,9 +285,11 @@ of a map stop growing
           }
       }
       let _live = Live;
-      let mut v5 = crate::Map::<T0>::with_capacity(1usize);
-      crate::Map::<T0>::insert(&mut v5, 0usize, T0::new());
-      core::mem::drop(v5);
+      {
+          let mut v5;
+          v5 = crate::Map::<T0>::with_capacity(1usize);
+          crate::Map::<T0>::insert(&mut v5, 0usize, T0::new());
+      }
   }
   Memory leak in emap_keys::{emap_keys::Map<V>[TraitClause1]}::keys, witnessed by:
   #[test]
@@ -312,10 +323,16 @@ of a map stop growing
           }
       }
       let _live = Live;
-      let mut v7 = crate::Map::<T0>::with_capacity_none(1usize);
-      crate::Map::<T0>::insert(&mut v7, 0usize, T0::new());
-      crate::Map::<T0>::keys(&v7);
-      core::mem::drop(v7);
+      {
+          let mut v7;
+          v7 = {
+              let mut v7;
+              v7 = crate::Map::<T0>::with_capacity_none(1usize);
+              crate::Map::<T0>::insert(&mut v7, 0usize, T0::new());
+              v7
+          };
+          crate::Map::<T0>::keys(&v7);
+      }
   }
   Memory leak in emap_keys::{emap_keys::Map<V>[TraitClause1]}::remove, witnessed by:
   #[test]
@@ -349,9 +366,16 @@ of a map stop growing
           }
       }
       let _live = Live;
-      let mut v7 = crate::Map::<T0>::with_capacity_none(1usize);
-      crate::Map::<T0>::insert(&mut v7, 0usize, T0::new());
-      crate::Map::<T0>::remove(&mut v7, 0usize);
+      {
+          let mut v7;
+          v7 = {
+              let mut v7;
+              v7 = crate::Map::<T0>::with_capacity_none(1usize);
+              crate::Map::<T0>::insert(&mut v7, 0usize, T0::new());
+              v7
+          };
+          crate::Map::<T0>::remove(&mut v7, 0usize);
+      }
   }
   Memory leak in emap_keys::{emap_keys::Map<V>[TraitClause1]}::assert_boundaries, witnessed by:
   #[test]
@@ -385,10 +409,16 @@ of a map stop growing
           }
       }
       let _live = Live;
-      let mut v7 = crate::Map::<T0>::with_capacity_none(1usize);
-      crate::Map::<T0>::insert(&mut v7, 0usize, T0::new());
-      crate::Map::<T0>::assert_boundaries(&v7, 0usize);
-      core::mem::drop(v7);
+      {
+          let mut v7;
+          v7 = {
+              let mut v7;
+              v7 = crate::Map::<T0>::with_capacity_none(1usize);
+              crate::Map::<T0>::insert(&mut v7, 0usize, T0::new());
+              v7
+          };
+          crate::Map::<T0>::assert_boundaries(&v7, 0usize);
+      }
   }
   Memory leak in emap_keys::{emap_keys::Map<V>[TraitClause1]}::capacity, witnessed by:
   #[test]
@@ -422,10 +452,16 @@ of a map stop growing
           }
       }
       let _live = Live;
-      let mut v7 = crate::Map::<T0>::with_capacity_none(1usize);
-      crate::Map::<T0>::insert(&mut v7, 0usize, T0::new());
-      crate::Map::<T0>::capacity(&v7);
-      core::mem::drop(v7);
+      {
+          let mut v7;
+          v7 = {
+              let mut v7;
+              v7 = crate::Map::<T0>::with_capacity_none(1usize);
+              crate::Map::<T0>::insert(&mut v7, 0usize, T0::new());
+              v7
+          };
+          crate::Map::<T0>::capacity(&v7);
+      }
   }
   Use after free at emap_keys.rs:72:31-65, witnessed by:
   #[test]
@@ -452,10 +488,17 @@ of a map stop growing
               unreachable!()
           }
       }
-      let mut v6 = crate::Map::<T0>::with_capacity_none(1usize);
-      crate::Map::<T0>::insert(&mut v6, 0usize, T0::new());
-      let mut v9 = crate::Map::<T0>::keys(&v6);
-      core::mem::drop(v6);
+      let mut v9 = {
+          let mut v6;
+          v6 = {
+              let mut v6;
+              v6 = crate::Map::<T0>::with_capacity_none(1usize);
+              crate::Map::<T0>::insert(&mut v6, 0usize, T0::new());
+              v6
+          };
+          let v9 = crate::Map::<T0>::keys(&v6);
+          v9
+      };
       <crate::Keys<T0> as std::iter::Iterator>::next(&mut v9);
   }
   [1]

@@ -1,4 +1,3 @@
-open Charon
 open Soteria_rust_lib
 module State = Summary.State
 module Typed = Summary.Typed
@@ -23,7 +22,6 @@ module StateM = struct
   let add_arg arg = lift (Witness.WM.add_arg arg)
   let add_stmt stmt = lift (Witness.WM.add_stmt stmt)
   let set_result var = lift (Witness.WM.set_result var)
-  let add_scoped var how = lift (Witness.WM.add_scoped var how)
   let get_heap () = map (fun (st, _) -> st) (get_state ())
   let set_heap st = map_state (fun (_, forgotten) -> (st, forgotten))
   let forget v = map_state (fun (st, forgotten) -> (st, v :: forgotten))
@@ -158,57 +156,42 @@ let exec_read copy ty ptr =
     let**^ ptr = State.borrow ~protect:true ptr (TRef (RErased, ty, RShared)) in
     StateM.lift_state @@ State.unprotect ptr ty
 
-(* [exec_drop drops copy ty ?var value] drops the value named [var] in the
-   witness, or the output of the call by default, which is either a [`Value], or
-   in a [`Place] that it is moved out of. A value whose drop cannot be run is
+(* [exec_drop drops ty ?var v] drops the value [v] named [var] in the witness,
+   or the output of the call by default. A value whose drop cannot be run is
    forgotten, with [std::mem::forget] in the witness. *)
-let exec_drop drops copy ty ?var value =
+let exec_drop drops ty ?var v =
   let* var =
     match var with Some var -> StateM.return var | None -> StateM.ret_var
   in
-  let needs = Drop.needs_drop drops ty in
-  let* () =
-    match (needs, value) with
-    | Drop.Unknown, _ -> StateM.add_stmt (Witness.Forget var)
-    (* Dropping a [Copy] value or a reference does nothing: it is only moved *)
-    | Drop.No, `Place _ when Copy.mem copy ty || [%matches? Types.TRef _] ty ->
-        let* keep = StateM.lift (Witness.fresh_name ()) in
-        StateM.add_stmt (Witness.Keep (keep, var))
-    | Drop.Yes, _ | Drop.No, `Place _ -> StateM.add_stmt (Witness.Drop var)
-    | Drop.No, `Value _ -> StateM.return ()
-  in
-  let** v =
-    match value with
-    | `Value v -> StateM.Result.ok v
-    | `Place ptr -> StateM.unbox ty ptr
-  in
-  match needs with
+  match Drop.needs_drop drops ty with
   | Drop.Unknown ->
+      let* () = StateM.add_stmt (Witness.Drop (var, `Value `Forget)) in
       let* () = StateM.forget v in
       StateM.Result.ok ()
-  | Drop.Yes | Drop.No -> Drops.drop_value drops ty v
+  | Drop.Yes ->
+      let* () = StateM.add_stmt (Witness.Drop (var, `Value `Run)) in
+      Drops.drop_value drops ty v
+  | Drop.No -> Drops.drop_value drops ty v
 
-(* [exec_write drops copy ty ptr v src] writes [v], witnessed by [src], behind
-   the mutable reference output by the call with [std::mem::replace], and drops
-   the old value *)
-let exec_write drops copy ty ptr v src =
+(* [exec_write drops ty ptr v src] writes [v], witnessed by [src], behind the
+   mutable reference output by the call with [std::mem::replace], and drops the
+   old value *)
+let exec_write drops ty ptr v src =
   let* var = StateM.ret_var in
   let* old_var = StateM.lift (Witness.fresh_name ()) in
   let* () = StateM.add_stmt (Witness.Write (var, src, old_var)) in
   let**^ old = State.load (Summary.Value.as_ptr ptr) ty in
   let**^ () = State.store (Summary.Value.as_ptr ptr) ty v in
-  exec_drop drops copy ty ~var:old_var (`Value old)
+  exec_drop drops ty ~var:old_var old
 
 (* [exec_drop_in_place drops ty ~var ptr] drops the value named [var] in the
    witness in the place [ptr], without moving it, as it may point to itself, and
-   frees the place, like a variable at the end of its scope. The witness cannot
-   move it either: when it needs drop, the witness moves it into a block around
-   the call, at the end of which it is dropped. *)
+   frees the place, like a variable at the end of its scope: the witness
+   declares it in a block, at the end of which it is dropped. *)
 let exec_drop_in_place drops ty ~var ptr =
   let* () =
     match Drop.needs_drop drops ty with
-    | Drop.No -> StateM.return ()
-    | Drop.Yes -> StateM.add_scoped var `Drop
+    | Drop.No | Drop.Yes -> StateM.add_stmt (Witness.Drop (var, `Place `Run))
     | Drop.Unknown ->
         failwith "Expected the drop of a value dropped in place to be known"
   in
@@ -217,10 +200,10 @@ let exec_drop_in_place drops ty ~var ptr =
 
 (* [exec_forget_in_place ~var ty ptr] forgets the value named [var] in the
    witness in the place [ptr], and frees the place, like a variable that holds a
-   [ManuallyDrop] at the end of its scope: the witness wraps the value in
-   [ManuallyDrop] in a block around the call, as it cannot move it either. *)
+   [ManuallyDrop] at the end of its scope: the witness declares it in a block,
+   wrapped in [ManuallyDrop]. *)
 let exec_forget_in_place ~var ty ptr =
-  let* () = StateM.add_scoped var `Forget in
+  let* () = StateM.add_stmt (Witness.Drop (var, `Place `Forget)) in
   let**^ v = State.load (Summary.Value.as_ptr ptr) ty in
   let* () = StateM.forget v in
   StateM.free ptr

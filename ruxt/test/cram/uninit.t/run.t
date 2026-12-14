@@ -112,8 +112,12 @@ given up on, not reported
               }
           }
       }
-      let mut v6 = crate::Slab::<T0>::new();
-      crate::Slab::<T0>::insert(&mut v6, T0::new());
+      let mut v6 = {
+          let mut v6;
+          v6 = crate::Slab::<T0>::new();
+          crate::Slab::<T0>::insert(&mut v6, T0::new());
+          v6
+      };
       crate::Slab::<T0>::remove(&mut v6, 0usize);
   }
   [1]

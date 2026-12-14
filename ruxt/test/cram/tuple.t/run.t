@@ -16,8 +16,12 @@ A tuple argument is built from the summaries of its components
   UB: undefined behaviour trap reached at argument.rs:13:17-51, witnessed by:
   #[test]
   fn witness() {
-      let mut v2 = crate::flag();
-      crate::set(&mut v2);
+      let v2 = {
+          let mut v2;
+          v2 = crate::flag();
+          crate::set(&mut v2);
+          v2
+      };
       crate::check((v2, 0u8));
   }
   [1]
@@ -39,10 +43,13 @@ The components that cannot borrow from the arguments are learned
   UB: undefined behaviour trap reached at borrowed.rs:16:17-51, witnessed by:
   #[test]
   fn witness() {
-      let v2 = crate::new();
-      let v5 = crate::get(&v2);
-      let (_v3, v4) = v5;
-      core::mem::drop(v2);
+      let v4 = {
+          let v2;
+          v2 = crate::new();
+          let v5 = crate::get(&v2);
+          let (_v3, v4) = v5;
+          v4
+      };
       crate::check(v4);
   }
   [1]
@@ -59,9 +66,13 @@ Nested tuples behind mutable references are split
   UB: undefined behaviour trap reached at mut_ref.rs:14:17-51, witnessed by:
   #[test]
   fn witness() {
-      let v3 = crate::flag();
-      let mut v7 = (0u8, ((v3,), 0u16));
-      crate::set(&mut v7);
+      let v7 = {
+          let mut v7;
+          let v3 = crate::flag();
+          v7 = (0u8, ((v3,), 0u16));
+          crate::set(&mut v7);
+          v7
+      };
       let (_v8, v9) = v7;
       let (v10, _v11) = v9;
       let (v12,) = v10;
@@ -75,8 +86,12 @@ Tuple arguments may hold references to places that we learn from
   UB: undefined behaviour trap reached at ref_component.rs:14:17-51, witnessed by:
   #[test]
   fn witness() {
-      let mut v2 = crate::flag();
-      crate::set((&mut v2, 0u8));
+      let v2 = {
+          let mut v2;
+          v2 = crate::flag();
+          crate::set((&mut v2, 0u8));
+          v2
+      };
       crate::check(v2);
   }
   [1]
@@ -87,10 +102,16 @@ References to tuples that hold references
   UB: undefined behaviour trap reached at nested_ref.rs:14:17-51, witnessed by:
   #[test]
   fn witness() {
-      let mut v2 = crate::flag();
-      let mut v4 = (&mut v2, 0u8);
-      crate::set(&mut v4);
-      core::mem::drop(v4);
+      let v2 = {
+          let mut v2;
+          {
+              let mut v4;
+              v2 = crate::flag();
+              v4 = (&mut v2, 0u8);
+              crate::set(&mut v4);
+          }
+          v2
+      };
       crate::check(v2);
   }
   [1]
@@ -101,10 +122,13 @@ Returned tuples may borrow from references within tuple arguments
   UB: undefined behaviour trap reached at ref_returned.rs:17:17-51, witnessed by:
   #[test]
   fn witness() {
-      let v2 = crate::new();
-      let v7 = crate::get((&v2, 0u8));
-      let (_v5, v6) = v7;
-      core::mem::drop(v2);
+      let v6 = {
+          let v2;
+          v2 = crate::new();
+          let v7 = crate::get((&v2, 0u8));
+          let (_v5, v6) = v7;
+          v6
+      };
       crate::check(v6);
   }
   [1]
