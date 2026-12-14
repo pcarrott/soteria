@@ -477,11 +477,22 @@ module type S = sig
     val ( /.@ ) : [< sfloat ] t -> [< sfloat ] t -> [> sfloat ] t
   end
 
-  module Expr :
-    Symex.Value.Expr
-      with type 'a v := 'a t
-       and type 'a ty := 'a ty
-       and type t = Svalue.t
+  module Expr : sig
+    include
+      Symex.Value.Expr
+        with type 'a v := 'a t
+         and type 'a ty := 'a ty
+         and type t = Svalue.t
+
+    (** [unlearnable_parts θ e] are the maximal parts of [e] that {!Subst.learn}
+        cannot learn, once [θ] is known, from the matching parts of a value of
+        the same shape. *)
+    val unlearnable_parts : Subst.t -> t -> t list
+
+    (** [replace pairs e] is [e] with each part of [pairs] replaced by its
+        value. *)
+    val replace : (t * t) list -> t -> t
+  end
 end
 
 (** The exact slice of {!S} that {!Bv_solver}'s functors (and the {!Encoding}

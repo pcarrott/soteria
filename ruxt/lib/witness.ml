@@ -30,6 +30,31 @@ module Value = struct
     | Soteria.Soteria_std.Compo_res.Ok ret -> Rustsymex.return ret
     | _ -> failwith "Expected Ok in nondet"
 
+  (* Ties each maximal part of [v] that implications between summaries cannot
+     learn to a fresh variable, where the variables of [learned] are learned
+     before [v], and keeps the rest of [v], such as the locations of its
+     blocks. *)
+  let make_learnable ~learned (v : t) : t Rustsymex.t =
+    let open Rustsymex.Syntax in
+    let learned =
+      let subst = Typed.Expr.Subst.empty in
+      let learn_var subst (x, ty) =
+        let var = Typed.mk_var x ty in
+        Typed.(Expr.Subst.learn subst (Expr.of_value var) var) |> Option.get
+      in
+      Iter.(of_list learned >>= Typed.iter_vars |> fold learn_var subst)
+    in
+    let parts = Typed.Expr.unlearnable_parts learned (to_syn v) in
+    if List.is_empty parts then Rustsymex.return v
+    else
+      let freshen part =
+        let* var = Rustsymex.nondet (Typed.Expr.ty part) in
+        let+ () = Rustsymex.assume [ Typed.sem_eq (Typed.type_ part) var ] in
+        (part, Typed.untyped var)
+      in
+      let+ pairs = Rustsymex.map_list parts ~f:freshen in
+      Typed.type_ (Typed.Expr.replace pairs (to_syn v))
+
   (* Assumes the validity invariants of [ty] for [v], including the constraints
      on the allocation information of its pointers, which only describe how
      pointers are represented *)

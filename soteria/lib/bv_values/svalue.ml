@@ -381,6 +381,11 @@ module type Value_ext = sig
     'g super_t ->
     'subst option
 
+  (** [parts x] are the svalues nested in [x] that {!learn} learns from the
+      matching parts of a value of the same shape, in the order it learns them,
+      or [None] if [learn] cannot learn [x] part by part. *)
+  val parts : 'g t -> 'g super_t list option
+
   (** [eq_parts x1 x2] are pairs of svalues nested in [x1] and [x2] whose
       equalities together imply that [x1] and [x2] are equal, or [None]. They
       may be stronger than the equality of [x1] and [x2]. *)
@@ -424,6 +429,7 @@ module Dummy_ext : Value_ext = struct
   let eval _ (x : _ t) = match x with _ -> .
   let apply_subst _ ~missing_var:_ _ (x : _ t) = match x with _ -> .
   let learn _ _ _ (x : _ t) _ = match x with _ -> .
+  let parts (x : _ t) = match x with _ -> .
   let eq_parts (x : _ t) _ = match x with _ -> .
   let encode_ty _ (x : _ ty) = match x with _ -> .
   let encode_value _ _ ~ty:_ (x : _ t) = match x with _ -> .

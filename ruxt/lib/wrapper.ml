@@ -188,7 +188,7 @@ let branch drops copy lifetimes ty wrapper =
   let learn_part ~var move_out v ptrs =
     let** ty, v = move_out ~var v in
     let** () = drop_ptrs ptrs in
-    let* () = SM.lift @@ Summary.Value.assume_valid ty v in
+    let* v = Interp.summary_value ty v in
     SM.Result.ok (ty, v)
   in
   (* Case 0: we learn from a part of the return value, and drop the rest *)
@@ -300,7 +300,7 @@ let exec ~fuel ({ fn; name } : t) summs =
        if (Config.get ()).ignore_leaks then SM.return []
        else
          let* st = SM.get_heap () in
-         SM.lift (State.sized_ty_vars st)
+         SM.lift @@ State.sized_ty_vars st
      in
      SM.Result.ok (ty, ret, sized))
   |> Rustsymex.run ~stats:Caller ~mode:UX ~fuel

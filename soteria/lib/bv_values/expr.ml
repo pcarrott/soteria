@@ -218,9 +218,39 @@ struct
           learn s ofs_e (Ptr.ofs v)
       (* All other operations are not (safely) invertible. *)
       | _ -> None
+
+    (* The maximal parts of [e] that [learn s] cannot learn from the matching
+       parts of a value of the same shape. A part is learnable when [learn]
+       learns it from a placeholder variable. *)
+    let unlearnable_parts (s : t) (e : Svalue.t) =
+      let placeholder (e : Svalue.t) = mk_var (Var.of_int 0) e.node.ty in
+      let rec parts ((s, acc) as st) (e : Svalue.t) =
+        if is_known s e then st
+        else
+          match e.node.kind with
+          | Ptr (e1, e2) | Binop (Binop.BvConcat, e1, e2) ->
+              List.fold_left parts st [ e1; e2 ]
+          | Binop (Binop.Mul _, e1, e2) when is_known s e1 -> parts st e2
+          | Binop (Binop.Mul _, e1, e2) when is_known s e2 -> parts st e1
+          | Extension x when Option.is_some (Ext.parts x) ->
+              List.fold_left parts st (Option.get (Ext.parts x))
+          | _ -> (
+              match learn s e (placeholder e) with
+              | Some s -> (s, acc)
+              | None when List.exists (Svalue.equal e) acc -> st
+              | None -> (s, e :: acc))
+      in
+      List.rev (snd (parts (s, []) e))
+
+    (* Replaces each part of [pairs] by its value in [e] *)
+    let replace pairs (e : Svalue.t) =
+      let s = List.fold_left (fun s (p, v) -> Raw_map.add p v s) empty pairs in
+      fst (apply ~missing_var:mk_var s e)
   end
 
   let subst (f : t -> t) (s : t) : t = f s
+  let unlearnable_parts = Subst.unlearnable_parts
+  let replace = Subst.replace
 
   (* Replaces the variables fixed to a constant by an atom with the constant in
      the other atoms, until no atom fixes a new variable *)

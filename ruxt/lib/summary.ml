@@ -124,10 +124,18 @@ let consume (summ : t) (ret : Value.t) (st : State.SM.st) :
     (State.SM.st, State.syn list) Rustsymex.Consumer.t =
   let open Rustsymex.Consumer.Syntax in
   (* The sizes in a pointer depend on the layouts of the type variables: the
-     atoms that bind them have to be consumed before learning from [ret]. *)
+     atoms that bind them have to be consumed before learning from [ret], which
+     [learnable_value] relies on. *)
   let* remaining, st = Logic.Asrt.Execute.consume_partial summ.asrt st in
   let* () = Value.learn_eq summ.ret ret in
   Logic.Asrt.Execute.consume remaining st
+
+(* The value of a summary that [consume] can learn from [v]: its parts that
+   [consume] cannot learn are tied to fresh variables, where the heap state [st]
+   holds the layouts of the type variables, which [consume] learns before the
+   value *)
+let learnable_value (st : State.SM.st) (v : Value.t) : Value.t Rustsymex.t =
+  Value.make_learnable ~learned:(List.map snd (State.layouts st)) v
 
 (* Whether the values [v1] and [v2] may be equal: they have no different
    variants or constants at the same position *)

@@ -107,6 +107,14 @@ let run_producer (summ : Summary.t) : (Summary.Value.t * Witness.t) StateM.t =
   let+ () = StateM.set_heap state in
   (ret, witness)
 
+(* The value that a summary keeps for the inferred value [v] of type [ty]: the
+   validity invariants of [ty] are assumed for [v], and the parts of [v] that
+   implications between summaries cannot learn are tied to fresh variables *)
+let summary_value ty v =
+  let* () = StateM.lift @@ Summary.Value.assume_valid ty v in
+  let* st = StateM.get_heap () in
+  StateM.lift @@ Summary.learnable_value st v
+
 module Drops = Drop.Make (struct
   include StateM.Base
 

@@ -267,6 +267,20 @@ let learn build learn s (x : 'g t) (v : 'g sv) =
       | _ -> None)
   | _ -> None
 
+let parts (x : 'g t) : 'g sv list option =
+  match x with
+  | Tuple vs | Enum (_, vs) -> Some vs
+  | Ptr (p, m) -> Some [ p; m ]
+  | Array es -> Some (Iarray.to_list es)
+  | ThinPtr { ptr; size; align; tag = _ } -> Some [ ptr; size; align ]
+  | Union bs ->
+      Some
+        (List.concat_map
+           (fun { value = Scalar v | Aggregate (v, _); offset; size } ->
+             [ v; offset; size ])
+           bs)
+  | _ -> None
+
 let eq_parts (x1 : 'g t) (x2 : 'g t) : ('g sv * 'g sv) list option =
   let zip vs1 vs2 =
     if List.compare_lengths vs1 vs2 = 0 then Some (List.combine vs1 vs2)

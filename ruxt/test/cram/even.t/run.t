@@ -4,16 +4,16 @@ Test RUXt in even example
   Dangling pointer at unsafe_public.rs:30:14-27, witnessed by:
   #[test]
   fn witness() {
-      let mut v3 = crate::new(-738197505i32);
-      crate::succ(&mut v3);
-      crate::noop(v3);
+      let mut v4 = crate::new(-738197505i32);
+      crate::succ(&mut v4);
+      crate::noop(v4);
   }
   Out of bounds at unsafe_public.rs:30:13-35, witnessed by:
   #[test]
   fn witness() {
-      let mut v3 = crate::new(-1i32);
-      crate::succ(&mut v3);
-      crate::noop(v3);
+      let mut v4 = crate::new(-1i32);
+      crate::succ(&mut v4);
+      crate::noop(v4);
   }
   [1]
 
@@ -26,16 +26,16 @@ Test RUXt in even example
   Dangling pointer at safe_public.rs:30:14-27, witnessed by:
   #[test]
   fn witness() {
-      let mut v3 = crate::new(-738197505i32);
-      crate::succ(&mut v3);
-      crate::noop(v3);
+      let mut v4 = crate::new(-738197505i32);
+      crate::succ(&mut v4);
+      crate::noop(v4);
   }
   Out of bounds at safe_public.rs:30:13-35, witnessed by:
   #[test]
   fn witness() {
-      let mut v3 = crate::new(-1i32);
-      crate::succ(&mut v3);
-      crate::noop(v3);
+      let mut v4 = crate::new(-1i32);
+      crate::succ(&mut v4);
+      crate::noop(v4);
   }
   [1]
 
@@ -52,15 +52,15 @@ Test RUXt in even example
   Dangling pointer at safe_reexported.rs:38:14-27, witnessed by:
   #[test]
   fn witness() {
-      let mut v3 = crate::new(-738197505i32);
-      crate::inner::succ(&mut v3);
-      crate::noop(v3);
+      let mut v4 = crate::new(-738197505i32);
+      crate::inner::succ(&mut v4);
+      crate::noop(v4);
   }
   Out of bounds at safe_reexported.rs:38:13-35, witnessed by:
   #[test]
   fn witness() {
-      let mut v3 = crate::new(-1i32);
-      crate::inner::succ(&mut v3);
-      crate::noop(v3);
+      let mut v4 = crate::new(-1i32);
+      crate::inner::succ(&mut v4);
+      crate::noop(v4);
   }
   [1]
