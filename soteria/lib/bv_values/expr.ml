@@ -221,10 +221,16 @@ struct
 
     (* The maximal parts of [e] that [learn s] cannot learn from the matching
        parts of a value of the same shape. A part is learnable when [learn]
-       learns it from a placeholder variable. *)
+       learns it from a placeholder variable, which is distinct from the other
+       placeholders and from the variables of [e] and [s], so that [learn]
+       cannot cancel them out. *)
     let unlearnable_parts (s : t) (e : Svalue.t) =
-      let placeholder (e : Svalue.t) = mk_var (Var.of_int 0) e.node.ty in
-      let rec parts ((s, acc) as st) (e : Svalue.t) =
+      let max_var sv n =
+        Iter.fold (fun n (x, _) -> max n (Var.to_int x)) n (Svalue.iter_vars sv)
+      in
+      let first = Raw_map.fold (fun k v n -> max_var k (max_var v n)) s 0 in
+      let first = max_var e first + 1 in
+      let rec parts ((s, acc, next) as st) (e : Svalue.t) =
         if is_known s e then st
         else
           match e.node.kind with
@@ -235,12 +241,13 @@ struct
           | Extension x when Option.is_some (Ext.parts x) ->
               List.fold_left parts st (Option.get (Ext.parts x))
           | _ -> (
-              match learn s e (placeholder e) with
-              | Some s -> (s, acc)
+              match learn s e (mk_var (Var.of_int next) e.node.ty) with
+              | Some s -> (s, acc, next + 1)
               | None when List.exists (Svalue.equal e) acc -> st
-              | None -> (s, e :: acc))
+              | None -> (s, e :: acc, next))
       in
-      List.rev (snd (parts (s, []) e))
+      let _, acc, _ = parts (s, [], first) e in
+      List.rev acc
 
     (* Replaces each part of [pairs] by its value in [e] *)
     let replace pairs (e : Svalue.t) =
