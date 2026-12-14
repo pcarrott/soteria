@@ -143,6 +143,7 @@ struct
     let rec learn (s : t) (e : Svalue.t) (v : Svalue.t) : t option =
       let open Syntaxes.Option in
       let/ () = if is_known s e then Some s else None in
+      let value_of e = fst (apply ~missing_var:(fun _ _ -> assert false) s e) in
       match e.node.kind with
       | Var _ -> if Raw_map.mem e s then Some s else Some (extend e v s)
       (* Boolean negation: Not(e') = v => e' = Not(v) *)
@@ -166,22 +167,19 @@ struct
           | _ -> None)
       (* Addition: e1 + c = v => e1 = v - c (or symmetrically) *)
       | Binop (Binop.Add _, e1, e2) ->
-          if is_known s e1 then learn s e2 (BitVec.sub v e1)
-          else if is_known s e2 then learn s e1 (BitVec.sub v e2)
+          if is_known s e1 then learn s e2 (BitVec.sub v (value_of e1))
+          else if is_known s e2 then learn s e1 (BitVec.sub v (value_of e2))
           else None
       (* Subtraction: e1 - c = v => e1 = v + c, c - e2 = v => e2 = c - v *)
       | Binop (Binop.Sub _, e1, e2) ->
-          if is_known s e1 then learn s e2 (BitVec.sub e1 v)
-          else if is_known s e2 then learn s e1 (BitVec.add v e2)
+          if is_known s e1 then learn s e2 (BitVec.sub (value_of e1) v)
+          else if is_known s e2 then learn s e1 (BitVec.add v (value_of e2))
           else None
       (* Multiplication by a known factor, against a product with the same
          factor: e1 * c = v1 * c => e1 = v1 (or symmetrically). This is one
          solution among others when the product overflows: [learn_eq] checks the
          equality. *)
       | Binop (Binop.Mul _, e1, e2) -> (
-          let value_of e =
-            fst (apply ~missing_var:(fun _ _ -> assert false) s e)
-          in
           match v.node.kind with
           | Binop (Binop.Mul _, v1, v2) ->
               if is_known s e2 then
@@ -198,8 +196,8 @@ struct
           | _ -> None)
       (* XOR with a constant is self-inverse: e1 ^ c = v => e1 = v ^ c *)
       | Binop (Binop.BitXor, e1, e2) ->
-          if is_known s e1 then learn s e2 (BitVec.xor v e1)
-          else if is_known s e2 then learn s e1 (BitVec.xor v e2)
+          if is_known s e1 then learn s e2 (BitVec.xor v (value_of e1))
+          else if is_known s e2 then learn s e1 (BitVec.xor v (value_of e2))
           else None
       (* Concatenation: e1 ++ e2 = v => split v into high and low parts *)
       | Binop (Binop.BvConcat, e1, e2) ->

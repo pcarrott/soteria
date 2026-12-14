@@ -4,6 +4,7 @@
   fold_div_mul
   fold_div_zero
   fold_wide_shift
+  learn_known
   learn_mul
   simplify_conj
   unlearnable_parts)
