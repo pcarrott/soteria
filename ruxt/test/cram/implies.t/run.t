@@ -522,3 +522,21 @@ of a map stop growing
       <crate::Keys<T0> as std::iter::Iterator>::next(&mut v9);
   }
   [1]
+
+Unions of different blocks are not learned from one another, so neither summary
+implies the other: an uninitialised byte and an initialised one are both kept
+  $ ruxt union_blocks.rs --all-bugs
+  Compiling... done in <time>
+  Uninitialized memory access at union_blocks.rs:16:20-40, witnessed by:
+  #[test]
+  fn witness() {
+      let v2 = crate::uninit();
+      crate::Byte::check(&v2);
+  }
+  Null dereference at union_blocks.rs:17:21-45, witnessed by:
+  #[test]
+  fn witness() {
+      let v2 = crate::init();
+      crate::Byte::check(&v2);
+  }
+  [1]

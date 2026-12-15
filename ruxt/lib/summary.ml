@@ -149,9 +149,12 @@ let learnable_value (st : State.SM.st) (v : Value.t) : Value.t Rustsymex.t =
   Value.make_learnable ~learned:(List.map snd (State.layouts st)) v
 
 (* Whether the values [v1] and [v2] may be equal: they have no different
-   variants or constants at the same position *)
+   variants or constants at the same position, nor unions of different blocks,
+   which are not learned from one another *)
 let rec may_equal v1 v2 =
   match (Typed.Svalue.kind v1, Typed.Svalue.kind v2) with
+  | Extension (Svalue.Ext.Union bs1), Extension (Svalue.Ext.Union bs2) ->
+      Svalue.Ext.same_blocks bs1 bs2
   | Extension (Svalue.Ext.Tuple l1), Extension (Svalue.Ext.Tuple l2) ->
       may_equal_list l1 l2
   | ( Extension (Svalue.Ext.Enum (var1, l1)),
