@@ -1051,14 +1051,7 @@ module Make (StateImpl : State.S) = struct
           | _ :: _ -> L.failwith "union aggregate with >1 values?"
         in
         let* value = eval_operand op in
-        let field = Types.FieldId.to_int field in
-        let* layout = Layout.layout_of (TAdt adt) in
-        let offset = Layout.Fields_shape.offset_of field layout.fields in
-        let+ op_blocks =
-          Value_codec.encode ~depth:0 ~offset value (type_of_operand op)
-        in
-        let op_blocks = Iter.to_list op_blocks in
-        Typed.Adt.mk_union adt op_blocks
+        Value_codec.mk_union adt field value (type_of_operand op)
     (* Struct aggregate *)
     | Aggregate (AggregatedAdt (_, None, None), operands) ->
         let+ values = eval_operand_list operands in

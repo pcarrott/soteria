@@ -179,6 +179,13 @@ module type S = sig
       Types.ty ->
       (Typed.block Iter.t, 'env) monad
 
+    val mk_union :
+      Types.type_decl_ref ->
+      Types.field_id ->
+      any v ->
+      Types.ty ->
+      (any v, 'env) monad
+
     val cast_literal :
       from_ty:Values.scalar_type ->
       to_ty:Values.scalar_type ->
@@ -519,6 +526,9 @@ module Make (State : State_intf.S) :
 
     let[@inline] encode ?depth ~offset v ty =
       lift_layout_err (encode ?depth ~offset v ty)
+
+    let[@inline] mk_union adt field v ty =
+      lift_layout_err (mk_union adt field v ty)
 
     let[@inline] nondet_valid ty = lift_layout_err (nondet_valid ty)
     let[@inline] float_to_bv_bits f = with_pointers_sym (float_to_bv_bits f)

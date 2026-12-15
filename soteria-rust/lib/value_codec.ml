@@ -478,6 +478,18 @@ let rec encode ?depth ~offset (value : Typed.(T.any t)) (ty : Types.ty) :
             let offset = ofs +!!@ offset in
             Iter.cons { Typed.value = Scalar tag; offset; size } fields)
 
+(** [mk_union adt field v ty] is the value of the union [adt] whose field
+    [field], of type [ty], holds [v], as built by a union literal *)
+let mk_union (adt : Types.type_decl_ref) field v ty :
+    (Typed.(T.any t), 'e, 'f) Layout.SM.Result.t =
+  let open Layout.SM in
+  let open Syntax in
+  let** layout = Layout.layout_of (TAdt adt) in
+  let field = Types.FieldId.to_int field in
+  let offset = Layout.Fields_shape.offset_of field layout.fields in
+  let++ blocks = encode ~depth:0 ~offset v ty in
+  Typed.Adt.mk_union adt (Iter.to_list blocks)
+
 (* The allocation a pointer points into is not given by its type. We only know
    that a pointer without provenance has no allocation, that a reference is
    aligned and dereferenceable, and that a box points to the start of an
