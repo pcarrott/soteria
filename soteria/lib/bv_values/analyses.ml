@@ -218,7 +218,10 @@ module Make (Typed : Typed_intf.Solver_value) = struct
         let open Typed.Infix in
         let bv = Typed.BitVec.mk size in
         let var = mk_var_ty size v in
-        if Z.equal m n then f (var ==@ bv m)
+        (* An empty range, which an unsatisfiable constraint leaves, has bounds
+           that may not be representable *)
+        if Range.is_empty (m, n) then f Typed.v_false
+        else if Z.equal m n then f (var ==@ bv m)
         else (
           if not (Z.equal m Z.zero) then f (bv m <=@ var);
           if not (Z.equal n (max_for size)) then f (var <=@ bv n);
