@@ -262,7 +262,7 @@ Test built-in checks panic, while unchecked operations are UB
       .  
    13 |      unsafe { *s.get_unchecked_mut(i) = 0 };
       |               ---------------------- 2: Call trace
-  PC 1: ((V|1| <s 0x0000000000000000) || (0x0000000000000003 <=s V|1|))
+  PC 1: (0x0000000000000003 <=u V|1|)
   
   => Running builtin_checks::add_overflow...
   error: builtin_checks::add_overflow: found issues in <time>, errors in 1 branch (out of 2)
@@ -1599,3 +1599,11 @@ reallocation
   PC 1: (0x0000000000000001 <=u V|1|) /\ (V|1| <=u 0x7ffffffffffffffd)
   
   [1]
+
+Test that a slice of zero-sized values longer than isize::MAX can be indexed
+  $ soteria-rust exec zst_index.rs
+  Compiling... done in <time>
+  => Running zst_index::main...
+  note: zst_index::main: done in <time>, ran 1 branch
+  PC 1: empty
+  

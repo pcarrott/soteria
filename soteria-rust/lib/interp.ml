@@ -520,9 +520,7 @@ module Make (StateImpl : State.S) = struct
         let* idx = eval_operand idx in
         let len = Typed.cast_i Usize len and idx = Typed.cast_i Usize idx in
         let idx = if from_end then len -!@ idx else idx in
-        let* () =
-          assert_ (Usize.(0s) <=$@ idx &&@ (idx <$@ len)) `OutOfBounds
-        in
+        let* () = assert_ (idx <@ len) `OutOfBounds in
         let+ ptr' = Sptr.offset ~check_signed:true ~ty:place.ty idx ptr in
         [%l.debug
           "Projected %a, index %a, to pointer %a" Sptr.pp ptr Typed.ppa idx
@@ -539,11 +537,7 @@ module Make (StateImpl : State.S) = struct
         let to_ = Typed.cast_i Usize to_ in
         let len = Typed.cast_i Usize len in
         let to_ = if from_end then len -!@ to_ else to_ in
-        let* () =
-          assert_
-            (Usize.(0s) <=$@ from &&@ (from <=$@ to_) &&@ (to_ <=$@ len))
-            `OutOfBounds
-        in
+        let* () = assert_ (from <=@ to_ &&@ (to_ <=@ len)) `OutOfBounds in
         let+ ptr' = Sptr.offset ~check_signed:true ~ty from ptr in
         let slice_len = to_ -!@ from in
         [%l.debug
@@ -619,9 +613,7 @@ module Make (StateImpl : State.S) = struct
         (* only a concrete index can be navigated within a value; a symbolic
            index decays to a heap location *)
         let*^ z = BV.to_z idx in
-        let* () =
-          assert_ (Usize.(0s) <=$@ idx &&@ (idx <$@ len)) `OutOfBounds
-        in
+        let* () = assert_ (idx <@ len) `OutOfBounds in
         ok Store.Place.{ kind = Index (base_sp, Z.to_int z); origin }
     | _ -> none ()
 
