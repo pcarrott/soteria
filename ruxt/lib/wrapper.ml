@@ -10,10 +10,13 @@ module State = Summary.State
 module SM = Interp.StateM
 open SM.Syntax
 
-type fn =
-  Summary.t list ->
-  (Types.ty * Summary.Value.t, Error.with_trace, State.syn list) SM.Result.t
+(* A computation that goes wrong with an error, or with the resources that it
+   misses *)
+type 'a res = ('a, Error.with_trace, State.syn list) SM.Result.t
 
+(* A run on summaries of the leaves of the argument types, which outputs a value
+   with its type *)
+type fn = Summary.t list -> (Types.ty * Summary.Value.t) res
 type t = { name : Types.name; fn : fn }
 
 let name { name; _ } = name
@@ -27,11 +30,20 @@ let composite (ty : Types.ty) =
      | TAdt { builtin = Some TBox; _ } -> (`Box, tys)
      | _ -> (`Tuple, tys)
 
+(* The place of a reference argument: the lifetime and the pointee type of the
+   reference, its pointer, and the variable of its value in the witness *)
+type arg_place = Types.region * Types.ty * (Summary.Value.t * Summary.Value.t)
+
+(* What is produced from summaries, with the places of its references and the
+   remaining summaries *)
+type 'a produced = 'a * arg_place list * Summary.t list
+
 (* Produces a value of type [ty], along with its witness as an argument, from
    the summaries [summs] of types [Types.leaves ty]. A reference points to a
    fresh place on the stack holding its pointee: these places are returned with
    the lifetimes of their references, along with the remaining summaries. *)
-let rec produce (ty : Types.ty) summs =
+let rec produce (ty : Types.ty) summs :
+    (Summary.Value.t * Summary.Value.t Witness.arg) produced res =
   match (composite ty, ty, summs) with
   | Some (kind, tys), _, _ ->
       let** values, places, summs = produce_list tys summs in
@@ -63,7 +75,8 @@ let rec produce (ty : Types.ty) summs =
       SM.Result.ok ((v, warg), [], summs)
   | None, _, [] -> failwith "Expected a summary for each leaf"
 
-and produce_list tys summs =
+and produce_list tys summs :
+    (Summary.Value.t * Summary.Value.t Witness.arg) list produced res =
   match tys with
   | [] -> SM.Result.ok ([], [], summs)
   | ty :: tys ->
@@ -71,9 +84,13 @@ and produce_list tys summs =
       let++ values, places', summs = produce_list tys summs in
       (value :: values, places @ places', summs)
 
-(* Calls the function [fun_ref], with arguments of the types [inputs] *)
-let call (fun_ref : Types.fun_decl_ref) inputs summs =
-  let* () = SM.with_call fun_ref in
+(* The output of a call, with the places of its reference arguments *)
+type called = Summary.Value.t * arg_place list
+
+(* Calls [callee], which [exec] runs, with arguments of the types [inputs] *)
+let call callee (exec : Summary.Value.t list -> Summary.Value.t res) inputs
+    summs : called res =
+  let* () = SM.with_call callee in
   (* Check reference arguments and allocate values on heap *)
   let** args, arg_ptrs, _ =
     ListLabels.fold_left inputs
@@ -86,12 +103,10 @@ let call (fun_ref : Types.fun_decl_ref) inputs summs =
   in
   let args = List.rev args in
   (* Symbolically execute the function call *)
-  let++ ret =
-    Interp.exec_fun ~generics:fun_ref.generics (Crate.get_fun fun_ref.id) ~args
-  in
+  let++ ret = exec args in
   (ret, arg_ptrs)
 
-let return drops copy ty summs wrapper =
+let return drops copy ty summs (wrapper : called res) : called res =
   let** ret, arg_ptrs = wrapper in
   (* The return value must be valid. It is checked before the arguments are
      dropped, as its references may borrow from them; the values behind
@@ -118,7 +133,8 @@ let return drops copy ty summs wrapper =
   in
   (ret, arg_ptrs @ places)
 
-let branch drops lifetimes ty wrapper =
+let branch drops lifetimes ty (wrapper : called res) :
+    (Types.ty * Summary.Value.t) res =
   (* Obtain the result from the executing the function call *)
   let** ret, arg_ptrs = wrapper in
   (* The places of the reference arguments, in the order in which they are
@@ -230,12 +246,40 @@ let branch drops lifetimes ty wrapper =
   in
   SM.branches ((drop_all :: from_ret) @ from_ptrs)
 
-(* Wraps the function [fun_ref] *)
-let make drops copy (fun_ref : Types.fun_decl_ref) : t * Types.ty list =
+(* An operation that a client runs: a function of the library, or one of the
+   language, such as a struct literal. It takes arguments of the types [inputs]
+   to an output of type [output], with the outlives relations [declared] between
+   their lifetimes, and [exec] runs it. *)
+type op = {
+  callee : Witness.callee;
+  name : Types.name;
+  inputs : Types.ty list;
+  output : Types.ty;
+  declared : (Types.region * Types.region) list;
+  exec : Summary.Value.t list -> Summary.Value.t res;
+}
+
+let signature { inputs; output; _ } = (inputs, output)
+
+let of_fun (fun_ref : Types.fun_decl_ref) =
   let fun_decl = Crate.get_fun fun_ref.id in
-  let signature = Bounds.signature fun_ref in
-  let lifetimes = Lifetimes.make fun_decl signature in
-  let Types.{ inputs; output = ty; _ } = signature in
+  let callee = Witness.Fun fun_ref and name = fun_decl.item_meta.name in
+  let Types.{ inputs; output; _ } = Bounds.signature fun_ref in
+  let exec args = Interp.exec_fun ~generics:fun_ref.generics fun_decl ~args in
+  { callee; name; inputs; output; declared = Lifetimes.declared fun_decl; exec }
+
+(* The literal of the struct [adt] builds it from values of its fields *)
+let literal (adt : Types.type_decl_ref) =
+  let adt_decl = Crate.get_adt_raw adt.id in
+  let callee = Witness.Literal adt and name = adt_decl.item_meta.name in
+  let inputs = Crate.as_struct_tys adt and output = Types.TAdt adt in
+  let exec args = SM.Result.ok Typed.(as_any (Adt.mk_tuple args)) in
+  { callee; name; inputs; output; declared = []; exec }
+
+(* Wraps the operation [op] *)
+let make drops copy ({ callee; name; inputs; output = ty; declared; exec } : op)
+    : t * Types.ty list =
+  let lifetimes = Lifetimes.make declared ~inputs ~output:ty in
   (* The summaries are given for the leaves of the types *)
   let written_tys =
     match ty with TRef (_, ty, RMut) -> Types.leaves ty | _ -> []
@@ -243,11 +287,11 @@ let make drops copy (fun_ref : Types.fun_decl_ref) : t * Types.ty list =
   let tys = written_tys @ List.concat_map Types.leaves inputs in
   let fn summs =
     let n = List.length written_tys in
-    call fun_ref inputs (List.drop n summs)
+    call callee exec inputs (List.drop n summs)
     |> return drops copy ty (List.take n summs)
     |> branch drops lifetimes ty
   in
-  ({ name = fun_decl.item_meta.name; fn }, tys)
+  ({ name; fn }, tys)
 
 type place = At of Meta.span_data | In of Types.name
 

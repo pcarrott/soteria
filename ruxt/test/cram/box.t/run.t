@@ -32,8 +32,8 @@ Freeing the place behind a reference argument with the heap allocator is UB
   Invalid free at stack_place.rs:10:13-48, witnessed by:
   #[test]
   fn witness() {
-      let mut v2 = crate::node();
-      crate::free(&mut v2);
+      let mut v3 = crate::Node { x: 0u8 };
+      crate::free(&mut v3);
   }
   [1]
 

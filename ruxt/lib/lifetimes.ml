@@ -191,10 +191,11 @@ let drop_order lifetimes places =
 (* A value behind a reference argument, or written behind a mutable reference
    output, that borrows from itself and needs drop is dropped at the end of its
    block, after the places it may borrow from, unless it is [undroppable]: it is
-   then wrapped in [ManuallyDrop] in its block. *)
-let make (fun_decl : UllbcAst.fun_decl) Types.{ inputs; output; _ } : t =
+   then wrapped in [ManuallyDrop] in its block. The outlives relations
+   [declared] are those of the where clauses of the function called. *)
+let make declared ~inputs ~(output : Types.ty) : t =
   let edges =
-    declared fun_decl @ List.concat_map implied (output :: inputs)
+    declared @ List.concat_map implied (output :: inputs)
     |> List.map (fun (long, short) -> (node long, node short))
   in
   let precise =

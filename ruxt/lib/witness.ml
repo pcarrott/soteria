@@ -84,6 +84,17 @@ type kind = [ split | `Ref ]
     dropped *)
 type drop = [ `Run | `Forget ]
 
+(** What a call runs: a function, with the generic arguments that instantiate
+    it, starting with those of its impl, if it is a method, or a struct literal,
+    which builds a struct from its fields *)
+type callee = Fun of Types.fun_decl_ref | Literal of Types.type_decl_ref
+
+(* The generic arguments of [callee], and the generic parameters that they
+   instantiate *)
+let callee_generics = function
+  | Fun { id; generics } -> ((Crate.get_fun id).generics, generics)
+  | Literal { id; generics; _ } -> ((Crate.get_adt_raw id).generics, generics)
+
 (** A witness is either a primitive value, a value built from witnesses, or a
     function call preceded by the witnesses of its arguments and followed by a
     sequence of drops and memory accesses. The witness is safe code, and each
@@ -106,9 +117,7 @@ type 'v expr =
   | Call of 'v call
 
 and 'v call = {
-  callee : Types.fun_decl_ref;
-      (** The function, with the generic arguments that instantiate it, starting
-          with those of its impl, if it is a method *)
+  callee : callee;
   args : 'v arg list;
   ret : 'v;
   stmts : 'v stmt list;
@@ -154,7 +163,10 @@ let rec map_values r f = function
       Build (kind, f v, List.map (map_values_arg r f) values)
   | Call { callee; args; ret; stmts; result } ->
       let callee =
-        { callee with generics = Types.map_generic_args r callee.generics }
+        match callee with
+        | Fun f -> Fun { f with generics = Types.map_generic_args r f.generics }
+        | Literal a ->
+            Literal { a with generics = Types.map_generic_args r a.generics }
       in
       let args = List.map (map_values_arg r f) args in
       let stmts = List.map (map_values_stmt r f) stmts in
@@ -254,7 +266,7 @@ type program = {
       (** The type variables at least of the size of a box, which hold one, so
           that the witness shows the bugs of dropping their values twice, or
           never, with the bytes that pad it to their size *)
-  fun_names : (Types.fun_decl_ref * string) list;
+  fun_names : (callee * string) list;
   live : (Types.TypeVarId.id * int) list;
       (** The number of values of each type variable that are live at the end of
           the witness of a leak; any other value left is leaked *)
@@ -274,20 +286,23 @@ let rec calls = function
           (function Write (_, value, _) -> calls value | _ -> [])
           c.stmts
 
-(* Prints the path of the function [callee] with its generic arguments: the
-   witness is a test within the analysed crate, which instantiates them
-   explicitly *)
-let pp_fun ft (callee : Types.fun_decl_ref) =
+(* Prints the path of the function or struct [callee] with its generic
+   arguments: the witness is a test within the analysed crate, which
+   instantiates them explicitly *)
+let pp_fun ft (callee : callee) =
   let env =
     PrintRust.mk_env ~in_crate:true ~ty_var_name:(Fmt.str "%a" pp_ty_var)
       (Crate.as_fmt_env ())
   in
-  Fmt.pf ft "@[<h>%a@]"
-    (PrintRust.pp_fun env ~generics:callee.generics
-       ~normalize:Crate.normalize_visitor)
-    (Crate.get_fun callee.id)
+  match callee with
+  | Fun { id; generics } ->
+      Fmt.pf ft "@[<h>%a@]"
+        (PrintRust.pp_fun env ~generics ~normalize:Crate.normalize_visitor)
+        (Crate.get_fun id)
+  | Literal adt ->
+      Fmt.pf ft "@[<h>%a@]" (PrintRust.pp_adt env ~turbofish:true) adt
 
-(* The path of each function that the witness [w] calls, with its type
+(* The path of each function or struct that the witness [w] calls, with its type
    arguments *)
 let fun_names w =
   ListLabels.map (calls w) ~f:(fun { callee; _ } ->
@@ -300,7 +315,8 @@ let rec ty_vars ?(in_calls = true) = function
   | Value _ -> []
   | Build (_, _, values) ->
       List.concat_map (fun arg -> ty_vars ~in_calls arg.value) values
-  | Call { callee = { generics; _ }; args; stmts; _ } ->
+  | Call { callee; args; stmts; _ } ->
+      let _, generics = callee_generics callee in
       (if in_calls then
          List.concat_map
            (fun ty ->
@@ -465,6 +481,24 @@ let stmt_used_vars ~var = function
   | Write (v, value, _) ->
       var v :: used_arg_vars ~var { ref_kind = None; value }
   | stmt -> [ var (stmt_var stmt) ]
+
+(* Prints the call of [callee], whose path [pp_fun] prints, on the arguments
+   [args]: a function is applied to them, and a struct literal takes them as its
+   fields, by name unless it is a tuple struct *)
+let pp_call pp_fun pp_arg ft (callee, args) =
+  let pp_list pp = Fmt.list ~sep:(Fmt.any ", ") pp in
+  match callee with
+  | Literal adt -> (
+      match Crate.as_struct adt with
+      | { is_positional = false; _ } :: _ as fields ->
+          let pp_field ft ((field : Types.field), arg) =
+            Fmt.pf ft "%s: %a" field.field_name pp_arg arg
+          in
+          Fmt.pf ft "%a { %a }" pp_fun callee (pp_list pp_field)
+            (List.combine fields args)
+      | [] -> Fmt.pf ft "%a {}" pp_fun callee
+      | _ -> Fmt.pf ft "%a(%a)" pp_fun callee (pp_list pp_arg) args)
+  | Fun _ -> Fmt.pf ft "%a(%a)" pp_fun callee (pp_list pp_arg) args
 
 (* Prints the statements running the witness [w], whose variables are given by
    [var]; [top] holds if nothing refers to the result of [w]. The places of
@@ -642,10 +676,9 @@ let rec pp_stmts ~pp_fun ~var ~pp_value ~muts ~used ~declared ~top ft w =
                 Fmt.pf ft "%a = core::mem::ManuallyDrop::new(" pp_var ret
             | Some (`Run | `Moved) -> Fmt.pf ft "%a = " pp_var ret
           else pp_let_in inner_muts ft ret;
-        Fmt.pf ft "%a(%a)%s;" pp_fun callee
-          (Fmt.list ~sep:(Fmt.any ", ")
-             (pp_arg ~manually_dropped ~var ~pp_value))
-          args
+        Fmt.pf ft "%a%s;"
+          (pp_call pp_fun (pp_arg ~manually_dropped ~var ~pp_value))
+          (callee, args)
           (if is_bound && n = 0 && assigned = Some `Forget then ")" else "");
         let pp_seg seg =
           List.iter
@@ -809,7 +842,8 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names; live } : program) =
   (* The derivable traits that the calls need each type variable to implement *)
   let bounds id =
     List.concat_map
-      (fun { callee = { id = fun_id; generics }; _ } ->
+      (fun { callee; _ } ->
+        let params, generics = callee_generics callee in
         List.filter_map
           (fun clause ->
             match Bounds.derivable_bound clause with
@@ -818,7 +852,7 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names; live } : program) =
                      (List.nth generics.types (Types.TypeVarId.to_int param)) ->
                 Some name
             | _ -> None)
-          (Crate.get_fun fun_id).generics.trait_clauses)
+          params.trait_clauses)
       (calls witness)
     |> Bounds.with_supertraits
   in

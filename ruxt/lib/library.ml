@@ -49,9 +49,53 @@ let can_infer ({ src; item_meta; signature; generics; _ } : UllbcAst.fun_decl) =
            (String.concat ", " unsupported));
       false
 
-let is_constructor fun_ref =
-  let Types.{ inputs; _ } = Bounds.signature fun_ref in
+let is_constructor op =
+  let inputs, _ = Wrapper.signature op in
   List.for_all Summary.Context.is_base_ty (List.concat_map Types.leaves inputs)
+
+(* The structs that a client builds with a literal, at their generic parameters:
+   those that it can name, whose fields are all public, which take no lifetimes
+   and hold no references, and whose type parameters are bounded by derivable
+   traits at most. Private fields guard the invariants of their struct, even
+   within its crate, but the literal of a non-exhaustive struct is only built
+   outside its crate with [only_public]. *)
+let literals () =
+  let only_public = (Config.get ()).only_public in
+  let non_exhaustive : Meta.attribute -> bool = function
+    | AttrBuiltin (RustcAttributeKindNonExhaustive _) -> true
+    | _ -> false
+  in
+  let has_ref ty = List.exists [%matches? Types.TRef _] (Types.parts ty) in
+  Types.TypeDeclId.Map.bindings (Crate.get_crate ()).type_decls
+  |> List.filter_map
+       (fun (id, ({ item_meta; generics; kind; _ } : Types.type_decl)) ->
+         match kind with
+         | Struct fields
+           when item_meta.is_local
+                && (item_meta.attr_info.exported || not only_public)
+                && List.for_all
+                     (fun (f : Types.field) -> f.attr_info.public)
+                     fields
+                && (not
+                      (only_public
+                      && List.exists non_exhaustive
+                           item_meta.attr_info.attributes))
+                && List.is_empty generics.regions
+                && List.is_empty (Bounds.unsupported_generics generics)
+                && not
+                     (List.exists
+                        (fun c -> Option.is_some (Bounds.unsafe_bound c))
+                        generics.trait_clauses) ->
+             let adt : Types.type_decl_ref =
+               {
+                 id;
+                 generics = TypesUtils.generic_args_of_params () generics;
+                 builtin = None;
+               }
+             in
+             if List.exists has_ref (Crate.as_struct_tys adt) then None
+             else Some adt
+         | _ -> None)
 
 module Impls = Stdlib.Map.Make (struct
   type t = Types.TraitImplId.id list
@@ -59,9 +103,9 @@ module Impls = Stdlib.Map.Make (struct
   let compare = List.compare Types.TraitImplId.compare_id
 end)
 
-(* The library of the functions [instances] *)
-let of_instances wrap instances =
-  let constructors, fun_decls = List.partition is_constructor instances in
+(* The library of the operations [ops] *)
+let of_ops wrap ops =
+  let constructors, fun_decls = List.partition is_constructor ops in
   {
     constructors = List.map wrap constructors;
     fun_decls = List.map wrap fun_decls;
@@ -73,8 +117,9 @@ let instance_name impls =
   String.concat ", "
     (List.map (fun id -> Fmt.str "%a" Crate.pp_name (name id)) impls)
 
-(* The library of the functions without instances, and a library for each
-   instance of the functions with unsafe-trait bounds, with its name *)
+(* The library of the functions without instances and of the struct literals,
+   and a library for each instance of the functions with unsafe-trait bounds,
+   with its name *)
 let get () : t * (string * t) list =
   let crate = Crate.get_crate () in
   let instances =
@@ -82,23 +127,26 @@ let get () : t * (string * t) list =
     |> List.filter (fun (_, f) -> (not (Drop.is_drop f)) && can_infer f)
     |> List.concat_map (fun (_, f) -> Bounds.instances f)
   in
+  (* The functions run before the literals in a pass: [by_impls] reverses
+     them *)
+  let ops =
+    List.map (fun adt -> ([], Wrapper.literal adt)) (literals ())
+    @ List.map (fun (impls, f) -> (impls, Wrapper.of_fun f)) instances
+  in
   (* The types that the wrappers may drop or read: those of the signatures and
      their parts. The components of tuples and boxes are dropped separately when
      they are split, and the pointees of the references within them are dropped
      from their places. *)
   let tys =
-    List.concat_map
-      (fun (_, fun_ref) ->
-        let Types.{ inputs; output; _ } = Bounds.signature fun_ref in
+    ListLabels.concat_map ops ~f:(fun (_, op) ->
+        let inputs, output = Wrapper.signature op in
         List.concat_map Types.parts (output :: inputs))
-      instances
   in
-  let library = of_instances (Wrapper.make (Drop.get tys) (Copy.get tys)) in
-  (* The instances of the functions, by the impls that they use *)
+  let library = of_ops (Wrapper.make (Drop.get tys) (Copy.get tys)) in
+  (* The operations, by the impls that they use *)
   let by_impls =
-    List.fold_left
-      (fun by_impls (impls, i) -> Impls.add_to_list impls i by_impls)
-      Impls.empty instances
+    ListLabels.fold_left ops ~init:Impls.empty ~f:(fun by_impls (impls, op) ->
+        Impls.add_to_list impls op by_impls)
   in
   let base = Option.value ~default:[] (Impls.find_opt [] by_impls) in
   let instances = Impls.bindings (Impls.remove [] by_impls) in
