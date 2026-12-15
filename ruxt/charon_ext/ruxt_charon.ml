@@ -4,16 +4,16 @@ module Charon = struct
   module Types = struct
     include Charon.Types
 
-    let map_ty (f : type_var_id -> type_var_id) =
-      let visitor =
-        object
-          inherit [_] map_ty
+    let renaming (f : type_var_id -> type_var_id) =
+      object
+        inherit [_] map_ty
 
-          method! visit_TVar _ =
-            function Free id -> TVar (Free (f id)) | Bound _ as v -> TVar v
-        end
-      in
-      visitor#visit_ty ()
+        method! visit_TVar _ =
+          function Free id -> TVar (Free (f id)) | Bound _ as v -> TVar v
+      end
+
+    let map_ty f = (renaming f)#visit_ty ()
+    let map_generic_args f = (renaming f)#visit_generic_args ()
 
     let iter_ty (ty : ty) f =
       let visitor =
@@ -321,15 +321,28 @@ module Charon = struct
                 ^ PrintFmt.pp_to_string (fun fmt ->
                     PrintFmt.pp_name env.fmt_env fmt item_meta.name)))
 
-    (* Prints the function [fun_decl] instantiated with the type arguments
-       [types], which start with those of its impl, if it is a method *)
-    let pp_fun (env : env) ~(types : Types.ty list) (fmt : Format.formatter)
+    (* Prints the function [fun_decl] instantiated with the generic arguments
+       [generics], which start with those of its impl, if it is a method; the
+       associated types of the impl are resolved by [normalize] *)
+    let pp_fun (env : env) ~(generics : Types.generic_args)
+        ~(normalize :
+           < visit_ty : unit -> Types.ty -> Types.ty
+           ; visit_trait_decl_ref :
+               unit -> Types.trait_decl_ref -> Types.trait_decl_ref
+           ; .. >) (fmt : Format.formatter)
         ({ item_meta; _ } : UllbcAst.fun_decl) : unit =
+      let types = generics.types in
       let subst (params : Types.generic_params) =
         let ty_sb_subst id = List.nth types (Types.TypeVarId.to_int id) in
+        let tr_sb_subst id _ =
+          (List.nth generics.trait_refs (Types.TraitClauseId.to_int id))
+            .binder_value
+            .kind
+        in
         let subst =
           Substitute.(
-            subst_at_binder_zero { empty_free_sb_subst with ty_sb_subst })
+            subst_at_binder_zero
+              { empty_free_sb_subst with ty_sb_subst; tr_sb_subst })
         in
         (subst, List.drop (List.length params.types) types)
       in
@@ -344,14 +357,16 @@ module Charon = struct
                       {
                         b with
                         binder_value =
-                          Substitute.ty_substitute subst binder_value;
+                          normalize#visit_ty ()
+                            (Substitute.ty_substitute subst binder_value);
                       },
                     own_types )
               | Types.ImplElemTrait
                   (id, ({ binder_params; binder_value } as b), x) ->
                   let subst, own_types = subst binder_params in
                   let binder_value =
-                    Substitute.trait_decl_ref_substitute subst binder_value
+                    normalize#visit_trait_decl_ref ()
+                      (Substitute.trait_decl_ref_substitute subst binder_value)
                   in
                   ( Types.ImplElemTrait (id, { b with binder_value }, x),
                     own_types )

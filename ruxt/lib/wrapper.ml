@@ -71,11 +71,12 @@ and produce_list tys summs =
       let++ values, places', summs = produce_list tys summs in
       (value :: values, places @ places', summs)
 
-let call (fun_decl : UllbcAst.fun_decl) summs =
-  let* () = SM.with_call fun_decl in
+(* Calls the function [fun_ref], with arguments of the types [inputs] *)
+let call (fun_ref : Types.fun_decl_ref) inputs summs =
+  let* () = SM.with_call fun_ref in
   (* Check reference arguments and allocate values on heap *)
   let** args, arg_ptrs, _ =
-    ListLabels.fold_left fun_decl.signature.inputs
+    ListLabels.fold_left inputs
       ~init:(SM.Result.ok ([], [], summs))
       ~f:(fun acc ty ->
         let** args, arg_ptrs, summs = acc in
@@ -85,7 +86,9 @@ let call (fun_decl : UllbcAst.fun_decl) summs =
   in
   let args = List.rev args in
   (* Symbolically execute the function call *)
-  let++ ret = Interp.exec_fun fun_decl ~args in
+  let++ ret =
+    Interp.exec_fun ~generics:fun_ref.generics (Crate.get_fun fun_ref.id) ~args
+  in
   (ret, arg_ptrs)
 
 let return drops copy ty summs wrapper =
@@ -227,9 +230,12 @@ let branch drops lifetimes ty wrapper =
   in
   SM.branches ((drop_all :: from_ret) @ from_ptrs)
 
-let make drops copy fun_decl : t * Types.ty list =
-  let lifetimes = Lifetimes.make fun_decl in
-  let Types.{ inputs; output = ty; _ } = fun_decl.signature in
+(* Wraps the function [fun_ref] *)
+let make drops copy (fun_ref : Types.fun_decl_ref) : t * Types.ty list =
+  let fun_decl = Crate.get_fun fun_ref.id in
+  let signature = Bounds.signature fun_ref in
+  let lifetimes = Lifetimes.make fun_decl signature in
+  let Types.{ inputs; output = ty; _ } = signature in
   (* The summaries are given for the leaves of the types *)
   let written_tys =
     match ty with TRef (_, ty, RMut) -> Types.leaves ty | _ -> []
@@ -237,7 +243,7 @@ let make drops copy fun_decl : t * Types.ty list =
   let tys = written_tys @ List.concat_map Types.leaves inputs in
   let fn summs =
     let n = List.length written_tys in
-    call fun_decl (List.drop n summs)
+    call fun_ref inputs (List.drop n summs)
     |> return drops copy ty (List.take n summs)
     |> branch drops lifetimes ty
   in

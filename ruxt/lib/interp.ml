@@ -17,7 +17,7 @@ module StateM = struct
 
   include Base
 
-  let with_call fun_decl = lift (Witness.WM.with_call fun_decl)
+  let with_call callee = lift (Witness.WM.with_call callee)
   let ret_var = lift Witness.WM.ret_var
   let add_arg arg = lift (Witness.WM.add_arg arg)
   let add_stmt stmt = lift (Witness.WM.add_stmt stmt)
@@ -96,8 +96,8 @@ end
 
 open StateM.Syntax
 
-let exec_fun ~args fun_decl =
-  StateM.lift_interp (Rust_interp.exec_fun_compo ~args fun_decl)
+let exec_fun ~generics ~args fun_decl =
+  StateM.lift_interp (Rust_interp.exec_fun_compo ~generics ~args fun_decl)
 
 (* Produces the summary [summ], returning its value along with its witness *)
 let run_producer (summ : Summary.t) : (Summary.Value.t * Witness.t) StateM.t =

@@ -3,7 +3,7 @@ open Charon
 type t
 
 val name : t -> Types.name
-val make : Drop.t -> Copy.t -> UllbcAst.fun_decl -> t * Types.ty list
+val make : Drop.t -> Copy.t -> Types.fun_decl_ref -> t * Types.ty list
 
 (** A bug found by a call, with its witness *)
 type bug

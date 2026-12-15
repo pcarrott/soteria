@@ -1565,7 +1565,9 @@ module Make (StateImpl : State.S) = struct
     let* fn = resolve_fn_ptr fn_ptr in
     with_env ~env:() @@ exec_fun fn args
 
-  let exec_fun ~args (fundef : UllbcAst.fun_decl) =
+  (** Runs [fundef] as an entry point, with its generic parameters free, or else
+      instantiated with [generics] *)
+  let exec_fun ?generics ~args (fundef : UllbcAst.fun_decl) =
     (* HACK: we protect this function with a bind to make sure no effects are
        raised before the handlers are correctly setup. For a way of fixing this,
        see
@@ -1583,11 +1585,12 @@ module Make (StateImpl : State.S) = struct
         let received = List.length args in
         error (`InvalidFnArgCount (expected, received))
     in
-    exec_real_fun fundef (entry_generics fundef) args
+    let generics = Option.value generics ~default:(entry_generics fundef) in
+    exec_real_fun fundef generics args
 
-  let exec_fun_compo ~args ~state (fundef : UllbcAst.fun_decl) =
+  let exec_fun_compo ?generics ~args ~state (fundef : UllbcAst.fun_decl) =
     let@ () = run ~env:() ~state in
-    exec_fun ~args fundef
+    exec_fun ?generics ~args fundef
 
   let exec_fun_as_whole_prog ~args ~state (fundef : UllbcAst.fun_decl) =
     Rustsymex.map (fun (res, state) ->

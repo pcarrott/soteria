@@ -332,6 +332,11 @@ module Context = struct
 
   let commit (ctx : t) : t = M.map (fun (v, u, s) -> (u @ v, s, [])) ctx
 
+  (* The context with every committed summary visited, or every committed
+     summary unvisited; staged summaries stay staged *)
+  let visit_all (ctx : t) : t = M.map (fun (v, u, s) -> (u @ v, [], s)) ctx
+  let unvisit_all (ctx : t) : t = M.map (fun (v, u, s) -> ([], u @ v, s)) ctx
+
   let pp_summs kind fmt = function
     | [] -> Fmt.pf fmt "%s: none" kind
     | summs ->

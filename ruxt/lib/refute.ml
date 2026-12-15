@@ -21,22 +21,29 @@ let exec_crate ~on_bug (crate : Crate.t) =
     List.iter on_bug bugs;
     if config.all_bugs || List.is_empty bugs then Ok () else Error ()
   in
-  (* Fetch the library and perform a bounded number of inference passes *)
-  let rec find_unsoundness library passes summ_ctx =
-    if passes <= 0 then Result.ok () (* Fuel exhausted *)
+  (* Perform a bounded number of inference passes *)
+  let rec find_unsoundness passes state =
+    if passes <= 0 then Result.ok state (* Fuel exhausted *)
     else (* Pass over the library and update the summary context *)
-      let* summ_ctx = Library.infer_summaries ~fuel ~on_bugs summ_ctx library in
-      find_unsoundness library (passes - 1) summ_ctx
+      let* state = Library.infer_summaries ~fuel ~on_bugs state in
+      find_unsoundness (passes - 1) state
+  in
+  (* Run the algorithm with the functions of [library] added to [state] *)
+  let analyse state library =
+    let* state = Library.init_summaries ~fuel ~on_bugs state library in
+    find_unsoundness config.pass_fuel state
   in
   (* Collect statistics from all the runs *)
   let _, stats =
     let@ () = Layout.Session.with_layout_cache in
     let@ () = Soteria.Stats.As_ctx.with_ () in
-    let library = Library.get () in
+    let library, instances = Library.get () in
     let@ () = Soteria.Stats.As_ctx.add_time_of_to "ruxt.analysis_time" in
-    (* Run the algorithm starting from the base summary context *)
-    let* summ_ctx = Library.init_summaries ~fuel ~on_bugs library in
-    find_unsoundness library config.pass_fuel summ_ctx
+    (* Each instance is analysed apart, after the functions without instances,
+       which do not depend on it *)
+    let* base = analyse Library.start library in
+    Monad.ResultM.fold_list instances ~init:() ~f:(fun () instance ->
+        Result.map ignore @@ analyse base instance)
   in
   Soteria.Stats.output stats
 

@@ -106,9 +106,9 @@ type 'v expr =
   | Call of 'v call
 
 and 'v call = {
-  callee : UllbcAst.fun_decl * Types.type_var_id list;
-      (** The function, with the type variables that instantiate its type
-          parameters, starting with those of its impl, if it is a method *)
+  callee : Types.fun_decl_ref;
+      (** The function, with the generic arguments that instantiate it, starting
+          with those of its impl, if it is a method *)
   args : 'v arg list;
   ret : 'v;
   stmts : 'v stmt list;
@@ -152,8 +152,10 @@ let rec map_values r f = function
   | Value (ty, v) -> Value (Types.map_ty r ty, f v)
   | Build (kind, v, values) ->
       Build (kind, f v, List.map (map_values_arg r f) values)
-  | Call { callee = fun_decl, ty_args; args; ret; stmts; result } ->
-      let callee = (fun_decl, List.map r ty_args) in
+  | Call { callee; args; ret; stmts; result } ->
+      let callee =
+        { callee with generics = Types.map_generic_args r callee.generics }
+      in
       let args = List.map (map_values_arg r f) args in
       let stmts = List.map (map_values_stmt r f) stmts in
       Call { callee; args; ret = f ret; stmts; result = f result }
@@ -220,12 +222,8 @@ module WM = struct
     | Some { ret; _ } -> return ret
     | None -> lift (fresh_name ())
 
-  let with_call (fun_decl : UllbcAst.fun_decl) : unit t =
+  let with_call callee : unit t =
     let* ret = ret_var in
-    let ty_args =
-      List.map (fun (p : Types.type_param) -> p.index) fun_decl.generics.types
-    in
-    let callee = (fun_decl, ty_args) in
     set_state (Some { callee; args = []; ret; stmts = []; result = ret })
 
   let add_arg arg : unit t = update (fun c -> { c with args = arg :: c.args })
@@ -256,7 +254,7 @@ type program = {
       (** The type variables at least of the size of a box, which hold one, so
           that the witness shows the bugs of dropping their values twice, or
           never, with the bytes that pad it to their size *)
-  fun_names : ((Types.FunDeclId.id * Types.type_var_id list) * string) list;
+  fun_names : (Types.fun_decl_ref * string) list;
   live : (Types.TypeVarId.id * int) list;
       (** The number of values of each type variable that are live at the end of
           the witness of a leak; any other value left is leaked *)
@@ -276,22 +274,24 @@ let rec calls = function
           (function Write (_, value, _) -> calls value | _ -> [])
           c.stmts
 
-(* Prints the path of the function [fun_decl] instantiated with the type
-   variables [ty_args]: the witness is a test within the analysed crate, which
-   instantiates them explicitly *)
-let pp_fun ft (fun_decl, ty_args) =
+(* Prints the path of the function [callee] with its generic arguments: the
+   witness is a test within the analysed crate, which instantiates them
+   explicitly *)
+let pp_fun ft (callee : Types.fun_decl_ref) =
   let env =
     PrintRust.mk_env ~in_crate:true ~ty_var_name:(Fmt.str "%a" pp_ty_var)
       (Crate.as_fmt_env ())
   in
-  let types = List.map (fun id -> Types.TVar (Free id)) ty_args in
-  Fmt.pf ft "@[<h>%a@]" (PrintRust.pp_fun env ~types) fun_decl
+  Fmt.pf ft "@[<h>%a@]"
+    (PrintRust.pp_fun env ~generics:callee.generics
+       ~normalize:Crate.normalize_visitor)
+    (Crate.get_fun callee.id)
 
 (* The path of each function that the witness [w] calls, with its type
    arguments *)
 let fun_names w =
-  ListLabels.map (calls w) ~f:(fun { callee = (fun_decl, ty_args) as c; _ } ->
-      ((fun_decl.UllbcAst.def_id, ty_args), Fmt.str "%a" pp_fun c))
+  ListLabels.map (calls w) ~f:(fun { callee; _ } ->
+      (callee, Fmt.str "%a" pp_fun callee))
 
 (* The type variables of the opaque values of the witness [w], and, if
    [in_calls], of the type arguments of its calls *)
@@ -300,8 +300,15 @@ let rec ty_vars ?(in_calls = true) = function
   | Value _ -> []
   | Build (_, _, values) ->
       List.concat_map (fun arg -> ty_vars ~in_calls arg.value) values
-  | Call { callee = _, ty_args; args; stmts; _ } ->
-      (if in_calls then ty_args else [])
+  | Call { callee = { generics; _ }; args; stmts; _ } ->
+      (if in_calls then
+         List.concat_map
+           (fun ty ->
+             let ids = ref [] in
+             Types.iter_ty ty (fun id -> ids := id :: !ids);
+             List.rev !ids)
+           generics.types
+       else [])
       @ List.concat_map (fun arg -> ty_vars ~in_calls arg.value) args
       @ List.concat_map
           (function Write (_, value, _) -> ty_vars ~in_calls value | _ -> [])
@@ -748,9 +755,7 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names; live } : program) =
   let module Sv = Typed.Svalue in
   let size id = List.assoc id sizes in
   let padding id = List.assoc_opt id boxed in
-  let pp_fun ft ((fun_decl : UllbcAst.fun_decl), ty_args) =
-    Fmt.string ft (List.assoc (fun_decl.def_id, ty_args) fun_names)
-  in
+  let pp_fun ft callee = Fmt.string ft (List.assoc callee fun_names) in
   (* A value of the type variable [id] *)
   let pp_make ft id =
     let n = size id in
@@ -802,16 +807,16 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names; live } : program) =
   (* The derivable traits that the calls need each type variable to implement *)
   let bounds id =
     List.concat_map
-      (fun { callee = (fun_decl : UllbcAst.fun_decl), ty_args; _ } ->
+      (fun { callee = { id = fun_id; generics }; _ } ->
         List.filter_map
           (fun clause ->
             match Bounds.derivable_bound clause with
             | Some (param, name)
-              when Types.TypeVarId.equal_id id
-                     (List.nth ty_args (Types.TypeVarId.to_int param)) ->
+              when Types.equal_ty (TVar (Free id))
+                     (List.nth generics.types (Types.TypeVarId.to_int param)) ->
                 Some name
             | _ -> None)
-          fun_decl.generics.trait_clauses)
+          (Crate.get_fun fun_id).generics.trait_clauses)
       (calls witness)
     |> Bounds.with_supertraits
   in
