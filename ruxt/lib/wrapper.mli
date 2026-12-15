@@ -17,8 +17,7 @@ val of_fun : Types.fun_decl_ref -> op
 (** The literal of a struct, whose fields hold no references *)
 val literal : Types.type_decl_ref -> op
 
-(** A constructor of [MaybeUninit<T>], given as its type: [uninit()] or [new(t)]
-*)
+(** A constructor of [MaybeUninit<T>]: [uninit()] or [new(t)] *)
 val maybe_uninit : [ `Uninit | `New ] -> Types.type_decl_ref -> op
 
 (** Wraps an operation, with the types of the summaries that it takes *)

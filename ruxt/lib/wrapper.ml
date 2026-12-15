@@ -281,9 +281,9 @@ let literal (adt : Types.type_decl_ref) =
    of type [ManuallyDrop<T>], with [t], like the union literal of its body *)
 let maybe_uninit ctor (adt : Types.type_decl_ref) =
   let adt_decl = Crate.get_adt_raw adt.id in
-  let callee = Witness.MaybeUninit (ctor, adt) in
+  let method_ = match ctor with `Uninit -> "uninit" | `New -> "new" in
+  let callee = Witness.Assoc (adt, method_) in
   let name =
-    let method_ = match ctor with `Uninit -> "uninit" | `New -> "new" in
     adt_decl.item_meta.name @ [ PeIdent (method_, Types.Disambiguator.zero) ]
   in
   let inputs = match ctor with `Uninit -> [] | `New -> adt.generics.types in
