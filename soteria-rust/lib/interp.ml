@@ -1076,6 +1076,7 @@ module Make (StateImpl : State.S) = struct
         L.failwith "Invalid ADT aggregate kind"
     (* Array aggregate *)
     | Aggregate (AggregatedArray (ty, _size, _), operands) ->
+        let* ty = Poly.subst_ty ty in
         let+ values = eval_operand_list operands in
         Typed.Adt.mk_array ty (Iarray.of_list values)
     (* Raw pointer construction *)
@@ -1113,8 +1114,9 @@ module Make (StateImpl : State.S) = struct
         Typed.Ptr.mk_ptr_f_opt ptr meta
     (* Array repetition *)
     | Repeat (value, len, _, _) ->
-        let ty = Layout.index_ty expr_ty in
+        let* ty = Poly.subst_ty (Layout.index_ty expr_ty) in
         let* value = eval_operand value in
+        let* len = Poly.subst_constant_expr len in
         let len = z_of_constant_expr len in
         let+ len =
           of_opt_not_impl "array is too large to build" (Z.to_int_opt len)
