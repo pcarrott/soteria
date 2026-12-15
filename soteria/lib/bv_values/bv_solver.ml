@@ -471,6 +471,9 @@ struct
   let memo_sat_check_tbl : Symex.Solver_result.t Svalue.Hashtbl.t =
     Svalue.Hashtbl.create 1023
 
+  let () =
+    Symex.Caches.register (fun () -> Svalue.Hashtbl.reset memo_sat_check_tbl)
+
   let trivial_model_works solver to_check var_tys =
     let exception No_model in
     let value_generator : Svalue.ty -> unit -> Svalue.t = function

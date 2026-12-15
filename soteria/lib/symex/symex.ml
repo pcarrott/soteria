@@ -6,6 +6,7 @@ open Syntaxes.FunctionWrap
 
 (* Re-export a few definitions, leaving this module as root. *)
 module Approx = Approx
+module Caches = Caches
 module Fuel_gauge = Fuel_gauge
 module Solver = Solver
 module Solver_result = Solver_result
@@ -475,10 +476,12 @@ module Make_core (Sol : Solver.Mutable_incremental) = struct
     include Solver.Mutable_to_pooled (Sol)
 
     let sat () =
-      let res = Stats.As_ctx.add_time_of_to StatKeys.sat_time sat in
-      Stats.As_ctx.incr StatKeys.sat_checks;
-      if res = Unknown then Stats.As_ctx.incr StatKeys.sat_unknowns;
-      res
+      if Fuel_gauge.past_deadline () then Solver_result.Unknown
+      else
+        let res = Stats.As_ctx.add_time_of_to StatKeys.sat_time sat in
+        Stats.As_ctx.incr StatKeys.sat_checks;
+        if res = Unknown then Stats.As_ctx.incr StatKeys.sat_unknowns;
+        res
   end
 
   module Solver_pool = struct

@@ -69,6 +69,9 @@ module Make (Typed : Typed_intf.Solver_value) = struct
   let memo_encode_value_tbl : (sexp * Solvers.Decls.t list) Svalue.Hashtbl.t =
     Svalue.Hashtbl.create 1023
 
+  let () =
+    Symex.Caches.register (fun () -> Svalue.Hashtbl.reset memo_encode_value_tbl)
+
   let rm_to_smt : RoundingMode.t -> Smt.RoundingMode.t = function
     | NearestTiesToEven -> NearestTiesToEven
     | NearestTiesToAway -> NearestTiesToAway

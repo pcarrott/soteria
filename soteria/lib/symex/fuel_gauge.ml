@@ -33,8 +33,25 @@ type t = {
 let infinite = { steps = Infinite; branching = Infinite }
 let is_infinite = [%matches? { steps = Infinite; branching = Infinite }]
 
+(* The time, as given by [Unix.gettimeofday], from which steps are exhausted and
+   satisfiability checks unknown *)
+let deadline = ref Float.infinity
+
+(** Runs [f] with steps exhausted, and satisfiability checks unknown, from the
+    time [time] on, or as soon as [exhaust] is called *)
+let with_deadline time f =
+  let previous = !deadline in
+  deadline := time;
+  Fun.protect ~finally:(fun () -> deadline := previous) f
+
+let exhaust () = deadline := Float.neg_infinity
+
+let past_deadline () =
+  (not (Float.equal !deadline Float.infinity))
+  && Unix.gettimeofday () >= !deadline
+
 let consume_fuel_steps n gauge =
-  if Fuel_value.geq gauge.steps n then
+  if Fuel_value.geq gauge.steps n && not (past_deadline ()) then
     (Not_exhausted, { gauge with steps = Fuel_value.decrease gauge.steps n })
   else (Exhausted, { gauge with steps = Finite 0 })
 
