@@ -67,9 +67,15 @@ let of_instances wrap instances =
     fun_decls = List.map wrap fun_decls;
   }
 
+(* The name of an instance: the impls that it uses *)
+let instance_name impls =
+  let name id = (Crate.get_trait_impl_raw id).item_meta.name in
+  String.concat ", "
+    (List.map (fun id -> Fmt.str "%a" Crate.pp_name (name id)) impls)
+
 (* The library of the functions without instances, and a library for each
-   instance of the functions with unsafe-trait bounds *)
-let get () : t * t list =
+   instance of the functions with unsafe-trait bounds, with its name *)
+let get () : t * (string * t) list =
   let crate = Crate.get_crate () in
   let instances =
     Types.FunDeclId.Map.bindings crate.fun_decls
@@ -96,7 +102,8 @@ let get () : t * t list =
   in
   let base = Option.value ~default:[] (Impls.find_opt [] by_impls) in
   let instances = Impls.bindings (Impls.remove [] by_impls) in
-  (library base, List.map (fun (_, instances) -> library instances) instances)
+  ( library base,
+    List.map (fun (impls, is) -> (instance_name impls, library is)) instances )
 
 (* The state of an analysis: summaries found so far, functions that have run on
    its visited summaries, and those that have joined since its last pass *)

@@ -169,6 +169,15 @@ type t = {
       (** The default pass fuel for each library -- calling every function of
           the library with the current summaries counts as one fuel. Defaults to
           5 passes *)
+  instance_time : int;
+      [@docs Sections.analysis] [@default 60] [@names [ "instance-time" ]]
+      (** The time in seconds after which the analysis of an instance of the
+          functions with unsafe-trait bounds stops. Defaults to 60 seconds *)
+  instance_memory : int;
+      [@docs Sections.analysis] [@default 1024] [@names [ "instance-memory" ]]
+      (** The growth in MiB of the OCaml heap above which the analysis of an
+          instance of the functions with unsafe-trait bounds stops. Defaults to
+          1 GiB *)
   dump_callgraph : string option;
       [@docs Sections.output] [@names [ "dump-callgraph" ]]
       (** If provided, dump the call graph as a DOT file to the given path after

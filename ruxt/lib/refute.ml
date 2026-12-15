@@ -6,6 +6,9 @@ open Soteria.Terminal.Diagnostic
 open Syntaxes.FunctionWrap
 open Analyses.Util
 
+(* The instances whose analysis ran out of time or memory *)
+let instances_out_of_budget = "ruxt.instances-out-of-budget"
+
 let exec_crate ~on_bug (crate : Crate.t) =
   let@ () = Crate.with_crate crate in
   let@ () = Call_graph.with_dumped () in
@@ -19,9 +22,30 @@ let exec_crate ~on_bug (crate : Crate.t) =
   (* A call with bugs ends the analysis, unless every bug is reported *)
   let on_bugs bugs =
     List.iter on_bug bugs;
-    if config.all_bugs || List.is_empty bugs then Ok () else Error ()
+    if config.all_bugs || List.is_empty bugs then Ok () else Error `Bug
   in
-  let analyse = Library.analyse ~fuel ~on_bugs ~passes:config.pass_fuel in
+  let analyse ~on_bugs =
+    Library.analyse ~fuel ~on_bugs ~passes:config.pass_fuel
+  in
+  (* Each instance is analysed apart, within its budget: once it is spent, its
+     analysis stops after the current call *)
+  let analyse_instance base (name, library) =
+    let time = config.instance_time and memory = config.instance_memory in
+    let@ spent = Budget.run ~time ~memory in
+    let on_bugs bugs =
+      let* () = on_bugs bugs in
+      match spent () with
+      | Some resource -> Error (`Budget resource)
+      | None -> Ok ()
+    in
+    match analyse ~on_bugs base library with
+    | Ok _ -> Ok ()
+    | Error `Bug -> Error `Bug
+    | Error (`Budget resource) ->
+        Soteria.Stats.As_ctx.push_str instances_out_of_budget
+          (Fmt.str "%s: %s" name resource);
+        Ok ()
+  in
   (* Collect statistics from all the runs *)
   let _, stats =
     let@ () = Layout.Session.with_layout_cache in
@@ -30,9 +54,9 @@ let exec_crate ~on_bug (crate : Crate.t) =
     let@ () = Soteria.Stats.As_ctx.add_time_of_to "ruxt.analysis_time" in
     (* Each instance is analysed apart, after the functions without instances,
        which do not depend on it *)
-    let* base = analyse Library.start library in
+    let* base = analyse ~on_bugs Library.start library in
     Monad.ResultM.fold_list instances ~init:() ~f:(fun () instance ->
-        Result.map ignore @@ analyse base instance)
+        analyse_instance base instance)
   in
   Soteria.Stats.output stats
 

@@ -74,6 +74,14 @@ crate
   }
   [1]
 
+An instance out of budget stops, and is listed in the statistics
+  $ ruxt arr.rs --instance-time 0 --stats stats.json
+  Compiling... done in <time>
+  No type unsoundness found!
+  $ python3 -c "import json; print(*json.load(open('stats.json'))['ruxt.instances-out-of-budget'], sep='\n')"
+  arr::{impl Array for [T; 1usize]}: time
+  arr::{impl Array for [T; 2usize]}: time
+
 The functions of an instance run on the summaries of the functions without
 instances, even those found before the instance
   $ ruxt base_input.rs
