@@ -84,3 +84,13 @@ other
       }
   }
   [1]
+
+A thin raw pointer argument is null, which a client builds without the library
+  $ ruxt raw_ptrs.rs --all-bugs
+  Compiling... done in <time>
+  Null dereference at raw_ptrs.rs:2:13-15, witnessed by:
+  #[test]
+  fn witness() {
+      crate::read(core::ptr::null());
+  }
+  [1]

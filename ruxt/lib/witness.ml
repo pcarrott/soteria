@@ -772,8 +772,8 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names; live } : program) =
             Z.pp_print n
         else pp_ty_var ft id
   in
-  (* The primitive values of a witness are scalars or opaque values, and the
-     model instantiates scalars with constants *)
+  (* The primitive values of a witness are scalars, opaque values or null raw
+     pointers, and the model instantiates scalars with constants *)
   let pp_value ft ((ty : Types.ty), ((_, c) : Value.syn * Value.syn)) =
     let to_z = function
       | Some bits -> bits
@@ -783,6 +783,8 @@ let pp_program ~leak ft ({ witness; sizes; boxed; fun_names; live } : program) =
     let bits () = to_z (Sv.BitVec.to_z c) in
     match ty with
     | TVar (Free id) -> Fmt.pf ft "%a::new()" pp_ty_var id
+    | TRawPtr (_, RMut) -> Fmt.string ft "core::ptr::null_mut()"
+    | TRawPtr (_, RShared) -> Fmt.string ft "core::ptr::null()"
     | TScalar TBool -> Fmt.bool ft (not (Z.equal (bits ()) Z.zero))
     | TScalar TChar -> Fmt.pf ft "'\\u{%s}'" (Z.format "%x" (bits ()))
     | TScalar (TInteger (Signed ty)) ->

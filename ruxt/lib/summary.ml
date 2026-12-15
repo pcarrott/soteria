@@ -83,6 +83,16 @@ let nondet (ty : Types.ty) : t list =
       let witness = Witness.Value (ty, ret) in
       { ret; asrt; witness })
 
+(* A client builds a raw pointer without the library as a null pointer, which
+   the witness names by a fresh variable *)
+let null (ty : Types.ty) : t list =
+  let ret = Value.to_syn (Typed.as_any (Typed.Ptr.null_f ())) in
+  Rustsymex.run ~stats:Caller ~mode:UX @@ Witness.fresh_name ()
+  |> ListLabels.map ~f:(fun (name, pure) ->
+      let asrt = Logic.Asrt.make ~pure ~spatial:[] in
+      let witness = Witness.Value (ty, Value.to_syn name) in
+      { ret; asrt; witness })
+
 (* What becomes of a path that terminates successfully *)
 type outcome =
   | Made of t  (** Its summary: the path leaks nothing *)
@@ -259,8 +269,13 @@ module Context = struct
 
   let empty : t = M.empty
 
+  (* Base types have values without the library: scalars and opaque values of
+     type variables, and thin raw pointers *)
   let is_base_ty ty =
-    match ty with Types.(TScalar _ | TVar _) -> true | _ -> false
+    match ty with
+    | Types.(TScalar _ | TVar _) -> true
+    | TRawPtr (pointee, _) -> not (Layout.is_dst pointee)
+    | _ -> false
 
   (* A tuple has no summaries of its own: a client can build one from any values
      of its components, and move its components out of it, so it is split into
@@ -277,6 +292,7 @@ module Context = struct
         in
         let inst = List.map (rename_tvars (Types.of_canonical ty)) in
         Custom (inst visited, inst unvisited, inst staged)
+    | TRawPtr _ when is_base_ty ty -> Base (null ty)
     | ty when is_base_ty ty -> Base (nondet ty)
     | ty -> type_not_supported ty
 
