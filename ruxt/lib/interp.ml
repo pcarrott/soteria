@@ -92,12 +92,27 @@ module StateM = struct
     let* res, state = lift (f ~state) in
     let+ () = set_heap state in
     res
+
+  (* Runs a layout computation, whose errors are located at the current trace *)
+  let lift_layout x =
+    lift_state
+    @@ State.with_pointers_sym
+    @@ State.Sptr.DecayMap.SM.lift_layout
+         (let open Layout.SM.Syntax in
+          let*^ trace = Rustsymex.get_trace () in
+          let+- err = x in
+          Error.log_at trace err;
+          Error.decorate trace err)
 end
 
 open StateM.Syntax
 
 let exec_fun ~generics ~args fun_decl =
   StateM.lift_interp (Rust_interp.exec_fun_compo ~generics ~args fun_decl)
+
+(* The value of the union [adt] whose field [field], of type [ty], holds [v] *)
+let mk_union adt field v ty =
+  StateM.lift_layout (Value_codec.mk_union adt field v ty)
 
 (* Produces the summary [summ], returning its value along with its witness *)
 let run_producer (summ : Summary.t) : (Summary.Value.t * Witness.t) StateM.t =

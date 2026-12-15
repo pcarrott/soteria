@@ -103,6 +103,30 @@ module Impls = Stdlib.Map.Make (struct
   let compare = List.compare Types.TraitImplId.compare_id
 end)
 
+(* The types [MaybeUninit<T>] among [tys] *)
+let maybe_uninits tys =
+  List.filter_map
+    (function
+      | Types.TAdt ({ builtin = None; _ } as adt)
+        when Drop.adt_lang_item adt = Some RustcLangItemMaybeUninit ->
+          Some adt
+      | _ -> None)
+    tys
+  |> List.sort_uniq Types.compare_type_decl_ref
+
+(* The constructors of the types [MaybeUninit<T>] [adts]: [new(t)] only when [T]
+   needs no drop, as the union never drops [t], which the client would leak *)
+let maybe_uninit_ctors drops adts =
+  ListLabels.concat_map adts ~f:(fun (adt : Types.type_decl_ref) ->
+      Wrapper.maybe_uninit `Uninit adt
+      ::
+      (if
+         List.for_all
+           (fun ty -> Drop.needs_drop drops ty = No)
+           adt.generics.types
+       then [ Wrapper.maybe_uninit `New adt ]
+       else []))
+
 (* The library of the operations [ops] *)
 let of_ops wrap ops =
   let constructors, fun_decls = List.partition is_constructor ops in
@@ -127,22 +151,35 @@ let get () : t * (string * t) list =
     |> List.filter (fun (_, f) -> (not (Drop.is_drop f)) && can_infer f)
     |> List.concat_map (fun (_, f) -> Bounds.instances f)
   in
-  (* The functions run before the literals in a pass: [by_impls] reverses
-     them *)
-  let ops =
-    List.map (fun adt -> ([], Wrapper.literal adt)) (literals ())
-    @ List.map (fun (impls, f) -> (impls, Wrapper.of_fun f)) instances
-  in
-  (* The types that the wrappers may drop or read: those of the signatures and
-     their parts. The components of tuples and boxes are dropped separately when
-     they are split, and the pointees of the references within them are dropped
-     from their places. *)
-  let tys =
+  (* The types that the wrappers of [ops] may drop or read: those of the
+     signatures and their parts. The components of tuples and boxes are dropped
+     separately when they are split, and the pointees of the references within
+     them are dropped from their places. *)
+  let tys_of ops =
     ListLabels.concat_map ops ~f:(fun (_, op) ->
         let inputs, output = Wrapper.signature op in
         List.concat_map Types.parts (output :: inputs))
   in
-  let library = of_ops (Wrapper.make (Drop.get tys) (Copy.get tys)) in
+  (* The functions run before the literals and the constructors of [MaybeUninit]
+     in a pass: [by_impls] reverses them *)
+  let ops =
+    List.map (fun adt -> ([], Wrapper.literal adt)) (literals ())
+    @ List.map (fun (impls, f) -> (impls, Wrapper.of_fun f)) instances
+  in
+  let tys = tys_of ops in
+  let maybe_uninits = maybe_uninits tys in
+  let tys =
+    tys
+    @ List.concat_map
+        (fun (adt : Types.type_decl_ref) ->
+          List.concat_map Types.parts adt.generics.types)
+        maybe_uninits
+  in
+  let drops = Drop.get tys in
+  let ops =
+    List.map (fun op -> ([], op)) (maybe_uninit_ctors drops maybe_uninits) @ ops
+  in
+  let library = of_ops (Wrapper.make drops (Copy.get tys)) in
   (* The operations, by the impls that they use *)
   let by_impls =
     ListLabels.fold_left ops ~init:Impls.empty ~f:(fun by_impls (impls, op) ->

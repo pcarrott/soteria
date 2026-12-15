@@ -276,6 +276,32 @@ let literal (adt : Types.type_decl_ref) =
   let exec args = SM.Result.ok Typed.(as_any (Adt.mk_tuple args)) in
   { callee; name; inputs; output; declared = []; exec }
 
+(* The constructor [ctor] of [MaybeUninit<T>], the union [adt]: [uninit()]
+   leaves its bytes uninitialised, and [new(t)] initialises its field [value],
+   of type [ManuallyDrop<T>], with [t], like the union literal of its body *)
+let maybe_uninit ctor (adt : Types.type_decl_ref) =
+  let adt_decl = Crate.get_adt_raw adt.id in
+  let callee = Witness.MaybeUninit (ctor, adt) in
+  let name =
+    let method_ = match ctor with `Uninit -> "uninit" | `New -> "new" in
+    adt_decl.item_meta.name @ [ PeIdent (method_, Types.Disambiguator.zero) ]
+  in
+  let inputs = match ctor with `Uninit -> [] | `New -> adt.generics.types in
+  let output = Types.TAdt adt in
+  let exec args =
+    match args with
+    | [] -> SM.Result.ok Typed.(as_any (Adt.mk_union adt []))
+    | v :: _ ->
+        let value i ({ field_name = name; field_ty = ty; _ } : Types.field) =
+          if name = "value" then Some (Types.FieldId.of_int i, ty) else None
+        in
+        let field, ty =
+          Option.get (List.find_mapi value (Crate.as_union adt))
+        in
+        Interp.mk_union adt field Typed.(as_any (Adt.mk_tuple [ v ])) ty
+  in
+  { callee; name; inputs; output; declared = []; exec }
+
 (* Wraps the operation [op] *)
 let make drops copy ({ callee; name; inputs; output = ty; declared; exec } : op)
     : t * Types.ty list =

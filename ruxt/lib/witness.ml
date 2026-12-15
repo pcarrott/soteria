@@ -85,15 +85,19 @@ type kind = [ split | `Ref ]
 type drop = [ `Run | `Forget ]
 
 (** What a call runs: a function, with the generic arguments that instantiate
-    it, starting with those of its impl, if it is a method, or a struct literal,
-    which builds a struct from its fields *)
-type callee = Fun of Types.fun_decl_ref | Literal of Types.type_decl_ref
+    it, starting with those of its impl, if it is a method, a struct literal,
+    which builds a struct from its fields, or a constructor of [MaybeUninit] *)
+type callee =
+  | Fun of Types.fun_decl_ref
+  | Literal of Types.type_decl_ref
+  | MaybeUninit of [ `Uninit | `New ] * Types.type_decl_ref
 
 (* The generic arguments of [callee], and the generic parameters that they
    instantiate *)
 let callee_generics = function
   | Fun { id; generics } -> ((Crate.get_fun id).generics, generics)
-  | Literal { id; generics; _ } -> ((Crate.get_adt_raw id).generics, generics)
+  | Literal { id; generics; _ } | MaybeUninit (_, { id; generics; _ }) ->
+      ((Crate.get_adt_raw id).generics, generics)
 
 (** A witness is either a primitive value, a value built from witnesses, or a
     function call preceded by the witnesses of its arguments and followed by a
@@ -167,6 +171,9 @@ let rec map_values r f = function
         | Fun f -> Fun { f with generics = Types.map_generic_args r f.generics }
         | Literal a ->
             Literal { a with generics = Types.map_generic_args r a.generics }
+        | MaybeUninit (ctor, a) ->
+            MaybeUninit
+              (ctor, { a with generics = Types.map_generic_args r a.generics })
       in
       let args = List.map (map_values_arg r f) args in
       let stmts = List.map (map_values_stmt r f) stmts in
@@ -299,7 +306,7 @@ let pp_fun ft (callee : callee) =
       Fmt.pf ft "@[<h>%a@]"
         (PrintRust.pp_fun env ~generics ~normalize:Crate.normalize_visitor)
         (Crate.get_fun id)
-  | Literal adt ->
+  | Literal adt | MaybeUninit (_, adt) ->
       Fmt.pf ft "@[<h>%a@]" (PrintRust.pp_adt env ~turbofish:true) adt
 
 (* The path of each function or struct that the witness [w] calls, with its type
@@ -498,6 +505,9 @@ let pp_call pp_fun pp_arg ft (callee, args) =
             (List.combine fields args)
       | [] -> Fmt.pf ft "%a {}" pp_fun callee
       | _ -> Fmt.pf ft "%a(%a)" pp_fun callee (pp_list pp_arg) args)
+  | MaybeUninit (`Uninit, _) -> Fmt.pf ft "%a::uninit()" pp_fun callee
+  | MaybeUninit (`New, _) ->
+      Fmt.pf ft "%a::new(%a)" pp_fun callee (pp_list pp_arg) args
   | Fun _ -> Fmt.pf ft "%a(%a)" pp_fun callee (pp_list pp_arg) args
 
 (* Prints the statements running the witness [w], whose variables are given by
