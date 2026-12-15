@@ -151,3 +151,15 @@ let infer_summaries ~fuel ~on_bugs { summ_ctx; seen; unseen } =
   in
   let summ_ctx = Summary.Context.commit summ_ctx in
   { summ_ctx; seen = union seen unseen; unseen = empty }
+
+(* Perform a bounded number [passes] of inference passes over [library],
+   starting from the analysis [state] *)
+let analyse ~fuel ~on_bugs ~passes state library =
+  let rec find_unsoundness passes state =
+    if passes <= 0 then Result.ok state (* Fuel exhausted *)
+    else (* Pass over the library and update the summary context *)
+      let* state = infer_summaries ~fuel ~on_bugs state in
+      find_unsoundness (passes - 1) state
+  in
+  let* state = init_summaries ~fuel ~on_bugs state library in
+  find_unsoundness passes state

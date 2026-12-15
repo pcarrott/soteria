@@ -21,18 +21,7 @@ let exec_crate ~on_bug (crate : Crate.t) =
     List.iter on_bug bugs;
     if config.all_bugs || List.is_empty bugs then Ok () else Error ()
   in
-  (* Perform a bounded number of inference passes *)
-  let rec find_unsoundness passes state =
-    if passes <= 0 then Result.ok state (* Fuel exhausted *)
-    else (* Pass over the library and update the summary context *)
-      let* state = Library.infer_summaries ~fuel ~on_bugs state in
-      find_unsoundness (passes - 1) state
-  in
-  (* Run the algorithm with the functions of [library] added to [state] *)
-  let analyse state library =
-    let* state = Library.init_summaries ~fuel ~on_bugs state library in
-    find_unsoundness config.pass_fuel state
-  in
+  let analyse = Library.analyse ~fuel ~on_bugs ~passes:config.pass_fuel in
   (* Collect statistics from all the runs *)
   let _, stats =
     let@ () = Layout.Session.with_layout_cache in
