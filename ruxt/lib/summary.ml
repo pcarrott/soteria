@@ -281,6 +281,13 @@ module Context = struct
     | TRawPtr (pointee, _) -> not (Layout.is_dst pointee)
     | _ -> false
 
+  (* The values that a client makes of the client type [ty]: any value of a
+     scalar or a type variable, but only null for a raw pointer, as a client
+     cannot make one with the provenance of an allocation that it does not own;
+     addresses without provenance are a possible extension *)
+  let client_values ty =
+    match ty with Types.TRawPtr _ -> null ty | _ -> nondet ty
+
   (* A tuple has no summaries of its own: a client can build one from any values
      of its components, and move its components out of it, so it is split into
      its components, whose summaries are kept instead *)
@@ -296,8 +303,7 @@ module Context = struct
         in
         let inst = List.map (rename_tvars (Types.of_canonical ty)) in
         Custom (inst visited, inst unvisited, inst staged)
-    | TRawPtr _ when is_client_ty ty -> Client (null ty)
-    | ty when is_client_ty ty -> Client (nondet ty)
+    | ty when is_client_ty ty -> Client (client_values ty)
     | ty -> type_not_supported ty
 
   let iter_summs tys (ctx : t) f =
