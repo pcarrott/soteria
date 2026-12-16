@@ -54,7 +54,7 @@ let exec_crate ~on_bug (crate : Crate.t) =
     let@ () = Soteria.Stats.As_ctx.add_time_of_to "ruxt.analysis_time" in
     (* Each instance is analysed apart, after the functions without instances,
        which do not depend on it *)
-    let* base = analyse ~on_bugs Library.start library in
+    let* base = analyse ~on_bugs (Library.start ()) library in
     Monad.ResultM.fold_list instances ~init:() ~f:(fun () instance ->
         analyse_instance base instance)
   in

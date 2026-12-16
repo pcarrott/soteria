@@ -93,6 +93,31 @@ let null (ty : Types.ty) : t list =
       let witness = Witness.Value (ty, Value.to_syn name) in
       { ret; asrt; witness })
 
+(* The summary of [MaybeUninit<T>], the union [adt], that a client builds with
+   [uninit()], which leaves its bytes uninitialised. [new(t)] is not built, as a
+   value of the type variable [T] needs drop, which the union never runs: the
+   client would leak [t]. *)
+let maybe_uninit (adt : Types.type_decl_ref) =
+  Rustsymex.run ~stats:Caller ~mode:UX @@ Witness.fresh_name ()
+  |> List.map (fun (name, pure) ->
+      let ret = Value.to_syn Typed.(as_any (Adt.mk_union adt [])) in
+      let asrt = Logic.Asrt.make ~pure ~spatial:[] in
+      let witness =
+        let callee = Witness.Assoc (adt, "uninit") in
+        let ret = Value.to_syn name in
+        Witness.Call { callee; args = []; ret; stmts = []; result = ret }
+      in
+      { ret; asrt; witness })
+
+(* The summaries that we trust for the types of the standard library, by lang
+   item, as values that a safe client builds by calls that are not analysed.
+   They only add values of inputs, each with the witness that builds it, so they
+   need no trust in the implementation of the type: a value that the library
+   returns is kept as a summary of its own. This replaces analysing the type's
+   functions, which would need the summaries of the libraries that a crate
+   depends on. *)
+let trusted = [ (Types.RustcLangItemMaybeUninit, maybe_uninit) ]
+
 (* What becomes of a path that terminates successfully *)
 type outcome =
   | Made of t  (** Its summary: the path leaks nothing *)
@@ -270,8 +295,6 @@ module Context = struct
   type value = Client of t list | Custom of t list * t list * t list
   type nonrec t = (t list * t list * t list) M.t
 
-  let empty : t = M.empty
-
   (* Client types have values that a client makes without the library or any
      summary: scalars, opaque values of type variables, whose type the client
      chooses, and thin raw pointers *)
@@ -357,6 +380,24 @@ module Context = struct
     M.update key opt_cons ctx
 
   let commit (ctx : t) : t = M.map (fun (v, u, s) -> (u @ v, s, [])) ctx
+
+  (* The context that holds the summaries of the generic instances of the
+     trusted types that the crate declares; their instances at concrete types
+     are left to specialisation *)
+  let init () : t =
+    let instance (id, ({ item_meta; generics; _ } : Types.type_decl)) =
+      Option.bind (fun item -> List.assoc_opt item trusted) item_meta.lang_item
+      |> Option.map (fun summaries ->
+          let generics = TypesUtils.generic_args_of_params () generics in
+          let adt : Types.type_decl_ref = { id; generics; builtin = None } in
+          (Types.TAdt adt, summaries adt))
+    in
+    Types.TypeDeclId.Map.bindings (Crate.get_crate ()).type_decls
+    |> List.filter_map instance
+    |> ListLabels.fold_left ~init:M.empty ~f:(fun ctx (ty, summs) ->
+        ListLabels.fold_left summs ~init:ctx ~f:(fun ctx summ ->
+            stage ty summ ctx))
+    |> commit
 
   (* The context with every committed summary visited, or every committed
      summary unvisited; staged summaries stay staged *)

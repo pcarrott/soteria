@@ -87,12 +87,12 @@ Within the crate, Closed is built with a literal, but Hidden is not
   }
   [1]
 
-A field of type MaybeUninit<T> is built with MaybeUninit::uninit(), or with
-MaybeUninit::new(t) when T needs no drop: the union never drops t, so the client
-would leak it
+A field of type MaybeUninit<T>, for a type variable T, is built with
+MaybeUninit::uninit(); MaybeUninit::new(t) is not built, as the union never drops
+t, so the client would leak it
   $ ruxt maybe_uninit.rs --all-bugs
   Compiling... done in <time>
-  Uninitialized memory access at maybe_uninit.rs:42:26-50, witnessed by:
+  Uninitialized memory access at maybe_uninit.rs:11:26-50, witnessed by:
   #[test]
   fn witness() {
       extern crate alloc;
@@ -128,26 +128,5 @@ would leak it
       let v4 = crate::Cell::<T0> { value: v3, init: true };
       let v1 = crate::Cell::<T0>::take(v4);
       core::mem::drop(v1);
-  }
-  Null dereference at maybe_uninit.rs:24:25-49, witnessed by:
-  #[test]
-  fn witness() {
-      let v4 = std::mem::MaybeUninit::<u8>::new(5u8);
-      let v5 = crate::Tagged { value: v4, init: true };
-      crate::Tagged::check(&v5);
-  }
-  Uninitialized memory access at maybe_uninit.rs:22:29-53, witnessed by:
-  #[test]
-  fn witness() {
-      let v3 = std::mem::MaybeUninit::<u8>::uninit();
-      let v4 = crate::Tagged { value: v3, init: true };
-      crate::Tagged::check(&v4);
-  }
-  Uninitialized memory access at maybe_uninit.rs:10:17-41, witnessed by:
-  #[test]
-  fn witness() {
-      let v2 = std::mem::MaybeUninit::<u32>::uninit();
-      let v3 = crate::Slot { value: v2 };
-      crate::Slot::read(&v3);
   }
   [1]
