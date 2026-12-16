@@ -104,6 +104,16 @@ let callee_generics = function
   | Field ({ id; generics; _ }, _) ->
       ((Crate.get_adt_raw id).generics, generics)
 
+(* Whether [c] and [c'] run the same operation, whatever their generic
+   arguments *)
+let same_callee c c' =
+  match (c, c') with
+  | Fun f, Fun f' -> f.id = f'.id
+  | Literal a, Literal a' -> a.id = a'.id
+  | Assoc (a, name), Assoc (a', name') -> a.id = a'.id && name = name'
+  | Field (a, field), Field (a', field') -> a.id = a'.id && field = field'
+  | (Fun _ | Literal _ | Assoc _ | Field _), _ -> false
+
 (** A witness is either a primitive value, a value built from witnesses, or a
     function call preceded by the witnesses of its arguments and followed by a
     sequence of drops and memory accesses. The witness is safe code, and each
@@ -505,11 +515,18 @@ let field_name adt field =
   | { is_positional = true; _ } -> string_of_int i
   | { field_name; _ } -> field_name
 
-(* The path of the field [field] of the struct [adt]: the path of the struct,
-   then the name of the field in an expression *)
-let field_path (adt : Types.type_decl_ref) field : Types.name =
-  (Crate.get_adt_raw adt.id).item_meta.name
-  @ [ PeIdent (field_name adt field, Types.Disambiguator.zero) ]
+(* Prints the name of [callee] in a report, without its generic arguments: the
+   path of the function or struct, then the name of the associated function or
+   of the field read *)
+let pp_callee_name ft callee =
+  let pp_adt ft (adt : Types.type_decl_ref) =
+    Crate.pp_name ft (Crate.get_adt_raw adt.id).item_meta.name
+  in
+  match callee with
+  | Fun { id; _ } -> Crate.pp_name ft (Crate.get_fun id).item_meta.name
+  | Literal adt -> pp_adt ft adt
+  | Assoc (adt, name) -> Fmt.pf ft "%a::%s" pp_adt adt name
+  | Field (adt, field) -> Fmt.pf ft "%a::%s" pp_adt adt (field_name adt field)
 
 (* Prints the call of [callee], whose path [pp_fun] prints, on the arguments
    [args]: a function is applied to them, a struct literal takes them as its

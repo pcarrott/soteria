@@ -17,9 +17,9 @@ type 'a res = ('a, Error.with_trace, State.syn list) SM.Result.t
 (* A run on summaries of the leaves of the argument types, which outputs a value
    with its type *)
 type fn = Summary.t list -> (Types.ty * Summary.Value.t) res
-type t = { name : Types.name; fn : fn }
+type t = { callee : Witness.callee; fn : fn }
 
-let name { name; _ } = name
+let pp_name ft { callee; _ } = Witness.pp_callee_name ft callee
 
 (* The kind and the components of a value of type [ty] that is built from its
    components *)
@@ -252,7 +252,6 @@ let branch drops lifetimes ty (wrapper : called res) :
    their lifetimes, and [exec] runs it. *)
 type op = {
   callee : Witness.callee;
-  name : Types.name;
   inputs : Types.ty list;
   output : Types.ty;
   declared : (Types.region * Types.region) list;
@@ -263,18 +262,17 @@ let signature { inputs; output; _ } = (inputs, output)
 
 let of_fun (fun_ref : Types.fun_decl_ref) =
   let fun_decl = Crate.get_fun fun_ref.id in
-  let callee = Witness.Fun fun_ref and name = fun_decl.item_meta.name in
+  let callee = Witness.Fun fun_ref in
   let Types.{ inputs; output; _ } = Bounds.signature fun_ref in
   let exec args = Interp.exec_fun ~generics:fun_ref.generics fun_decl ~args in
-  { callee; name; inputs; output; declared = Lifetimes.declared fun_decl; exec }
+  { callee; inputs; output; declared = Lifetimes.declared fun_decl; exec }
 
 (* The literal of the struct [adt] builds it from values of its fields *)
 let literal (adt : Types.type_decl_ref) =
-  let adt_decl = Crate.get_adt_raw adt.id in
-  let callee = Witness.Literal adt and name = adt_decl.item_meta.name in
+  let callee = Witness.Literal adt in
   let inputs = Crate.as_struct_tys adt and output = Types.TAdt adt in
   let exec args = SM.Result.ok Typed.(as_any (Adt.mk_tuple args)) in
-  { callee; name; inputs; output; declared = []; exec }
+  { callee; inputs; output; declared = []; exec }
 
 (* The pointer to the field [field], of type [ty], of the struct [adt] behind
    the reference [r] *)
@@ -296,8 +294,7 @@ let ref_to adt kind =
    a shared reference: its value is copied out of the struct *)
 let getter (adt : Types.type_decl_ref) field =
   let ty = List.nth (Crate.as_struct_tys adt) (Types.FieldId.to_int field) in
-  let callee = Witness.Field (adt, field)
-  and name = Witness.field_path adt field in
+  let callee = Witness.Field (adt, field) in
   let inputs = [ ref_to adt RShared ] and output = ty in
   let exec args =
     match args with
@@ -307,11 +304,11 @@ let getter (adt : Types.type_decl_ref) field =
         v
     | _ -> failwith "Expected a single argument to a field read"
   in
-  { callee; name; inputs; output; declared = []; exec }
+  { callee; inputs; output; declared = []; exec }
 
 (* Wraps the operation [op] *)
-let make drops copy ({ callee; name; inputs; output = ty; declared; exec } : op)
-    : t * Types.ty list =
+let make drops copy ({ callee; inputs; output = ty; declared; exec } : op) :
+    t * Types.ty list =
   let lifetimes = Lifetimes.make declared ~inputs ~output:ty in
   (* The summaries are given for the leaves of the types *)
   let written_tys =
@@ -324,15 +321,9 @@ let make drops copy ({ callee; name; inputs; output = ty; declared; exec } : op)
     |> return drops copy ty (List.take n summs)
     |> branch drops lifetimes ty
   in
-  ({ name; fn }, tys)
+  ({ callee; fn }, tys)
 
-type place = At of Meta.span_data | In of Types.name
-
-let pp_place ft = function
-  | At loc ->
-      (* A place is in the crate, so its range is stable *)
-      Fmt.pf ft "at %a" Common.Charon_util.pp_span_data_with_range loc
-  | In name -> Fmt.pf ft "in %a" Crate.pp_name name
+type place = At of Meta.span_data | In of Witness.callee
 
 type bug = {
   leak : bool;
@@ -341,22 +332,34 @@ type bug = {
   program : Witness.program;
 }
 
-let same_bug b b' = b.leak = b'.leak && b.where = b'.where
+let same_place p p' =
+  match (p, p') with
+  | At loc, At loc' -> loc = loc'
+  | In callee, In callee' -> Witness.same_callee callee callee'
+  | (At _ | In _), _ -> false
+
+let same_bug b b' = b.leak = b'.leak && same_place b.where b'.where
+
+let pp_place ft = function
+  | At loc ->
+      (* A place is in the crate, so its range is stable *)
+      Fmt.pf ft "at %a" Common.Charon_util.pp_span_data_with_range loc
+  | In callee -> Fmt.pf ft "in %a" Witness.pp_callee_name callee
 
 let pp_bug ft { leak; what; where; program } =
   Fmt.pf ft "%s %a, witnessed by:\n%a\n" what pp_place where
     (Witness.pp_program ~leak) program
 
 (* A bug ends its path *)
-let report ?live name (((res, (state, _)), witness), pcs) =
+let report ?live callee (((res, (state, _)), witness), pcs) =
   let leak, what, where, sized =
     match res with
     (* A call that terminates successfully is a bug only when it leaks *)
-    | Compo_res.Ok (_, _, sized) -> (true, "Memory leak", In name, sized)
-    | Missing _ -> (false, "Missing resource", In name, [])
+    | Compo_res.Ok (_, _, sized) -> (true, "Memory leak", In callee, sized)
+    | Missing _ -> (false, "Missing resource", In callee, [])
     | Error (e, trace) ->
         (* An error is located by the innermost element of its trace in a file
-           of the crate, or else in the function called *)
+           of the crate, or else in the operation run *)
         let crate_name = (Crate.get_crate ()).name in
         let in_crate Soteria.Terminal.Call_trace.{ loc = Meta.{ file; _ }; _ } =
           file.crate_name = crate_name
@@ -364,7 +367,7 @@ let report ?live name (((res, (state, _)), witness), pcs) =
         let where =
           match List.last_opt (List.filter in_crate trace) with
           | Some { loc; _ } -> At loc
-          | None -> In name
+          | None -> In callee
         in
         (false, Fmt.str "%a" Error.pp e, where, [])
   in
@@ -379,7 +382,7 @@ let report ?live name (((res, (state, _)), witness), pcs) =
   let program = Witness.program ~sized ?live ~pcs ~layouts witness in
   { leak; what; where; program }
 
-let exec ~fuel ({ fn; name } : t) summs =
+let exec ~fuel ({ fn; callee } : t) summs =
   (* Symbolically execute the wrapped function call *)
   SM.Result.run
     (let** ty, ret = fn summs in
@@ -408,10 +411,10 @@ let exec ~fuel ({ fn; name } : t) summs =
                (* A leak is not undefined behaviour: the path goes on without
                   what it leaked *)
                let summ = Option.(to_list @@ map (fun s -> (ty, s)) summ) in
-               (summ @ summs, report ~live name path :: bugs)
+               (summ @ summs, report ~live callee path :: bugs)
            | Gives_up reason ->
                let open Soteria in
                Stats.As_ctx.push_str Symex.StatKeys.give_up_reasons reason;
                acc)
        (* Unsuccessful termination: found a type unsoundness *)
-       | path -> (summs, report name path :: bugs))
+       | path -> (summs, report callee path :: bugs))

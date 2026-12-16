@@ -210,8 +210,7 @@ let stage_summaries ~fuel ~on_bugs summ_ctx wrappers =
       let+ summ_ctx =
         let@ () =
           L.with_section
-            (Fmt.str "Inferring summary for %a" Crate.pp_name
-               (Wrapper.name wrapper))
+            (Fmt.str "Inferring summary for %a" Wrapper.pp_name wrapper)
         in
         (* Iterate over snapshot of current summary context *)
         let snapshot = Summary.Context.iter_summs tys summ_ctx in

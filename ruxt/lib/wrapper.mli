@@ -2,7 +2,7 @@ open Charon
 
 type t
 
-val name : t -> Types.name
+val pp_name : t Fmt.t
 
 (** An operation that a client runs: a function of the library, or one of the
     language *)
@@ -28,7 +28,7 @@ val make : Drop.t -> Copy.t -> op -> t * Types.ty list
 type bug
 
 (** Whether two bugs are the same: both leaks or neither, at the same place in
-    the crate, or else in the same function called *)
+    the crate, or else in the same operation run *)
 val same_bug : bug -> bug -> bool
 
 (** What went wrong and where, and its witness *)
