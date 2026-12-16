@@ -17,6 +17,10 @@ val of_fun : Types.fun_decl_ref -> op
 (** The literal of a struct, whose fields hold no references *)
 val literal : Types.type_decl_ref -> op
 
+(** The read of a field, of a [Copy] type, of a struct through a shared
+    reference *)
+val getter : Types.type_decl_ref -> Types.field_id -> op
+
 (** Wraps an operation, with the types of the summaries that it takes *)
 val make : Drop.t -> Copy.t -> op -> t * Types.ty list
 

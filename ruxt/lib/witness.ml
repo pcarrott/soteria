@@ -86,18 +86,22 @@ type drop = [ `Run | `Forget ]
 
 (** What a call runs: a function, with the generic arguments that instantiate
     it, starting with those of its impl, if it is a method, a struct literal,
-    which builds a struct from its fields, or an associated function of a type
-    of another crate, given by its name *)
+    which builds a struct from its fields, an associated function of a type of
+    another crate, given by its name, or the read of a field of a struct through
+    a reference *)
 type callee =
   | Fun of Types.fun_decl_ref
   | Literal of Types.type_decl_ref
   | Assoc of Types.type_decl_ref * string
+  | Field of Types.type_decl_ref * Types.field_id
 
 (* The generic arguments of [callee], and the generic parameters that they
    instantiate *)
 let callee_generics = function
   | Fun { id; generics } -> ((Crate.get_fun id).generics, generics)
-  | Literal { id; generics; _ } | Assoc ({ id; generics; _ }, _) ->
+  | Literal { id; generics; _ }
+  | Assoc ({ id; generics; _ }, _)
+  | Field ({ id; generics; _ }, _) ->
       ((Crate.get_adt_raw id).generics, generics)
 
 (** A witness is either a primitive value, a value built from witnesses, or a
@@ -175,6 +179,9 @@ let rec map_values r f = function
         | Assoc (a, name) ->
             Assoc
               ({ a with generics = Types.map_generic_args r a.generics }, name)
+        | Field (a, field) ->
+            Field
+              ({ a with generics = Types.map_generic_args r a.generics }, field)
       in
       let args = List.map (map_values_arg r f) args in
       let stmts = List.map (map_values_stmt r f) stmts in
@@ -307,7 +314,7 @@ let pp_fun ft (callee : callee) =
       Fmt.pf ft "@[<h>%a@]"
         (PrintRust.pp_fun env ~generics ~normalize:Crate.normalize_visitor)
         (Crate.get_fun id)
-  | Literal adt | Assoc (adt, _) ->
+  | Literal adt | Assoc (adt, _) | Field (adt, _) ->
       Fmt.pf ft "@[<h>%a@]" (PrintRust.pp_adt env ~turbofish:true) adt
 
 (* The path of each function or struct that the witness [w] calls, with its type
@@ -490,9 +497,24 @@ let stmt_used_vars ~var = function
       var v :: used_arg_vars ~var { ref_kind = None; value }
   | stmt -> [ var (stmt_var stmt) ]
 
+(* The name of the field [field] of the struct [adt] in an expression: its
+   position in a tuple struct *)
+let field_name adt field =
+  let i = Types.FieldId.to_int field in
+  match List.nth (Crate.as_struct adt) i with
+  | { is_positional = true; _ } -> string_of_int i
+  | { field_name; _ } -> field_name
+
+(* The path of the field [field] of the struct [adt]: the path of the struct,
+   then the name of the field in an expression *)
+let field_path (adt : Types.type_decl_ref) field : Types.name =
+  (Crate.get_adt_raw adt.id).item_meta.name
+  @ [ PeIdent (field_name adt field, Types.Disambiguator.zero) ]
+
 (* Prints the call of [callee], whose path [pp_fun] prints, on the arguments
-   [args]: a function is applied to them, and a struct literal takes them as its
-   fields, by name unless it is a tuple struct *)
+   [args]: a function is applied to them, a struct literal takes them as its
+   fields, by name unless it is a tuple struct, and a field is read through the
+   reference [args] holds *)
 let pp_call pp_fun pp_arg ft (callee, args) =
   let pp_list pp = Fmt.list ~sep:(Fmt.any ", ") pp in
   match callee with
@@ -508,6 +530,10 @@ let pp_call pp_fun pp_arg ft (callee, args) =
       | _ -> Fmt.pf ft "%a(%a)" pp_fun callee (pp_list pp_arg) args)
   | Assoc (_, name) ->
       Fmt.pf ft "%a::%s(%a)" pp_fun callee name (pp_list pp_arg) args
+  | Field (adt, field) -> (
+      match args with
+      | [ arg ] -> Fmt.pf ft "(%a).%s" pp_arg arg (field_name adt field)
+      | _ -> failwith "Expected a single argument to a field read")
   | Fun _ -> Fmt.pf ft "%a(%a)" pp_fun callee (pp_list pp_arg) args
 
 (* Prints the statements running the witness [w], whose variables are given by

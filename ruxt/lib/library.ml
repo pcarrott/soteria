@@ -54,33 +54,23 @@ let is_constructor op =
   List.for_all Summary.Context.is_client_ty
     (List.concat_map Types.leaves inputs)
 
-(* The structs that a client builds with a literal, at their generic parameters:
-   those that it can name, whose fields are all public, which take no lifetimes
-   and hold no references, and whose type parameters are bounded by derivable
-   traits at most. Private fields guard the invariants of their struct, even
-   within its crate, but the literal of a non-exhaustive struct is only built
-   outside its crate with [only_public]. *)
-let literals () =
+(* The structs whose fields a client may access, at their generic parameters:
+   those that it can name, which take no lifetimes, and whose type parameters
+   are bounded by derivable traits at most; each with whether a client outside
+   the crate is barred from building it, as it is non-exhaustive *)
+let client_structs () =
   let only_public = (Config.get ()).only_public in
   let non_exhaustive : Meta.attribute -> bool = function
     | AttrBuiltin (RustcAttributeKindNonExhaustive _) -> true
     | _ -> false
   in
-  let has_ref ty = List.exists [%matches? Types.TRef _] (Types.parts ty) in
   Types.TypeDeclId.Map.bindings (Crate.get_crate ()).type_decls
   |> List.filter_map
        (fun (id, ({ item_meta; generics; kind; _ } : Types.type_decl)) ->
          match kind with
-         | Struct fields
+         | Struct _
            when item_meta.is_local
                 && (item_meta.attr_info.exported || not only_public)
-                && List.for_all
-                     (fun (f : Types.field) -> f.attr_info.public)
-                     fields
-                && (not
-                      (only_public
-                      && List.exists non_exhaustive
-                           item_meta.attr_info.attributes))
                 && List.is_empty generics.regions
                 && List.is_empty (Bounds.unsupported_generics generics)
                 && not
@@ -94,15 +84,67 @@ let literals () =
                  builtin = None;
                }
              in
-             if List.exists has_ref (Crate.as_struct_tys adt) then None
-             else Some adt
+             let closed =
+               only_public
+               && List.exists non_exhaustive item_meta.attr_info.attributes
+             in
+             Some (adt, closed)
          | _ -> None)
+
+(* Whether a client accesses the field [f]: it is public, as private fields
+   guard the invariants of their struct, even within its crate, and it holds no
+   references *)
+let client_field (f : Types.field) =
+  f.attr_info.public
+  && not (List.exists [%matches? Types.TRef _] (Types.parts f.field_ty))
+
+(* The structs of [structs] that a client builds with a literal: those whose
+   fields it all accesses, unless it is barred from building them *)
+let literals structs =
+  List.filter_map
+    (fun (adt, closed) ->
+      if (not closed) && List.for_all client_field (Crate.as_struct adt) then
+        Some adt
+      else None)
+    structs
+
+(* The fields of [structs] that a client accesses, with their types *)
+let client_fields structs =
+  ListLabels.concat_map structs ~f:(fun (adt, _) ->
+      Crate.as_struct adt
+      |> List.mapi (fun i f -> (Types.FieldId.of_int i, f))
+      |> List.filter_map (fun (id, (f : Types.field)) ->
+          if client_field f then Some (adt, id, f.field_ty) else None))
 
 module Impls = Stdlib.Map.Make (struct
   type t = Types.TraitImplId.id list
 
   let compare = List.compare Types.TraitImplId.compare_id
 end)
+
+(* The reads of the fields [fields]: a field is read when it is [Copy] *)
+let getters fields =
+  ListLabels.map fields ~f:(fun (adt, field, ty) ->
+      ([], (fun _ copy -> Copy.mem copy ty), Wrapper.getter adt field))
+
+(* The literals of the structs [structs] *)
+let literal_ops structs =
+  List.map (fun adt -> ([], (fun _ _ -> true), Wrapper.literal adt)) structs
+
+(* The calls of the functions of the crate, of each of their instances *)
+let functions () =
+  Types.FunDeclId.Map.bindings (Crate.get_crate ()).fun_decls
+  |> List.filter (fun (_, f) -> (not (Drop.is_drop f)) && can_infer f)
+  |> List.concat_map (fun (_, f) -> Bounds.instances f)
+  |> List.map (fun (impls, f) -> (impls, (fun _ _ -> true), Wrapper.of_fun f))
+
+(* The operations of [ops] that the library admits, given their drops [drops]
+   and [Copy] types [copy], with the impls that they use *)
+let admitted drops copy ops =
+  List.filter_map
+    (fun (impls, admits, op) ->
+      if admits drops copy then Some (impls, op) else None)
+    ops
 
 (* The library of the operations [ops] *)
 let of_ops wrap ops =
@@ -118,32 +160,30 @@ let instance_name impls =
   String.concat ", "
     (List.map (fun id -> Fmt.str "%a" Crate.pp_name (name id)) impls)
 
-(* The library of the functions without instances and of the struct literals,
-   and a library for each instance of the functions with unsafe-trait bounds,
-   with its name *)
+(* The library of the functions without instances and of the operations of the
+   language, such as struct literals and field reads, and a library for each
+   instance of the functions with unsafe-trait bounds, with its name *)
 let get () : t * (string * t) list =
-  let crate = Crate.get_crate () in
-  let instances =
-    Types.FunDeclId.Map.bindings crate.fun_decls
-    |> List.filter (fun (_, f) -> (not (Drop.is_drop f)) && can_infer f)
-    |> List.concat_map (fun (_, f) -> Bounds.instances f)
+  (* The functions run before the operations of the language in a pass:
+     [by_impls] reverses them *)
+  let ops =
+    let structs = client_structs () in
+    getters (client_fields structs)
+    @ literal_ops (literals structs)
+    @ functions ()
   in
   (* The types that the wrappers of [ops] may drop or read: those of the
      signatures and their parts. The components of tuples and boxes are dropped
      separately when they are split, and the pointees of the references within
      them are dropped from their places. *)
-  let tys_of ops =
-    ListLabels.concat_map ops ~f:(fun (_, op) ->
+  let tys =
+    ListLabels.concat_map ops ~f:(fun (_, _, op) ->
         let inputs, output = Wrapper.signature op in
         List.concat_map Types.parts (output :: inputs))
   in
-  (* The functions run before the literals: [by_impls] reverses them *)
-  let ops =
-    List.map (fun adt -> ([], Wrapper.literal adt)) (literals ())
-    @ List.map (fun (impls, f) -> (impls, Wrapper.of_fun f)) instances
-  in
-  let tys = tys_of ops in
-  let library = of_ops (Wrapper.make (Drop.get tys) (Copy.get tys)) in
+  let drops = Drop.get tys and copy = Copy.get tys in
+  let ops = admitted drops copy ops in
+  let library = of_ops (Wrapper.make drops copy) in
   (* The operations, by the impls that they use *)
   let by_impls =
     ListLabels.fold_left ops ~init:Impls.empty ~f:(fun by_impls (impls, op) ->

@@ -276,6 +276,39 @@ let literal (adt : Types.type_decl_ref) =
   let exec args = SM.Result.ok Typed.(as_any (Adt.mk_tuple args)) in
   { callee; name; inputs; output; declared = []; exec }
 
+(* The pointer to the field [field], of type [ty], of the struct [adt] behind
+   the reference [r] *)
+let field_ptr (adt : Types.type_decl_ref) field ty r =
+  let ptr = Summary.Value.as_ptr r in
+  let++ ptr =
+    SM.lift_state
+    @@ State.project_field ~base_ty:(TAdt adt) ~field_ty:ty field ptr
+  in
+  Summary.Value.of_ptr ptr
+
+(* A reference to the struct [adt], for an operation on one of its fields: its
+   lifetime is mentioned nowhere else in the signature, as the struct takes no
+   lifetimes and the field holds no references *)
+let ref_to adt kind =
+  TypesUtils.mk_ref_ty (RVar (Free (Types.RegionId.of_int 0))) (TAdt adt) kind
+
+(* The read of the field [field] of the struct [adt], of a [Copy] type, through
+   a shared reference: its value is copied out of the struct *)
+let getter (adt : Types.type_decl_ref) field =
+  let ty = List.nth (Crate.as_struct_tys adt) (Types.FieldId.to_int field) in
+  let callee = Witness.Field (adt, field)
+  and name = Witness.field_path adt field in
+  let inputs = [ ref_to adt RShared ] and output = ty in
+  let exec args =
+    match args with
+    | [ r ] ->
+        let** ptr = field_ptr adt field ty r in
+        let++^ v = State.load (Summary.Value.as_ptr ptr) ty in
+        v
+    | _ -> failwith "Expected a single argument to a field read"
+  in
+  { callee; name; inputs; output; declared = []; exec }
+
 (* Wraps the operation [op] *)
 let make drops copy ({ callee; name; inputs; output = ty; declared; exec } : op)
     : t * Types.ty list =
