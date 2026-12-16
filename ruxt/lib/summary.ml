@@ -267,14 +267,15 @@ module Context = struct
 
   (* Each custom type has separate lists for visited, unvisited and staged
      summaries *)
-  type value = Base of t list | Custom of t list * t list * t list
+  type value = Client of t list | Custom of t list * t list * t list
   type nonrec t = (t list * t list * t list) M.t
 
   let empty : t = M.empty
 
-  (* Base types have values without the library: scalars and opaque values of
-     type variables, and thin raw pointers *)
-  let is_base_ty ty =
+  (* Client types have values that a client makes without the library or any
+     summary: scalars, opaque values of type variables, whose type the client
+     chooses, and thin raw pointers *)
+  let is_client_ty ty =
     match ty with
     | Types.(TScalar _ | TVar _) -> true
     | TRawPtr (pointee, _) -> not (Layout.is_dst pointee)
@@ -295,8 +296,8 @@ module Context = struct
         in
         let inst = List.map (rename_tvars (Types.of_canonical ty)) in
         Custom (inst visited, inst unvisited, inst staged)
-    | TRawPtr _ when is_base_ty ty -> Base (null ty)
-    | ty when is_base_ty ty -> Base (nondet ty)
+    | TRawPtr _ when is_client_ty ty -> Client (null ty)
+    | ty when is_client_ty ty -> Client (nondet ty)
     | ty -> type_not_supported ty
 
   let iter_summs tys (ctx : t) f =
@@ -309,12 +310,12 @@ module Context = struct
                 List.iter (fun s -> aux' ~acc:(s :: acc) rest) summs
           in
           List.iter aux' acc
-      | Base summs :: values -> aux values ~curr:(summs :: curr) ~acc
+      | Client summs :: values -> aux values ~curr:(summs :: curr) ~acc
       | Custom (visited, unvisited, _) :: values ->
           let summs =
             ListLabels.fold_left values ~init:(unvisited :: curr)
               ~f:(fun acc -> function
-              | Base summs -> summs :: acc
+              | Client summs -> summs :: acc
               | Custom (visited, unvisited, _) -> (visited @ unvisited) :: acc)
           in
           aux values ~visited:true ~curr:(visited :: curr) ~acc:(summs :: acc)

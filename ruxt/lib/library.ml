@@ -51,7 +51,8 @@ let can_infer ({ src; item_meta; signature; generics; _ } : UllbcAst.fun_decl) =
 
 let is_constructor op =
   let inputs, _ = Wrapper.signature op in
-  List.for_all Summary.Context.is_base_ty (List.concat_map Types.leaves inputs)
+  List.for_all Summary.Context.is_client_ty
+    (List.concat_map Types.leaves inputs)
 
 (* The structs that a client builds with a literal, at their generic parameters:
    those that it can name, whose fields are all public, which take no lifetimes
