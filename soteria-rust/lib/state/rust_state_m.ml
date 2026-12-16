@@ -274,6 +274,14 @@ module type S = sig
 
     val size_and_align_of_val :
       Types.ty -> [< sptr_f ] v -> ([> sint ] v * [> nonzero ] v, 'env) t
+
+    val project_field :
+      base_ty:Types.ty ->
+      field_ty:Types.ty ->
+      ?variant:Types.variant_id ->
+      Types.field_id ->
+      [< sptr_f ] v ->
+      ([> sptr_f ] v, 'env) t
   end
 
   module Syntax : sig
@@ -620,6 +628,9 @@ module Make (State : State_intf.S) :
 
     let[@inline] size_and_align_of_val ty meta =
       ESM.lift (size_and_align_of_val ty meta)
+
+    let[@inline] project_field ~base_ty ~field_ty ?variant field ptr =
+      ESM.lift (project_field ~base_ty ~field_ty ?variant field ptr)
   end
 
   module Syntax = struct

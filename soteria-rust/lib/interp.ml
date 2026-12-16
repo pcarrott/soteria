@@ -489,29 +489,11 @@ module Make (StateImpl : State.S) = struct
         let* ptr, root = resolve_place_rooted base in
         [%l.debug
           "Projecting field %a for %a" Types.pp_field_id field Typed.ppa ptr];
-        let field = Types.FieldId.to_int field in
-        let* layout = Layout.layout_of base.ty in
-        let fields =
-          match variant with
-          | Some variant ->
-              Layout.Fields_shape.shape_for_variant variant layout.fields
-          | None -> layout.fields
+        let+ ptr' =
+          State.project_field ~base_ty:base.ty ~field_ty:place.ty ?variant field
+            ptr
         in
-        let off = Layout.Fields_shape.offset_of field fields in
-        let* place_ty = Layout.normalise place.ty in
-        let ptr_in = Typed.Ptr.ptr_of ptr in
-        let* off =
-          if not (Layout.is_dst place_ty) then ok off
-          else
-            let+ _, align = State.size_and_align_of_val place_ty ptr in
-            let align = Layout.packed_align base.ty align in
-            Layout.size_to_fit ~size:off ~align
-        in
-        let+ ptr_in' = Sptr.offset ~check_signed:true off ptr_in in
-        [%l.debug
-          "Projecting ADT field %d, with pointer %a to pointer %a" field Sptr.pp
-            ptr Typed.ppa ptr_in'];
-        (Typed.Ptr.with_ptr ptr ptr_in', root)
+        (ptr', root)
     | PlaceProjection (base, ProjIndex (idx, from_end)) ->
         let* ptr, root = resolve_place_rooted base in
         let* pointee = Layout.normalise base.ty in

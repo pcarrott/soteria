@@ -53,6 +53,10 @@ let[@inline] pop_error () = wrap (pop_error ())
 let[@inline] with_pointers_sym x = wrap_no_fail (with_pointers_sym x)
 let[@inline] fake_read ptr ty = wrap_no_fail (fake_read ptr ty)
 let[@inline] size_and_align_of_val ty ptr = wrap (size_and_align_of_val ty ptr)
+
+let[@inline] project_field ~base_ty ~field_ty ?variant field ptr =
+  wrap (project_field ~base_ty ~field_ty ?variant field ptr)
+
 let[@inline] check_non_dangling ptr ty = wrap (check_non_dangling ptr ty)
 let[@inline] type_id ty = wrap (type_id ty)
 

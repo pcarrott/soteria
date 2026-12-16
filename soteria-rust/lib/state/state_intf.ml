@@ -77,6 +77,17 @@ module type S = sig
   val size_and_align_of_val :
     Types.ty -> [< sptr_f ] v -> ([> sint ] v * [> nonzero ] v) ret
 
+  (** [project_field ~base_ty ~field_ty ?variant field ptr] is the pointer to
+      the field [field], of type [field_ty], of the variant [variant] of the
+      value of type [base_ty] that [ptr] points to *)
+  val project_field :
+    base_ty:Types.ty ->
+    field_ty:Types.ty ->
+    ?variant:Types.variant_id ->
+    Types.field_id ->
+    [< sptr_f ] v ->
+    [> sptr_f ] v ret
+
   val fake_read : [< sptr_f ] v -> Types.ty -> unit ret
 
   val copy_nonoverlapping :

@@ -703,6 +703,35 @@ module Make (Borrows : Tree_borrows.T) = struct
     ( (size : Typed.T.sint Typed.t :> Typed.([> T.sint ] t)),
       (align : Typed.T.nonzero Typed.t :> Typed.([> T.nonzero ] t)) )
 
+  let project_field ~base_ty ~field_ty ?variant field
+      (ptr : Typed.([< T.sptr_f ] t)) =
+    let field = Types.FieldId.to_int field in
+    let** off, field_ty =
+      with_loc_err () @@ fun () ->
+      let** layout = lift_layout @@ Layout.layout_of base_ty in
+      let fields =
+        match variant with
+        | Some variant ->
+            Layout.Fields_shape.shape_for_variant variant layout.fields
+        | None -> layout.fields
+      in
+      let*^ field_ty = Layout.normalise field_ty in
+      Result.ok (Layout.Fields_shape.offset_of field fields, field_ty)
+    in
+    let** off =
+      if not (Layout.is_dst field_ty) then Result.ok off
+      else
+        let++ _, align = size_and_align_of_val field_ty ptr in
+        let align = Layout.packed_align base_ty align in
+        Layout.size_to_fit ~size:off ~align
+    in
+    let ptr_in = Typed.Ptr.ptr_of ptr in
+    let++ ptr_in' = Sptr.offset ~check_signed:true off ptr_in in
+    [%l.debug
+      "Projecting ADT field %d, with pointer %a to pointer %a" field Sptr.pp ptr
+        Typed.ppa ptr_in'];
+    Typed.Ptr.with_ptr ptr ptr_in'
+
   let load ?ignore_borrow ?ignore_align ptr ty =
     [%l.debug "Executing Load with pointer %a for %a" Typed.ppa ptr pp_ty ty];
     let@ () = with_loc_err ~trace:"Memory load" () in
