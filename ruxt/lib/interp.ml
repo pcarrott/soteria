@@ -78,6 +78,16 @@ module StateM = struct
     let++^ () = State.store (Summary.Value.as_ptr ptr) ty v in
     ptr
 
+  (* The pointer to the field [field], of type [ty], of the struct [adt] behind
+     [ptr] *)
+  let project_field (adt : Charon.Types.type_decl_ref) field ty ptr =
+    let++ ptr =
+      lift_state
+      @@ State.project_field ~base_ty:(TAdt adt) ~field_ty:ty field
+           (Summary.Value.as_ptr ptr)
+    in
+    Summary.Value.of_ptr ptr
+
   (* Reads the value behind [ptr] and frees it *)
   let unbox ty ptr =
     let**^ v = State.load (Summary.Value.as_ptr ptr) ty in

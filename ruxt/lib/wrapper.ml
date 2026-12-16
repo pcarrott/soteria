@@ -249,13 +249,13 @@ let branch drops lifetimes ty (wrapper : called res) :
 (* An operation that a client runs: a function of the library, or one of the
    language, such as a struct literal. It takes arguments of the types [inputs]
    to an output of type [output], with the outlives relations [declared] between
-   their lifetimes, and [exec] runs it. *)
+   their lifetimes, and [exec] runs it, given the drops of the library. *)
 type op = {
   callee : Witness.callee;
   inputs : Types.ty list;
   output : Types.ty;
   declared : (Types.region * Types.region) list;
-  exec : Summary.Value.t list -> Summary.Value.t res;
+  exec : Drop.t -> Summary.Value.t list -> Summary.Value.t res;
 }
 
 let signature { inputs; output; _ } = (inputs, output)
@@ -264,25 +264,15 @@ let of_fun (fun_ref : Types.fun_decl_ref) =
   let fun_decl = Crate.get_fun fun_ref.id in
   let callee = Witness.Fun fun_ref in
   let Types.{ inputs; output; _ } = Bounds.signature fun_ref in
-  let exec args = Interp.exec_fun ~generics:fun_ref.generics fun_decl ~args in
+  let exec _ args = Interp.exec_fun ~generics:fun_ref.generics fun_decl ~args in
   { callee; inputs; output; declared = Lifetimes.declared fun_decl; exec }
 
 (* The literal of the struct [adt] builds it from values of its fields *)
 let literal (adt : Types.type_decl_ref) =
   let callee = Witness.Literal adt in
   let inputs = Crate.as_struct_tys adt and output = Types.TAdt adt in
-  let exec args = SM.Result.ok Typed.(as_any (Adt.mk_tuple args)) in
+  let exec _ args = SM.Result.ok Typed.(as_any (Adt.mk_tuple args)) in
   { callee; inputs; output; declared = []; exec }
-
-(* The pointer to the field [field], of type [ty], of the struct [adt] behind
-   the reference [r] *)
-let field_ptr (adt : Types.type_decl_ref) field ty r =
-  let ptr = Summary.Value.as_ptr r in
-  let++ ptr =
-    SM.lift_state
-    @@ State.project_field ~base_ty:(TAdt adt) ~field_ty:ty field ptr
-  in
-  Summary.Value.of_ptr ptr
 
 (* A reference to the struct [adt], for an operation on one of its fields: its
    lifetime is mentioned nowhere else in the signature, as the struct takes no
@@ -296,13 +286,31 @@ let getter (adt : Types.type_decl_ref) field =
   let ty = List.nth (Crate.as_struct_tys adt) (Types.FieldId.to_int field) in
   let callee = Witness.Field (adt, field) in
   let inputs = [ ref_to adt RShared ] and output = ty in
-  let exec args =
+  let exec _ args =
     match args with
     | [ r ] ->
-        let** ptr = field_ptr adt field ty r in
+        let** ptr = SM.project_field adt field ty r in
         let++^ v = State.load (Summary.Value.as_ptr ptr) ty in
         v
     | _ -> failwith "Expected a single argument to a field read"
+  in
+  { callee; inputs; output; declared = []; exec }
+
+(* The assignment of a value to the field [field] of the struct [adt] through a
+   mutable reference: the old value of the field is dropped in place, then the
+   new one is written *)
+let setter (adt : Types.type_decl_ref) field =
+  let ty = List.nth (Crate.as_struct_tys adt) (Types.FieldId.to_int field) in
+  let callee = Witness.Assign (adt, field) in
+  let inputs = [ ref_to adt RMut; ty ] and output = TypesUtils.mk_unit_ty in
+  let exec drops args =
+    match args with
+    | [ r; v ] ->
+        let** ptr = SM.project_field adt field ty r in
+        let** () = Interp.Drops.drop_place drops ty ptr in
+        let++^ () = State.store (Summary.Value.as_ptr ptr) ty v in
+        Typed.(as_any Adt.unit)
+    | _ -> failwith "Expected two arguments to a field assignment"
   in
   { callee; inputs; output; declared = []; exec }
 
@@ -317,7 +325,7 @@ let make drops copy ({ callee; inputs; output = ty; declared; exec } : op) :
   let tys = written_tys @ List.concat_map Types.leaves inputs in
   let fn summs =
     let n = List.length written_tys in
-    call callee exec inputs (List.drop n summs)
+    call callee (exec drops) inputs (List.drop n summs)
     |> return drops copy ty (List.take n summs)
     |> branch drops lifetimes ty
   in

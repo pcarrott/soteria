@@ -88,12 +88,13 @@ type drop = [ `Run | `Forget ]
     it, starting with those of its impl, if it is a method, a struct literal,
     which builds a struct from its fields, an associated function of a type of
     another crate, given by its name, or the read of a field of a struct through
-    a reference *)
+    a reference, or an assignment to it *)
 type callee =
   | Fun of Types.fun_decl_ref
   | Literal of Types.type_decl_ref
   | Assoc of Types.type_decl_ref * string
   | Field of Types.type_decl_ref * Types.field_id
+  | Assign of Types.type_decl_ref * Types.field_id
 
 (* The generic arguments of [callee], and the generic parameters that they
    instantiate *)
@@ -101,7 +102,8 @@ let callee_generics = function
   | Fun { id; generics } -> ((Crate.get_fun id).generics, generics)
   | Literal { id; generics; _ }
   | Assoc ({ id; generics; _ }, _)
-  | Field ({ id; generics; _ }, _) ->
+  | Field ({ id; generics; _ }, _)
+  | Assign ({ id; generics; _ }, _) ->
       ((Crate.get_adt_raw id).generics, generics)
 
 (* Whether [c] and [c'] run the same operation, whatever their generic
@@ -111,8 +113,10 @@ let same_callee c c' =
   | Fun f, Fun f' -> f.id = f'.id
   | Literal a, Literal a' -> a.id = a'.id
   | Assoc (a, name), Assoc (a', name') -> a.id = a'.id && name = name'
-  | Field (a, field), Field (a', field') -> a.id = a'.id && field = field'
-  | (Fun _ | Literal _ | Assoc _ | Field _), _ -> false
+  | Field (a, field), Field (a', field') | Assign (a, field), Assign (a', field')
+    ->
+      a.id = a'.id && field = field'
+  | _ -> false
 
 (** A witness is either a primitive value, a value built from witnesses, or a
     function call preceded by the witnesses of its arguments and followed by a
@@ -191,6 +195,9 @@ let rec map_values r f = function
               ({ a with generics = Types.map_generic_args r a.generics }, name)
         | Field (a, field) ->
             Field
+              ({ a with generics = Types.map_generic_args r a.generics }, field)
+        | Assign (a, field) ->
+            Assign
               ({ a with generics = Types.map_generic_args r a.generics }, field)
       in
       let args = List.map (map_values_arg r f) args in
@@ -324,7 +331,7 @@ let pp_fun ft (callee : callee) =
       Fmt.pf ft "@[<h>%a@]"
         (PrintRust.pp_fun env ~generics ~normalize:Crate.normalize_visitor)
         (Crate.get_fun id)
-  | Literal adt | Assoc (adt, _) | Field (adt, _) ->
+  | Literal adt | Assoc (adt, _) | Field (adt, _) | Assign (adt, _) ->
       Fmt.pf ft "@[<h>%a@]" (PrintRust.pp_adt env ~turbofish:true) adt
 
 (* The path of each function or struct that the witness [w] calls, with its type
@@ -517,7 +524,7 @@ let field_name adt field =
 
 (* Prints the name of [callee] in a report, without its generic arguments: the
    path of the function or struct, then the name of the associated function or
-   of the field read *)
+   of the field read or assigned *)
 let pp_callee_name ft callee =
   let pp_adt ft (adt : Types.type_decl_ref) =
     Crate.pp_name ft (Crate.get_adt_raw adt.id).item_meta.name
@@ -527,11 +534,14 @@ let pp_callee_name ft callee =
   | Literal adt -> pp_adt ft adt
   | Assoc (adt, name) -> Fmt.pf ft "%a::%s" pp_adt adt name
   | Field (adt, field) -> Fmt.pf ft "%a::%s" pp_adt adt (field_name adt field)
+  | Assign (adt, field) ->
+      Fmt.pf ft "assignment to %a::%s" pp_adt adt (field_name adt field)
 
 (* Prints the call of [callee], whose path [pp_fun] prints, on the arguments
    [args]: a function is applied to them, a struct literal takes them as its
-   fields, by name unless it is a tuple struct, and a field is read through the
-   reference [args] holds *)
+   fields, by name unless it is a tuple struct, a field is read through the
+   reference [args] holds, and assigned through the first of [args] the
+   second *)
 let pp_call pp_fun pp_arg ft (callee, args) =
   let pp_list pp = Fmt.list ~sep:(Fmt.any ", ") pp in
   match callee with
@@ -551,6 +561,12 @@ let pp_call pp_fun pp_arg ft (callee, args) =
       match args with
       | [ arg ] -> Fmt.pf ft "(%a).%s" pp_arg arg (field_name adt field)
       | _ -> failwith "Expected a single argument to a field read")
+  | Assign (adt, field) -> (
+      match args with
+      | [ arg; value ] ->
+          Fmt.pf ft "(%a).%s = %a" pp_arg arg (field_name adt field) pp_arg
+            value
+      | _ -> failwith "Expected two arguments to a field assignment")
   | Fun _ -> Fmt.pf ft "%a(%a)" pp_fun callee (pp_list pp_arg) args
 
 (* Prints the statements running the witness [w], whose variables are given by

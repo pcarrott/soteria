@@ -162,6 +162,9 @@ let get tys =
 let needs_drop drops ty =
   Option.value ~default:Unknown (Ty_map.find_opt ty drops.needs_drop)
 
+(* Whether the drop of [ty] is known *)
+let known drops ty = needs_drop drops ty <> Unknown
+
 (* The generic arguments of the [Drop] impl [fun_decl] of the ADT [ty]: the
    types that the parameters of the impl stand for in [ty], and for each clause
    of the impl, the trait ref of [ty] that proves the same predicate. [None]
@@ -235,7 +238,7 @@ let impl_generics (fun_decl : UllbcAst.fun_decl) (ty : Types.ty) =
    glue. The boxes it drops then go through [drop_box], which ends cycles of
    boxes; the glue runs in the interpreter, which does not. *)
 let structural drops (ty : Types.ty) =
-  let known tys = List.for_all (fun ty -> needs_drop drops ty <> Unknown) tys in
+  let known tys = List.for_all (known drops) tys in
   match ty with
   | TAdt { builtin = Some TBox; generics = { types; _ }; _ } ->
       known [ List.hd types ]

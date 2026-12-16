@@ -21,6 +21,10 @@ val literal : Types.type_decl_ref -> op
     reference *)
 val getter : Types.type_decl_ref -> Types.field_id -> op
 
+(** The assignment of a field of a struct through a mutable reference, whose old
+    value is dropped in place *)
+val setter : Types.type_decl_ref -> Types.field_id -> op
+
 (** Wraps an operation, with the types of the summaries that it takes *)
 val make : Drop.t -> Copy.t -> op -> t * Types.ty list
 

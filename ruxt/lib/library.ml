@@ -122,10 +122,17 @@ module Impls = Stdlib.Map.Make (struct
   let compare = List.compare Types.TraitImplId.compare_id
 end)
 
-(* The reads of the fields [fields]: a field is read when it is [Copy] *)
-let getters fields =
+(* The operations on the fields [fields], built by [op], each admitted given its
+   field type by [admits] *)
+let field_ops op admits fields =
   ListLabels.map fields ~f:(fun (adt, field, ty) ->
-      ([], (fun _ copy -> Copy.mem copy ty), Wrapper.getter adt field))
+      ([], admits ty, op adt field))
+
+(* A field is read when it is [Copy] *)
+let getters = field_ops Wrapper.getter (fun ty _ copy -> Copy.mem copy ty)
+
+(* A field is assigned when the drop of its old value is known *)
+let setters = field_ops Wrapper.setter (fun ty drops _ -> Drop.known drops ty)
 
 (* The literals of the structs [structs] *)
 let literal_ops structs =
@@ -168,8 +175,10 @@ let get () : t * (string * t) list =
      [by_impls] reverses them *)
   let ops =
     let structs = client_structs () in
-    getters (client_fields structs)
-    @ literal_ops (literals structs)
+    let fields = client_fields structs in
+    literal_ops (literals structs)
+    @ getters fields
+    @ setters fields
     @ functions ()
   in
   (* The types that the wrappers of [ops] may drop or read: those of the
