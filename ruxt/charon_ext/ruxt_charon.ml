@@ -84,27 +84,29 @@ module Charon = struct
     let canonical ty = map_ty (to_canonical ty) (erase ty)
 
     (* The type variables of [pat] with the types that they stand for in [ty],
-       when [ty] is an instance of [pat] up to its lifetimes *)
-    let rec match_ty (pat : ty) (ty : ty) =
-      let all pats tys =
+       in order of first occurrence, when [ty] is an instance of [pat] up to its
+       lifetimes: each type variable stands for a single type *)
+    let match_ty (pat : ty) (ty : ty) =
+      let rec aux acc pat ty =
+        match (pat, ty) with
+        | TVar var, _ -> (
+            match List.assoc_opt var acc with
+            | None -> Some ((var, ty) :: acc)
+            | Some ty' -> if equal_ty ty ty' then Some acc else None)
+        | TAdt a, TAdt b
+          when a.id = b.id
+               && a.builtin = b.builtin
+               && a.generics.const_generics = b.generics.const_generics ->
+            all acc a.generics.types b.generics.types
+        | TRef (_, pat, k), TRef (_, ty, k') when k = k' -> aux acc pat ty
+        | _ -> if equal_ty pat ty then Some acc else None
+      and all acc pats tys =
         if List.compare_lengths pats tys <> 0 then None
         else
-          List.fold_left2
-            (fun acc pat ty ->
-              match (acc, match_ty pat ty) with
-              | Some acc, Some l -> Some (l @ acc)
-              | _ -> None)
-            (Some []) pats tys
+          ListLabels.fold_left2 pats tys ~init:(Some acc) ~f:(fun acc pat ty ->
+              Option.bind acc (fun acc -> aux acc pat ty))
       in
-      match (pat, ty) with
-      | TVar var, _ -> Some [ (var, ty) ]
-      | TAdt a, TAdt b
-        when a.id = b.id
-             && a.builtin = b.builtin
-             && a.generics.const_generics = b.generics.const_generics ->
-          all a.generics.types b.generics.types
-      | TRef (_, pat, k), TRef (_, ty, k') when k = k' -> match_ty pat ty
-      | _ -> if equal_ty pat ty then Some [] else None
+      Option.map List.rev (aux [] pat ty)
 
     (* Whether [ty] is an ADT that is not built into Charon *)
     let is_custom_adt = function

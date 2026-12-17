@@ -59,14 +59,7 @@ let rec is_copy impls (ty : Types.ty) =
       |> Option.value ~default:[]
       |> List.exists (fun self ->
           match Types.match_ty self ty with
-          | Some binds ->
-              List.for_all
-                (fun (var, ty) ->
-                  is_copy impls ty
-                  && List.for_all
-                       (fun (var', ty') -> var <> var' || Types.equal_ty ty ty')
-                       binds)
-                binds
+          | Some binds -> List.for_all (fun (_, ty) -> is_copy impls ty) binds
           | None -> false)
   | TArray (ty, _, _) -> is_copy impls ty
   | _ -> false
