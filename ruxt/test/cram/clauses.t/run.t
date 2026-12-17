@@ -22,8 +22,8 @@ generic arguments are substituted
               }
           }
       }
-      let mut v7 = crate::new::<T0>(T0::new());
-      crate::bad::<T0>(&mut v7);
+      let mut v6 = crate::new::<T0>(T0::new());
+      crate::bad::<T0>(&mut v6);
   }
   [1]
   $ ruxt closures.rs

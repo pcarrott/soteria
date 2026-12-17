@@ -94,11 +94,11 @@ A summary keeps the structure of a value holding a union of a type variable
       extern crate alloc;
       static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
       #[repr(packed)]
-      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>, #[allow(dead_code)] [core::mem::MaybeUninit<u8>; 733]);
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>, #[allow(dead_code)] [core::mem::MaybeUninit<u8>; 625]);
       impl T0 {
           fn new() -> Self {
               T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
-              T0(Some(alloc::boxed::Box::new(0)), [core::mem::MaybeUninit::uninit(); 733])
+              T0(Some(alloc::boxed::Box::new(0)), [core::mem::MaybeUninit::uninit(); 625])
           }
       }
       impl Drop for T0 {
@@ -405,11 +405,11 @@ encode them
       extern crate alloc;
       static T0_LIVE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
       #[repr(packed)]
-      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>, #[allow(dead_code)] [core::mem::MaybeUninit<u8>; 733]);
+      struct T0(#[allow(dead_code)] Option<alloc::boxed::Box<u8>>, #[allow(dead_code)] [core::mem::MaybeUninit<u8>; 625]);
       impl T0 {
           fn new() -> Self {
               T0_LIVE.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
-              T0(Some(alloc::boxed::Box::new(0)), [core::mem::MaybeUninit::uninit(); 733])
+              T0(Some(alloc::boxed::Box::new(0)), [core::mem::MaybeUninit::uninit(); 625])
           }
       }
       impl Drop for T0 {

@@ -129,8 +129,9 @@ let run_producer (summ : Summary.t) : (Summary.Value.t * Witness.t) StateM.t =
    validity invariants of [ty] are assumed for [v], and the parts of [v] that
    implications between summaries cannot learn are tied to fresh variables *)
 let summary_value ty v =
-  let* () = StateM.lift @@ Summary.Value.assume_valid ty v in
   let* st = StateM.get_heap () in
+  let layouts = Sptr.DecayMap.get_layouts (State.of_opt st).pointers in
+  let* () = StateM.lift @@ Summary.Value.assume_valid ~layouts ty v in
   StateM.lift @@ Summary.learnable_value st v
 
 module Drops = Drop.Make (struct

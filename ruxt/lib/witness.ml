@@ -57,11 +57,12 @@ module Value = struct
 
   (* Assumes the validity invariants of [ty] for [v], including the constraints
      on the allocation information of its pointers, which only describe how
-     pointers are represented *)
-  let assume_valid (ty : Types.ty) (v : t) : unit Rustsymex.t =
+     pointers are represented, where [layouts] are the layouts of the type
+     variables on the current path *)
+  let assume_valid ~layouts (ty : Types.ty) (v : t) : unit Rustsymex.t =
     let open Rustsymex.Syntax in
     let* res, _ =
-      Layout.SM.run_with_state ~state:None
+      Layout.SM.run_with_state ~state:layouts
         (Value_codec.validity ~alloc_info:true ty v (fun c _err ->
              let open Layout.SM.Syntax in
              let+ () = Layout.SM.assume [ c ] in
