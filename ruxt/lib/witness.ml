@@ -179,44 +179,45 @@ let result = function
   | Value (_, v) | Build (_, v, _) -> v
   | Call { result; _ } -> result
 
-(* Maps the values of a witness with [f], and renames its type variables with
-   [r] *)
-let rec map_values r f = function
-  | Value (ty, v) -> Value (Types.map_ty r ty, f v)
+(* Maps the values of a witness with [f], and its types with the type visitor
+   [tys] *)
+let rec map_values ?tys f = function
+  | Value (ty, v) ->
+      let ty = match tys with Some tys -> tys#visit_ty () ty | None -> ty in
+      Value (ty, f v)
   | Build (kind, v, values) ->
-      Build (kind, f v, List.map (map_values_arg r f) values)
+      Build (kind, f v, List.map (map_values_arg ?tys f) values)
   | Call { callee; args; ret; stmts; result } ->
+      let generics (a : Types.generic_args) =
+        match tys with Some tys -> tys#visit_generic_args () a | None -> a
+      in
       let callee =
         match callee with
-        | Fun f -> Fun { f with generics = Types.map_generic_args r f.generics }
-        | Literal a ->
-            Literal { a with generics = Types.map_generic_args r a.generics }
+        | Fun f -> Fun { f with generics = generics f.generics }
+        | Literal a -> Literal { a with generics = generics a.generics }
         | Assoc (a, name) ->
-            Assoc
-              ({ a with generics = Types.map_generic_args r a.generics }, name)
+            Assoc ({ a with generics = generics a.generics }, name)
         | Field (a, field) ->
-            Field
-              ({ a with generics = Types.map_generic_args r a.generics }, field)
+            Field ({ a with generics = generics a.generics }, field)
         | Assign (a, field) ->
-            Assign
-              ({ a with generics = Types.map_generic_args r a.generics }, field)
+            Assign ({ a with generics = generics a.generics }, field)
       in
-      let args = List.map (map_values_arg r f) args in
-      let stmts = List.map (map_values_stmt r f) stmts in
+      let args = List.map (map_values_arg ?tys f) args in
+      let stmts = List.map (map_values_stmt ?tys f) stmts in
       Call { callee; args; ret = f ret; stmts; result = f result }
 
-and map_values_arg r f arg = { arg with value = map_values r f arg.value }
+and map_values_arg ?tys f arg = { arg with value = map_values ?tys f arg.value }
 
-and map_values_stmt r f = function
+and map_values_stmt ?tys f = function
   | Drop (var, how) -> Drop (f var, how)
   | Read (var, copy) -> Read (f var, Option.map f copy)
-  | Write (var, value, old) -> Write (f var, map_values r f value, f old)
+  | Write (var, value, old) -> Write (f var, map_values ?tys f value, f old)
   | Split (kind, var, vars) -> Split (kind, f var, List.map f vars)
 
-let iter_values w f = ignore (map_values Fun.id (fun v -> Fun.const v (f v)) w)
-let to_syn : t -> syn = map_values Fun.id Value.to_syn
-let subst : (Value.syn -> Value.t) -> syn -> t = map_values Fun.id
-let rename_tvars f : syn -> syn = map_values f Fun.id
+let iter_values w f = ignore (map_values (fun v -> Fun.const v (f v)) w)
+let to_syn : t -> syn = map_values Value.to_syn
+let subst (f : Value.syn -> Value.t) : syn -> t = map_values f
+let rename_tvars r : syn -> syn = map_values ~tys:(Types.renaming r) Fun.id
 
 (* Keeps the result of the call of [w] at its end: the result was learned, so
    the analysed path never drops it, nor leaks what it holds *)
@@ -426,7 +427,7 @@ let program ?(sized = []) ?(live = []) ~pcs ~layouts (w : t) : program =
     | None -> Z.of_int (Crate.pointer_size ())
   in
   {
-    witness = map_values Fun.id (fun v -> (v, concrete v)) w;
+    witness = map_values (fun v -> (v, concrete v)) w;
     sizes = List.map (fun id -> (id, size id)) ids;
     boxed =
       List.filter_map

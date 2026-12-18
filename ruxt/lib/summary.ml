@@ -10,18 +10,18 @@ module Value = Witness.Value
 module State = struct
   include State.Tree_state.Make (Tree_borrows.Concrete.Make)
 
-  let rename_tvars f : syn -> syn =
-    let mem_val : Tree_block.MemVal.syn -> Tree_block.MemVal.syn = function
-      | SScalar v -> SScalar (Typed.rename_tvars f v)
-      | SAggregate (v, ty) ->
-          SAggregate (Typed.rename_tvars f v, Types.map_ty f ty)
-      | v -> v
-    in
+  (* Maps the value that the heap of [syn] stores, if any, with [f] *)
+  let map_mem_val f : syn -> syn =
     let block : Tree_block.syn -> Tree_block.syn = function
-      | MemVal m -> MemVal { m with v = mem_val m.v }
+      | MemVal m -> MemVal { m with v = f m.v }
       | Bound _ as b -> b
     in
     function
+    | Ser_heap (loc, ({ node = Alive (Ser_block b); _ } as heap)) ->
+        Ser_heap (loc, { heap with node = Alive (Ser_block (block b)) })
+    | syn -> syn
+
+  let rename_tvars f : syn -> syn = function
     | Ser_opaques (id, (owned, dropped)) ->
         Ser_opaques
           ( f id,
@@ -29,9 +29,14 @@ module State = struct
               List.map (Typed.rename_tvars f) dropped ) )
     | Ser_pointers (Sptr.DecayMap.Ser_layouts (id, size)) ->
         Ser_pointers (Sptr.DecayMap.Ser_layouts (f id, size))
-    | Ser_heap (loc, ({ node = Alive (Ser_block b); _ } as heap)) ->
-        Ser_heap (loc, { heap with node = Alive (Ser_block (block b)) })
-    | syn -> syn
+    | syn ->
+        map_mem_val
+          (function
+            | SScalar v -> SScalar (Typed.rename_tvars f v)
+            | SAggregate (v, ty) ->
+                SAggregate (Typed.rename_tvars f v, Types.map_ty f ty)
+            | v -> v)
+          syn
 
   let opaque_syn id v = Ser_opaques (id, ([ v ], []))
 

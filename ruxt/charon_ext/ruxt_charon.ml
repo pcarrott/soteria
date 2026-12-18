@@ -13,7 +13,6 @@ module Charon = struct
       end
 
     let map_ty f = (renaming f)#visit_ty ()
-    let map_generic_args f = (renaming f)#visit_generic_args ()
 
     let iter_ty (ty : ty) f =
       let visitor =
