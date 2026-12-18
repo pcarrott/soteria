@@ -293,22 +293,20 @@ module Make (State : State) = struct
           Var_hashset.mem candidates x && not (Var_hashset.mem blocked x)
       | None -> false
 
-  (* [pcs] with the droppable location variables projected away from its
-     [distinct] atoms and disequalities *)
-  let project_droppable droppable pcs =
-    ListLabels.filter_map pcs ~f:(fun v ->
-        match Typed.Svalue.kind v with
-        | Nop (Distinct, l) -> (
-            let l' = List.filter (Fun.negate droppable) l in
-            match l' with
-            | [] | [ _ ] -> None
-            | _ when List.compare_lengths l l' = 0 -> Some v
-            | _ -> Some (Typed.Svalue.Bool.distinct l'))
-        | Unop (Not, e) -> (
-            match Typed.Svalue.kind e with
-            | Binop (Eq, l, r) when droppable l || droppable r -> None
-            | _ -> Some v)
+  (* The atom [v] without the values that satisfy [dropped] among those that it
+     states to be distinct, if it still states anything *)
+  let without_distinct dropped v =
+    match Typed.Svalue.kind v with
+    | Nop (Distinct, l) -> (
+        match List.filter (Fun.negate dropped) l with
+        | [] | [ _ ] -> None
+        | l' when List.compare_lengths l l' = 0 -> Some v
+        | l' -> Some (Typed.Svalue.Bool.distinct l'))
+    | Unop (Not, e) -> (
+        match Typed.Svalue.kind e with
+        | Binop (Eq, l, r) when dropped l || dropped r -> None
         | _ -> Some v)
+    | _ -> Some v
 
   (* The variables that share a connected component of [pcs] with [seeds], where
      two atoms are connected when they share a variable *)
@@ -330,7 +328,7 @@ module Make (State : State) = struct
      distinct assertion over [locs] subsumes are dropped too. *)
   let relevant_pcs ~reachable ~witness ~spatial ~locs pcs =
     let droppable = droppable_locs ~reachable ~pcs ~spatial in
-    let pcs = project_droppable droppable pcs in
+    let pcs = List.filter_map (without_distinct droppable) pcs in
     let seeds = Var_hashset.copy reachable in
     Var_hashset.add_iter seeds
       Iter.(Witness.iter_values witness >>= Typed.Svalue.iter_vars |> map fst);
