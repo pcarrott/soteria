@@ -85,8 +85,8 @@ module Make (State : State) = struct
   (* The variables of the layouts of the type variables in the post state *)
   let iter_layout_vars spatial f =
     ListLabels.iter spatial ~f:(function
-      | State.Ser_pointers (Sptr.DecayMap.Ser_layouts (_, size)) ->
-          Typed.Svalue.iter_vars size f
+      | State.Ser_pointers (Sptr.DecayMap.Ser_layouts (_, layout)) ->
+          Typed.Svalue.iter_vars layout.size f
       | _ -> ())
 
   (** {2 Leaks} *)

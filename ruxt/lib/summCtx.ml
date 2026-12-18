@@ -1,6 +1,3 @@
-(** The context of summaries, [SummCtx] in the Lean formalisation: for each
-    type, summaries that under-approximate its type space *)
-
 open Charon
 open Soteria_rust_lib
 

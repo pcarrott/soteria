@@ -163,8 +163,9 @@ let prune ~name (summary : after_exec t) : pruned t =
         Iter.product (Svalue.iter_vars l) addr_iter (fun ((x, _), (y, _)) ->
             Var_graph.add_double_edge graph x y)
     (* The layouts of the type variables are always kept *)
-    | Bi_state.State.Ser_pointers (Sptr.DecayMap.Ser_layouts (_, size)) ->
-        Svalue.iter_vars size (fun (x, _) -> Var_hashset.add init_reachable x)
+    | Bi_state.State.Ser_pointers (Sptr.DecayMap.Ser_layouts (_, layout)) ->
+        Svalue.iter_vars layout.size (fun (x, _) ->
+            Var_hashset.add init_reachable x)
     | Bi_state.State.Ser_heap (l, b) ->
         let b_iter =
           let _, outs = Bi_state.State.Freeable_block_with_meta.ins_outs b in

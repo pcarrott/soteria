@@ -409,7 +409,7 @@ let program ?(sized = []) ?(live = []) ~pcs ~layouts (w : t) : program =
     ListLabels.fold_left ids ~init:pcs ~f:(fun pcs id ->
         match List.assoc_opt id layouts with
         | None -> pcs
-        | Some size ->
+        | Some ({ size; _ } : Layout.Ctx.Var_layout.t) ->
             let with_ c =
               let pcs = Typed.Expr.of_value c :: pcs in
               Option.map (fun _ -> pcs) (Rustsymex.MonoSymex.model ~pcs)
@@ -451,7 +451,7 @@ let program ?(sized = []) ?(live = []) ~pcs ~layouts (w : t) : program =
      size of a box *)
   let size id =
     match List.assoc_opt id layouts with
-    | Some size ->
+    | Some ({ size; _ } : Layout.Ctx.Var_layout.t) ->
         Option.get (Sv.BitVec.to_z (concrete (Typed.Expr.of_value size)))
     | None -> Z.of_int (Crate.pointer_size ())
   in

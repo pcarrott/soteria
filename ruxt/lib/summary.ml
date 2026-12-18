@@ -27,8 +27,8 @@ module State = struct
           ( f id,
             ( List.map (Typed.rename_tvars f) owned,
               List.map (Typed.rename_tvars f) dropped ) )
-    | Ser_pointers (Sptr.DecayMap.Ser_layouts (id, size)) ->
-        Ser_pointers (Sptr.DecayMap.Ser_layouts (f id, size))
+    | Ser_pointers (Sptr.DecayMap.Ser_layouts (id, layout)) ->
+        Ser_pointers (Sptr.DecayMap.Ser_layouts (f id, layout))
     | syn ->
         map_mem_val
           (function
@@ -55,10 +55,11 @@ module State = struct
      zero-sized on the current path *)
   let sized_ty_vars st : Types.type_var_id list Rustsymex.t =
     let open Typed.Infix in
-    Rustsymex.fold_list ~init:[] (layouts st) ~f:(fun acc (id, size) ->
+    Rustsymex.fold_list ~init:[] (layouts st)
+      ~f:(fun acc (id, (layout : Layout.Ctx.Var_layout.t)) ->
         Rustsymex.map
           (fun zero -> if zero then acc else id :: acc)
-          (Rustsymex.assert_ (size ==@ Typed.Syntax.Usize.(0s))))
+          (Rustsymex.assert_ (layout.size ==@ Typed.Syntax.Usize.(0s))))
 end
 
 module Prune = Prune.Make (State)
@@ -182,7 +183,11 @@ let consume (summ : t) (ret : Value.t) (st : State.SM.st) :
    holds the layouts of the type variables, which [consume] learns before the
    value *)
 let learnable_value (st : State.SM.st) (v : Value.t) : Value.t Rustsymex.t =
-  Value.make_learnable ~learned:(List.map snd (State.layouts st)) v
+  let learned =
+    ListLabels.map (State.layouts st)
+      ~f:(fun (_, (layout : Layout.Ctx.Var_layout.t)) -> layout.size)
+  in
+  Value.make_learnable ~learned v
 
 (* Whether the values [v1] and [v2] may be equal: they have no different
    variants or constants at the same position, nor unions of different blocks,

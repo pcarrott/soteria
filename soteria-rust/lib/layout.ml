@@ -18,37 +18,57 @@ module Ctx = struct
     let show = Types.show_type_var_id
   end
 
-  module Size = struct
-    type t = Typed.T.sint Typed.t
-    type syn = Typed.Expr.t [@@deriving show]
+  module Var_layout = struct
+    (** The size may be symbolic, but the alignment is always a constant *)
+    type t = { size : Typed.T.sint Typed.t; align : Typed.T.nonzero Typed.t }
 
-    let to_syn v = Typed.Expr.of_value v
-    let learn_eq (s : syn) (v : t) = Rustsymex.Consumer.learn_eq s v
-    let exprs_syn v = [ v ]
-    let subst = Typed.Expr.subst
-    let pp = Typed.ppa
+    type syn = { size : Typed.Expr.t; align : Typed.Expr.t } [@@deriving show]
+
+    let to_syn ({ size; align } : t) : syn =
+      { size = Typed.Expr.of_value size; align = Typed.Expr.of_value align }
+
+    let learn_eq (s : syn) (v : t) =
+      let open Rustsymex.Consumer.Syntax in
+      let* () = Rustsymex.Consumer.learn_eq s.align v.align in
+      Rustsymex.Consumer.learn_eq s.size v.size
+
+    let exprs_syn ({ size; align } : syn) = [ size; align ]
+
+    let subst f ({ size; align } : syn) : t =
+      { size = Typed.Expr.subst f size; align = Typed.Expr.subst f align }
+
+    let pp ft ({ size; align } : t) =
+      Fmt.pf ft "{ size = %a; align = %a }" Typed.ppa size Typed.ppa align
+
     let show = Fmt.to_to_string pp
-    let sem_eq = Typed.sem_eq
-    let fresh () = Rustsymex.nondet (Typed.t_usize ())
+
+    let sem_eq (l : t) (l' : t) =
+      Typed.sem_eq l.align l'.align &&@ Typed.sem_eq l.size l'.size
+
+    let fresh () : t Rustsymex.t =
+      Rustsymex.map
+        (fun size : t -> { size; align = Usize.(1s) })
+        (Rustsymex.nondet (Typed.t_usize ()))
   end
 
-  module Size_agree = Soteria.Sym_states.Agree.Make (Rustsymex) (Size)
-  include Soteria.Sym_states.Pmap.Concrete (Rustsymex) (Ty_var) (Size_agree)
+  module Layout_agree = Soteria.Sym_states.Agree.Make (Rustsymex) (Var_layout)
+  include Soteria.Sym_states.Pmap.Concrete (Rustsymex) (Ty_var) (Layout_agree)
 
-  let find id : Typed.T.sint Typed.t option SM.t =
+  let find id : Var_layout.t option SM.t =
     let open SM.Syntax in
     let+ st = SM.get_state () in
     Seq.find_map
-      (fun (id', size) -> if Ty_var.compare id id' = 0 then Some size else None)
+      (fun (id', layout) ->
+        if Ty_var.compare id id' = 0 then Some layout else None)
       (syntactic_bindings (of_opt st))
 
-  let save id (size : Typed.T.sint Typed.t) : unit SM.t =
+  let save id (layout : Var_layout.t) : unit SM.t =
     SM.map Compo_res.get_ok
-    @@ wrap id (Size_agree.SM.Result.set_state (Some size))
+    @@ wrap id (Layout_agree.SM.Result.set_state (Some layout))
 
   (** Forgets the layout of the type variable [id], which no longer occurs *)
   let forget id : unit SM.t =
-    SM.map Compo_res.get_ok @@ wrap id (Size_agree.SM.Result.set_state None)
+    SM.map Compo_res.get_ok @@ wrap id (Layout_agree.SM.Result.set_state None)
 end
 
 (** Layout computations are a state monad on the layouts of the type variables,
@@ -301,16 +321,17 @@ let rec layout_of (ty : Types.ty) : (t, 'e, 'f) SM.Result.t =
       (* let* align_shift = nondet (Typed.t_usize ()) in
        * let* () = assume Usize.[ 0s <=$@ align_shift; align_shift <=$@ 4s ] in
        * let align = Typed.cast (Usize.(1s) <<@ align_shift) in *)
-      let align = Usize.(1s) in
       let* cached = Ctx.find id in
-      let+ size =
+      let+ { size; align } =
         match cached with
-        | Some size -> return size
+        | Some layout -> return layout
         | None ->
-            let* size = nondet (Typed.t_usize ()) in
-            let* () = assume Usize.[ 0s <=$@ size; size <$@ 1024s ] in
-            let+ () = Ctx.save id size in
-            size
+            let* layout = lift @@ Ctx.Var_layout.fresh () in
+            let* () =
+              assume Usize.[ 0s <=$@ layout.size; layout.size <$@ 1024s ]
+            in
+            let+ () = Ctx.save id layout in
+            layout
       in
       Ok (mk ~size ~align ())
   | TVar (Bound _) ->
