@@ -114,7 +114,51 @@ not supported: such functions are skipped. In a witness, a type variable is
 instantiated with a local struct: a unit struct when it may be zero-sized, or
 else a struct of the size of its layout in a model of the path condition.
 
-**Subsumption** (`Summary.Context.stage`). A new summary is discarded if it
+**Specialisation** (`Specialise`, `SummCtx.find`). A call that needs a summary
+of a type that has none, like `List<List<T>>`, gets summaries specialised from
+those of the most specific type that it is an instance of, like `List<T>`, as
+`SummCtx.TrySpecialise` in the Lean formalisation. One type variable `T` of a
+summary is pinned to the type that it stands for, `List<U>`, with one summary of
+`List<U>` supplied for each value of `T` that its witness takes, in every
+combination. The specialised summary is produced from the summary, where:
+
+- each value of `T` that it still owns is the value of its supplied summary,
+  whose assertion is produced with it, and blocks hold it as a value of
+  `List<U>`;
+- each value of `T` that it dropped only keeps the path condition of its
+  supplied summary, and the layouts of type variables that it constrains, as
+  dropping a value consumes the resources that it owns;
+- the values of `T` are no longer assumed to be distinct: they were distinct
+  resources, but two values of `List<U>` may be equal;
+- the layout of `T` in the summary, size and alignment, is assumed to be that of
+  `List<U>`, which constrains the sizes and offsets that depend on it, and is
+  then removed, as no type mentions `T` any more;
+- the witness takes the witnesses of the supplied summaries, and its type
+  arguments have `T` replaced by `List<U>`.
+
+The specialisation fails when:
+
+- producing it is unsatisfiable, in particular when the layout of `T` in the
+  summary cannot be that of `List<U>`, like an alignment of 1 for an 8-aligned
+  `List<U>`;
+- the summary dropped values of `T` that are still reachable, as their drop may
+  have changed them;
+- the summary dropped a value of `T`, and dropping a `List<U>` may run a `Drop`
+  impl, which may panic;
+- the summary mentions a value of `T` that lost its identity, as `T` is
+  zero-sized: no value of `List<U>` stands for it;
+- `List<U>` has a null niche, like `Box<U>`, as the layout of an enum like
+  `Option<T>` never uses the niche of `T`, unlike that of `Option<Box<U>>`.
+
+A type that is still more general than the one the call needs is specialised in
+turn. The specialised summaries are added to the context as unvisited, and only
+computed once: a type that already has summaries is not specialised again when
+new summaries are found for the types it was specialised from.
+
+Known gap: a type variable is only pinned to a type that is not a type variable,
+so the summaries of `Pair<T, U>` are not specialised to `Pair<V, V>`.
+
+**Subsumption** (`SummCtx.add`). A new summary is discarded if it
 implies an existing summary of the same type, and existing summaries implied
 by the new one are removed.
 

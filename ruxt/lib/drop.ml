@@ -113,6 +113,24 @@ let dropped_tys (ty : Types.ty) =
   | TArray (ty, _, _) -> [ ty ]
   | _ -> []
 
+(* Whether dropping a value of type [ty] may run a [Drop] impl, which may panic.
+   Those of the types that type variables stand for are up to the client. *)
+let rec may_run_impl ?(seen = []) (ty : Types.ty) =
+  if List.compare_length_with seen max_depth > 0 then true
+  else if List.exists (Types.equal_ty ty) seen then false
+  else
+    let fields () =
+      List.exists (may_run_impl ~seen:(ty :: seen)) (dropped_tys ty)
+    in
+    match ty with
+    | TTraitType _ | TDynTrait _ | TSlice _ -> true
+    | TAdt { builtin = Some _; _ } -> fields ()
+    | TAdt adt when is_manually_drop adt -> false
+    | TAdt adt ->
+        let decl = Crate.get_adt_raw adt.id in
+        decl.has_drop_impl || [%matches? Types.Opaque] decl.kind || fields ()
+    | _ -> fields ()
+
 (* The drops of the crate, where [needs_drop] is computed for the types [tys]
    and the types they are dropped through, up to the depth at which [needs_drop]
    gives up *)

@@ -14,6 +14,24 @@ module Charon = struct
 
     let map_ty f = (renaming f)#visit_ty ()
 
+    (* Replaces the type variable [id] by the type [ty'] *)
+    let substitution id (ty' : ty) =
+      object
+        inherit [_] map_ty
+
+        method! visit_TVar _ =
+          function
+          | Free id' when TypeVarId.equal_id id id' -> ty'
+          | v -> TVar v
+      end
+
+    let subst_ty id ty' = (substitution id ty')#visit_ty ()
+
+    (* Whether [ty] is the type variable [id] *)
+    let equal_tvar id = function
+      | TVar (Free id') -> TypeVarId.equal_id id id'
+      | _ -> false
+
     let iter_ty (ty : ty) f =
       let visitor =
         object
@@ -66,6 +84,10 @@ module Charon = struct
       iter_ty (erase ty) (fun id -> ignore (number id));
       number
 
+    (* The type variable [id] moved out of the way of the type variables of the
+       crate, and of those numbered from 0 in canonical forms *)
+    let moved_out id = TypeVarId.of_int (0x10000 + TypeVarId.to_int id)
+
     (* The renaming of the type variables of the canonical form of [ty] back
        into those of [ty]. Other type variables are unrelated to those of [ty]:
        they are moved out of their way. *)
@@ -76,7 +98,7 @@ module Charon = struct
       fun id ->
         match List.assoc_opt id !bindings with
         | Some id -> id
-        | None -> TypeVarId.of_int (0x10000 + TypeVarId.to_int id)
+        | None -> moved_out id
 
     (* The canonical form of [ty] is unique up to a one-to-one renaming of type
        variables. *)

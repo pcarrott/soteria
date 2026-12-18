@@ -176,6 +176,14 @@ module Make (State : Soteria.Sym_states.Base.M(Rustsymex).S) = struct
         | Spatial syn -> Spatial (f_syn f syn)
         | Pure v -> Pure (Typed.rename_tvars f v))
 
+    (* Whether a value of an atom of [asrt] satisfies [p] *)
+    let exists_value p asrt =
+      ListLabels.exists asrt ~f:(function
+        | Spatial syn ->
+            let ins, outs = State.ins_outs syn in
+            List.exists p ins || List.exists p outs
+        | Pure v -> p v)
+
     module Execute =
       Execute_partial
         (State)

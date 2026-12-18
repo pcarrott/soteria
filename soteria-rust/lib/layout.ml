@@ -45,6 +45,10 @@ module Ctx = struct
   let save id (size : Typed.T.sint Typed.t) : unit SM.t =
     SM.map Compo_res.get_ok
     @@ wrap id (Size_agree.SM.Result.set_state (Some size))
+
+  (** Forgets the layout of the type variable [id], which no longer occurs *)
+  let forget id : unit SM.t =
+    SM.map Compo_res.get_ok @@ wrap id (Size_agree.SM.Result.set_state None)
 end
 
 (** Layout computations are a state monad on the layouts of the type variables,

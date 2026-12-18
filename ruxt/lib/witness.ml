@@ -18,6 +18,12 @@ module Value = struct
   let subst : (syn -> t) -> syn -> t = Typed.Expr.subst
   let of_ptr : [> Typed.T.sptr_f ] Typed.t -> t = Typed.as_any
   let as_ptr : t -> [< Typed.T.sptr_f ] Typed.t = Typed.cast_ptr_f
+
+  (* Whether [v] mentions a value of the type variable [id] that lost its
+     identity, as it is zero-sized *)
+  let mentions_wildcard id (v : syn) =
+    Typed.Adt.exists_poly (Types.TypeVarId.equal_id id) (Typed.type_ v)
+
   let learn_eq (syn : syn) (ret : t) = Rustsymex.Consumer.learn_eq syn ret
   let rename_tvars f : syn -> syn = Typed.rename_tvars f
 
@@ -218,6 +224,29 @@ let iter_values w f = ignore (map_values (fun v -> Fun.const v (f v)) w)
 let to_syn : t -> syn = map_values Value.to_syn
 let subst (f : Value.syn -> Value.t) : syn -> t = map_values f
 let rename_tvars r : syn -> syn = map_values ~tys:(Types.renaming r) Fun.id
+
+(* Maps the values that the witness [w] takes, its leaves, in order with [f],
+   which threads an accumulator *)
+let rec fold_map_inputs f acc = function
+  | Value (ty, v) -> f acc ty v
+  | Build (kind, v, values) ->
+      let acc, values = fold_map_args f acc values in
+      (acc, Build (kind, v, values))
+  | Call c ->
+      let acc, args = fold_map_args f acc c.args in
+      let acc, stmts =
+        ListLabels.fold_left_map c.stmts ~init:acc ~f:(fun acc -> function
+          | Write (var, value, old) ->
+              let acc, value = fold_map_inputs f acc value in
+              (acc, Write (var, value, old))
+          | stmt -> (acc, stmt))
+      in
+      (acc, Call { c with args; stmts })
+
+and fold_map_args f acc args =
+  ListLabels.fold_left_map args ~init:acc ~f:(fun acc arg ->
+      let acc, value = fold_map_inputs f acc arg.value in
+      (acc, { arg with value }))
 
 (* Keeps the result of the call of [w] at its end: the result was learned, so
    the analysed path never drops it, nor leaks what it holds *)

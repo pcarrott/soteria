@@ -76,6 +76,12 @@ let pp fmt = function
         (Logic.Asrt.pp State.pp_syn)
         asrt Witness.pp_syn witness
 
+(* Whether [summ] mentions a value of the type variable [id] that lost its
+   identity, as it is zero-sized *)
+let mentions_wildcard id (summ : t) =
+  Value.mentions_wildcard id summ.ret
+  || Logic.Asrt.exists_value (Value.mentions_wildcard id) summ.asrt
+
 let nondet (ty : Types.ty) : t list =
   Rustsymex.run ~stats:Caller ~mode:UX @@ Value.nondet ty
   |> ListLabels.map ~f:(function ret, pure ->

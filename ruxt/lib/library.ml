@@ -220,7 +220,7 @@ let stage_summaries ~fuel ~on_bugs summ_ctx wrappers =
             (Fmt.str "Inferring summary for %a" Wrapper.pp_name wrapper)
         in
         (* Iterate over snapshot of current summary context *)
-        let snapshot = SummCtx.iter_summs tys summ_ctx in
+        let summ_ctx, snapshot = SummCtx.iter_summs tys summ_ctx in
         Monad.ResultM.fold_iter snapshot ~init:summ_ctx
           ~f:(fun summ_ctx inputs ->
             (* Stage update to summary context with inferred summaries *)
