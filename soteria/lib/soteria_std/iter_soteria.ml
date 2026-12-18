@@ -23,6 +23,16 @@ let rec of_list_combine3 l1 l2 l3 k =
       of_list_combine3 l1 l2 l3 k
   | _, _, _ -> invalid_arg "Iter.of_list_combine3"
 
+(** Iterates over the ways of picking one element of each list of [ls], in
+    order: [of_list_product [[1; 2]; [3; 4]]] iterates over [[1; 3]], [[1; 4]],
+    [[2; 3]] and [[2; 4]]. *)
+let of_list_product ls k =
+  let rec aux acc = function
+    | [] -> k (List.rev acc)
+    | l :: ls -> List.iter (fun x -> aux (x :: acc) ls) l
+  in
+  aux [] ls
+
 (** [combine_list i l] will combine the iterator [i] with the list [l],
     returning a new iterator over the values of both [i] and [l]. If [l] is
     smaller than [i], will raise a [Invalid_argument] at the end of the

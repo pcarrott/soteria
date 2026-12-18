@@ -59,12 +59,7 @@ let iter_summs tys (ctx : t) f =
   let rec aux ?(visited = false) ?(curr = []) ?(acc = []) = function
     | [] ->
         let acc = if visited then acc else curr :: acc in
-        let rec aux' ?(acc = []) = function
-          | [] -> f (List.rev acc)
-          | summs :: rest ->
-              List.iter (fun s -> aux' ~acc:(s :: acc) rest) summs
-        in
-        List.iter aux' acc
+        List.iter (fun summs -> Iter.of_list_product summs f) acc
     | Client summs :: values -> aux values ~curr:(summs :: curr) ~acc
     | Custom (visited, unvisited, _) :: values ->
         let summs =
